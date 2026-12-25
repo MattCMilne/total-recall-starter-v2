@@ -1,0 +1,459 @@
+import express from 'express';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { pool, migrate, one, many, q, audit } from './db.js';
+import { loadUser, requireUser, requireAgent, requireBuilder, sameOrigin, rateLimit, verifyPassword, hashPassword, startSession, endSession, endOtherSessions, ensureOwner, owner, findAccessToken, tooManyWrong, countWrong, knownDevice, rememberDevice, PASSWORD_MIN } from './auth.js';
+import { getSettings, sanitizeSettings, saveSettings, BUILT_IN_PAGES } from './settings.js';
+import { sendMessage, readChat, decideApproval, ownerSaidYes, stopReply, resumeOpenRuns } from './chat.js';
+import { saveFile, sendFile, MAX_FILE } from './files.js';
+import { openLive, closeLive, publish, BUILD } from './live.js';
+import { telnyxStatus, verifySignature, handleWebhook, sendText } from './telnyx.js';
+import { appsOn, connectApps, disconnectApps, listApps, startLink, runAppTool } from './apps.js';
+import { decide, oneOk, waitingOks, settleOks } from './oks.js';
+import { searchLibrary, openSource, libraryStats } from './library/search.js';
+import { saveNote, removeSource } from './library/store.js';
+import { listFacts, saveFact, removeFact } from './facts.js';
+import { embedStatus } from './library/embed.js';
+import { startImport, importBatch, finishImport, listImports, readDocument } from './library/import.js';
+import { listPeople, savePerson, archivePerson } from './people.js';
+import { listTasks, saveTask } from './tasks.js';
+import { listCards, removeCard } from './cards.js';
+import { handleMcp, handleApps } from './mcp.js';
+import { setAgentTimeZone } from './agent-admin.js';
+import { mountOauth } from './oauth.js';
+import { mountSetup, restart } from './setup.js';
+import { mountBuilder } from './builder.js';
+import { mountAudit } from './audit/index.js';
+import { mountEmail, mountEmailSettings } from './email.js';
+import { startJobs, stopJobs } from './jobs.js';
+
+const app = express();
+const PORT = Number(process.env.PORT || 3000);
+const SECURE = process.env.NODE_ENV === 'production';
+let startProblem = null;
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-DNS-Prefetch-Control', 'off'); // a link is looked up when you press it, not before
+  if (SECURE) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  next();
+});
+
+const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
+const isUuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || ''));
+
+// ---------- is the app up ----------
+app.get('/healthz', wrap(async (_req, res) => {
+  await q('SELECT 1');
+  res.json({ ok: true });
+}));
+
+// ---------- messages from outside services. Each one proves who it is before anything is read. ----------
+app.post('/webhooks/telnyx', express.text({ type: '*/*', limit: '1mb' }), async (req, res) => {
+  const ok = verifySignature(req.body, req.get('telnyx-signature-ed25519'), req.get('telnyx-timestamp'));
+  if (!ok) return res.status(401).json({ error: 'bad signature' });
+  try {
+    const me = await owner();
+    if (!me) return res.status(503).json({ error: 'no owner account yet' });
+    const result = await handleWebhook(me.id, JSON.parse(req.body));
+    res.json({ ok: true, result });
+  } catch (err) {
+    console.error('[telnyx] webhook error:', err.message);
+    res.status(500).json({ error: 'could not save event' }); // Telnyx retries
+  }
+});
+mountEmail(app);
+
+// ---------- your agent's own door (private key, private network) ----------
+const mcpJson = express.json({ limit: '4mb' });
+async function mcpUser(req, res, next) {
+  try {
+    const token = (req.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+    const t = token.startsWith('tr_m_') ? await findAccessToken(token, 'mcp') : null;
+    if (t?.user) { req.user = t.user; req.via = t.name; return next(); }
+    if (token && !token.startsWith('tr_')) return requireAgent(req, res, () => { req.via = 'my agent'; next(); });
+    const base = publicUrl(req);
+    res.setHeader('WWW-Authenticate', `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`);
+    res.status(401).json({ error: 'Sign in first.' });
+  } catch (err) { next(err); }
+}
+app.post('/mcp', mcpUser, mcpJson, wrap(handleMcp));
+app.post('/mcp/apps', mcpUser, mcpJson, wrap((req, res) => handleApps(req, res, { link: (id) => `${publicUrl(req)}/ok/${id}` })));
+app.get(['/mcp', '/mcp/apps'], (_req, res) => res.status(405).setHeader('Allow', 'POST').end());
+app.delete(['/mcp', '/mcp/apps'], (_req, res) => res.status(405).setHeader('Allow', 'POST').end());
+
+/** The address people use to open this app. */
+export function publicUrl(req) {
+  const set = process.env.APP_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : '');
+  return (set || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+}
+mountOauth(app, { publicUrl, wrap });
+mountBuilder(app, { publicUrl, wrap, requireBuilder });
+
+// ---------- the app's own API ----------
+app.use('/api', (req, res, next) => (/^\/(import\/batch|library\/document|files|backup\/restore|agent\/restore)/.test(req.path) ? next() : express.json({ limit: '512kb' })(req, res, next)));
+app.use(loadUser);
+app.use('/api', sameOrigin);
+app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
+
+// ---------- auth ----------
+app.get('/api/hello', wrap(async (_req, res) => {
+  // What the sign-in page needs to know. Nothing private.
+  const me = await owner();
+  const s = me ? await getSettings(me.id) : null;
+  res.json({ build: BUILD, problem: startProblem, appName: s?.brand.appName || 'Total Recall', accent: s?.brand.accent || '#1D9BF0', logoText: s?.brand.logoText || 'TR' });
+}));
+app.post('/api/login', rateLimit({ windowMs: 60_000, max: 8 }), wrap(async (req, res) => {
+  const { email, password } = req.body || {};
+  const user = await one('SELECT * FROM users WHERE lower(email) = lower($1)', [String(email || '')]);
+  const device = knownDevice(req, user);
+  if (tooManyWrong(device)) return res.status(429).json({ error: `Too many wrong passwords. ${device ? 'Wait' : 'Sign in on a phone or computer you used before, or wait'} fifteen minutes and try again.` });
+  if (!user || !(await verifyPassword(String(password || ''), user.password_hash))) {
+    countWrong(device);
+    return res.status(401).json({ error: 'Email or password is wrong.' });
+  }
+  await startSession(res, user.id, SECURE);
+  rememberDevice(req, res, user, SECURE);
+  await audit(user.id, 'login');
+  res.json({ ok: true });
+}));
+
+app.post('/api/logout', wrap(async (req, res) => {
+  await endSession(req, res);
+  res.json({ ok: true });
+}));
+
+app.post('/api/password', requireUser, rateLimit({ windowMs: 60_000, max: 5 }), wrap(async (req, res) => {
+  const { current, next } = req.body || {};
+  const user = await one('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
+  if (!(await verifyPassword(String(current || ''), user.password_hash))) return res.status(400).json({ error: 'Current password is wrong.' });
+  if (String(next || '').length < PASSWORD_MIN) return res.status(400).json({ error: `Use at least ${PASSWORD_MIN} characters.` });
+  const hash = await hashPassword(next);
+  await q('UPDATE users SET password_hash = $2 WHERE id = $1', [req.user.id, hash]);
+  rememberDevice(req, res, { password_hash: hash }, SECURE);
+  const others = await endOtherSessions(req, req.user.id);
+  await audit(req.user.id, 'password.change');
+  res.json({ ok: true, signedOut: others });
+}));
+
+// ---------- me + settings ----------
+app.get('/api/me', wrap(async (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Please sign in.' });
+  res.json({ user: req.user, settings: await getSettings(req.user.id), builtIns: BUILT_IN_PAGES, build: BUILD });
+}));
+
+app.put('/api/settings', requireUser, wrap(async (req, res) => {
+  const current = await getSettings(req.user.id);
+  const next = sanitizeSettings(req.body || {}, current);
+  await saveSettings(req.user.id, next);
+  if (next.brand.timeZone !== current.brand.timeZone) setAgentTimeZone(next.brand.timeZone);
+  res.json({ settings: next });
+}));
+
+// ---------- projects ----------
+app.get('/api/projects', requireUser, wrap(async (req, res) => {
+  res.json(await many(
+    `SELECT p.*, (SELECT count(*)::int FROM conversations c WHERE c.project_id = p.id AND c.archived_at IS NULL) AS chat_count
+     FROM projects p WHERE p.user_id = $1 ORDER BY p.updated_at DESC`, [req.user.id]));
+}));
+
+app.post('/api/projects', requireUser, wrap(async (req, res) => {
+  const name = String(req.body?.name || '').trim().slice(0, 120);
+  if (!name) return res.status(400).json({ error: 'Give the project a name.' });
+  res.status(201).json(await one(
+    `INSERT INTO projects (user_id, name, description) VALUES ($1, $2, $3) RETURNING *`,
+    [req.user.id, name, String(req.body?.description || '').slice(0, 2000)]));
+}));
+
+app.patch('/api/projects/:id', requireUser, wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  const name = req.body?.name !== undefined ? String(req.body.name).trim().slice(0, 120) : null;
+  if (name === '') return res.status(400).json({ error: 'Name cannot be empty.' });
+  const row = await one(
+    `UPDATE projects SET name = COALESCE($3, name), description = COALESCE($4, description), updated_at = now()
+     WHERE id = $1 AND user_id = $2 RETURNING *`,
+    [req.params.id, req.user.id, name, req.body?.description !== undefined ? String(req.body.description).slice(0, 2000) : null]);
+  row ? res.json(row) : res.status(404).json({ error: 'Not found.' });
+}));
+
+// Deleting a project keeps its chats. They just lose the project label.
+app.delete('/api/projects/:id', requireUser, wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  const row = await one('DELETE FROM projects WHERE id = $1 AND user_id = $2 RETURNING id', [req.params.id, req.user.id]);
+  row ? res.json({ ok: true }) : res.status(404).json({ error: 'Not found.' });
+}));
+
+// ---------- conversations ----------
+app.get('/api/conversations', requireUser, wrap(async (req, res) => {
+  const archived = req.query.archived === '1';
+  const project = isUuid(req.query.project) ? req.query.project : null;
+  res.json(await many(
+    `SELECT id, title, starred, project_id, archived_at, created_at, updated_at FROM conversations
+     WHERE user_id = $1 AND (archived_at IS NOT NULL) = $2 AND ($3::uuid IS NULL OR project_id = $3)
+     ORDER BY ${archived ? 'archived_at DESC' : 'starred DESC, updated_at DESC'} LIMIT 200`,
+    [req.user.id, archived, project]));
+}));
+
+app.post('/api/conversations', requireUser, wrap(async (req, res) => {
+  const project = isUuid(req.body?.projectId) ? req.body.projectId : null;
+  if (project && !(await one('SELECT 1 FROM projects WHERE id = $1 AND user_id = $2', [project, req.user.id]))) {
+    return res.status(404).json({ error: 'Project not found.' });
+  }
+  res.status(201).json(await one(
+    `INSERT INTO conversations (user_id, project_id, hermes_session_id) VALUES ($1, $2, $3) RETURNING *`,
+    [req.user.id, project, `tr-app-${crypto.randomUUID()}`]));
+}));
+
+app.get('/api/conversations/:id', requireUser, wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  const chat = await readChat(req.user, req.params.id);
+  chat ? res.json(chat) : res.status(404).json({ error: 'Chat not found.' });
+}));
+
+// Star, rename, move to a project, archive, restore.
+app.patch('/api/conversations/:id', requireUser, wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  const b = req.body || {};
+  const conv = await one('SELECT * FROM conversations WHERE id = $1 AND user_id = $2', [req.params.id, req.user.id]);
+  if (!conv) return res.status(404).json({ error: 'Chat not found.' });
+  if (b.projectId && !(isUuid(b.projectId) && await one('SELECT 1 FROM projects WHERE id = $1 AND user_id = $2', [b.projectId, req.user.id]))) {
+    return res.status(404).json({ error: 'Project not found.' });
+  }
+  const title = b.title !== undefined ? String(b.title).trim().slice(0, 120) : null;
+  if (title === '') return res.status(400).json({ error: 'Name cannot be empty.' });
+  const row = await one(
+    `UPDATE conversations SET
+       title = COALESCE($3, title),
+       title_set_by_owner = title_set_by_owner OR $3 IS NOT NULL,
+       starred = COALESCE($4, starred),
+       project_id = CASE WHEN $5 THEN $6::uuid ELSE project_id END,
+       archived_at = CASE WHEN $7::boolean IS NULL THEN archived_at WHEN $7 THEN now() ELSE NULL END
+     WHERE id = $1 AND user_id = $2 RETURNING id, title, starred, project_id, archived_at, updated_at`,
+    [conv.id, req.user.id, title, typeof b.starred === 'boolean' ? b.starred : null,
+      'projectId' in b, b.projectId || null, typeof b.archived === 'boolean' ? b.archived : null]);
+  if (typeof b.archived === 'boolean') await audit(req.user.id, b.archived ? 'chat.archive' : 'chat.restore', conv.id);
+  res.json(row);
+}));
+
+// Delete forever. Only allowed from the archive, so a chat is always archived first.
+app.delete('/api/conversations/:id', requireUser, wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  const row = await one(
+    `DELETE FROM conversations WHERE id = $1 AND user_id = $2 AND archived_at IS NOT NULL RETURNING id`, [req.params.id, req.user.id]);
+  if (!row) return res.status(409).json({ error: 'Archive the chat first. Delete lives in Archived chats.' });
+  await audit(req.user.id, 'chat.delete', row.id);
+  res.json({ ok: true });
+}));
+
+app.post('/api/conversations/:id/messages', requireUser, rateLimit({ windowMs: 60_000, max: 30 }), wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  const text = String(req.body?.text || '').trim();
+  const fileIds = Array.isArray(req.body?.files) ? req.body.files.filter(isUuid) : [];
+  if (!text && !fileIds.length) return res.status(400).json({ error: 'Write a message first.' });
+  if (text.length > 100_000) return res.status(400).json({ error: 'That is very long. Send it as a file instead.' });
+  const r = await sendMessage(req.user, req.params.id, { text, requestId: req.body?.requestId, fileIds });
+  res.status(r.status).json(r.body);
+}));
+app.get('/api/live', requireUser, openLive);
+
+app.post('/api/files', requireUser, express.raw({ type: () => true, limit: MAX_FILE + 1024 }), wrap(async (req, res) => {
+  const name = decodeURIComponent(String(req.get('x-file-name') || 'file'));
+  res.status(201).json(await saveFile(req.user.id, { name, mime: req.get('content-type'), buffer: Buffer.isBuffer(req.body) ? req.body : null }));
+}));
+app.get('/files/:id', requireUser, wrap(async (req, res) => (isUuid(req.params.id) ? sendFile(req, res) : res.status(404).end())));
+
+app.post('/api/messages/:id/stop', requireUser, wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  const r = await stopReply(req.user, req.params.id);
+  res.status(r.status).json(r.body);
+}));
+
+app.post('/api/approvals/:id', requireUser, wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  const r = await decideApproval(req.user, req.params.id, String(req.body?.choice || ''));
+  res.status(r.status).json(r.body);
+}));
+
+app.get('/agent/yes/:id', requireAgent, wrap(async (req, res) => res.json({ yes: await ownerSaidYes(req.params.id) })));
+
+// ---------- your OK for something in a connected app ----------
+// Signed in, and from this app's own pages. There is no other way to say yes: no key, no link and no message can do it.
+app.get('/api/ok/:id', requireUser, wrap(async (req, res) => { const row = isUuid(req.params.id) && await oneOk(req.user.id, req.params.id); row ? res.json(row) : res.status(404).json({ error: 'That request is gone.' }); }));
+app.post('/api/ok/:id', requireUser, wrap(async (req, res) => {
+  if (!isUuid(req.params.id) || typeof req.body?.yes !== 'boolean') return res.status(400).json({ error: 'Say yes or no.' });
+  try { res.json(await decide(req.user, req.params.id, req.body.yes, (tool, input) => runAppTool(req.user.id, tool, input))); } catch (err) { if (!err.row) throw err; res.status(err.status).json({ error: err.message, ok: err.row }); }
+}));
+
+// ---------- home ----------
+app.get('/api/home', requireUser, wrap(async (req, res) => {
+  const uid = req.user.id;
+  const [cards, tasks, approvals, oks, stats, unread] = await Promise.all([
+    listCards(uid),
+    listTasks(uid, 'open'),
+    many(`SELECT a.id, a.summary, a.choices, a.deadline_at, m.conversation_id AS chat, c.title FROM approvals a JOIN messages m ON m.id = a.message_id JOIN conversations c ON c.id = m.conversation_id
+          WHERE c.user_id = $1 AND a.decision IS NULL AND m.status = 'waiting' ORDER BY a.created_at`, [uid]),
+    waitingOks(uid),
+    libraryStats(uid),
+    one(`SELECT count(DISTINCT peer)::int AS n FROM sms_messages WHERE user_id = $1 AND direction = 'inbound' AND read_at IS NULL`, [uid]),
+  ]);
+  res.json({ cards: cards.map((c) => ({ key: c.key, ...c.data, receivedAt: c.received_at })), tasks, approvals, oks, library: stats, textsWaiting: unread.n });
+}));
+app.delete('/api/home/cards/:key', requireUser, wrap(async (req, res) => { await removeCard(req.user.id, req.params.key); res.json({ ok: true }); }));
+
+app.get('/api/tasks', requireUser, wrap(async (req, res) => res.json(await listTasks(req.user.id, ['done', 'all'].includes(req.query.status) ? req.query.status : 'open'))));
+app.post('/api/tasks', requireUser, wrap(async (req, res) => res.json(await saveTask(req.user.id, req.body || {}))));
+
+// ---------- people ----------
+app.get('/api/people', requireUser, wrap(async (req, res) => res.json(await listPeople(req.user.id))));
+app.post('/api/people', requireUser, wrap(async (req, res) => res.json(await savePerson(req.user.id, req.body || {}))));
+app.delete('/api/people/:id', requireUser, wrap(async (req, res) => { if (isUuid(req.params.id)) await archivePerson(req.user.id, req.params.id); res.json({ ok: true }); }));
+
+// ---------- texts ----------
+app.get('/api/texts', requireUser, wrap(async (req, res) => {
+  res.json({
+    status: telnyxStatus(),
+    threads: await many(
+      `SELECT DISTINCT ON (peer) peer, body, direction, status, created_at,
+         (SELECT count(*)::int FROM sms_messages u WHERE u.user_id = s.user_id AND u.peer = s.peer AND u.direction = 'inbound' AND u.read_at IS NULL) AS unread,
+         EXISTS (SELECT 1 FROM sms_optouts o WHERE o.user_id = s.user_id AND o.peer = s.peer) AS opted_out
+       FROM sms_messages s WHERE user_id = $1 ORDER BY peer, created_at DESC`, [req.user.id]),
+  });
+}));
+
+app.get('/api/texts/:peer', requireUser, wrap(async (req, res) => {
+  const peer = String(req.params.peer);
+  const rows = await many(`SELECT id, direction, body, status, error, created_at FROM sms_messages WHERE user_id = $1 AND peer = $2 ORDER BY created_at`, [req.user.id, peer]);
+  await q(`UPDATE sms_messages SET read_at = now() WHERE user_id = $1 AND peer = $2 AND direction = 'inbound' AND read_at IS NULL`, [req.user.id, peer]);
+  const optedOut = Boolean(await one('SELECT 1 FROM sms_optouts WHERE user_id = $1 AND peer = $2', [req.user.id, peer]));
+  res.json({ peer, messages: rows, optedOut, status: telnyxStatus() });
+}));
+
+app.post('/api/texts', requireUser, rateLimit({ windowMs: 60_000, max: 20 }), wrap(async (req, res) => {
+  const r = await sendText(req.user.id, String(req.body?.to || ''), req.body?.text, req.body?.requestId);
+  res.status(r.status).json(r.body);
+}));
+
+// ---------- library ----------
+app.get('/api/library', requireUser, wrap(async (req, res) => {
+  const [stats, imports, meaning] = await Promise.all([libraryStats(req.user.id), listImports(req.user.id), embedStatus()]);
+  res.json({ ...stats, imports, meaning });
+}));
+app.get('/api/library/recent', requireUser, wrap(async (req, res) => res.json(await many(
+  `SELECT id, kind, title, project, occurred_at AS date FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND kind <> 'fact' AND ($2::text IS NULL OR kind = $2) ORDER BY occurred_at DESC NULLS LAST LIMIT 50`,
+  [req.user.id, req.query.kind || null]))));
+app.get('/api/library/search', requireUser, rateLimit({ windowMs: 60_000, max: 60 }), wrap(async (req, res) => {
+  const t0 = Date.now();
+  const r = await searchLibrary(req.user.id, req.query.q, { limit: 20, kind: req.query.kind || null });
+  res.json({ ...r, ms: Date.now() - t0 });
+}));
+app.get('/api/facts', requireUser, wrap(async (req, res) => res.json(await listFacts(req.user.id))));
+app.post('/api/facts', requireUser, wrap(async (req, res) => res.status(201).json(await saveFact(req.user.id, req.body || {}))));
+app.delete('/api/facts/:id', requireUser, wrap(async (req, res) => { if (isUuid(req.params.id)) await removeFact(req.user.id, req.params.id); res.json({ ok: true }); }));
+app.get('/api/library/:id', requireUser, wrap(async (req, res) => {
+  const s = isUuid(req.params.id) ? await openSource(req.user.id, req.params.id, { from: Number(req.query.from) || 0, size: 40000 }) : null;
+  s ? res.json(s) : res.status(404).json({ error: 'Not found.' });
+}));
+app.post('/api/library/note', requireUser, wrap(async (req, res) => {
+  const { title, text } = req.body || {};
+  if (!String(text || '').trim()) return res.status(400).json({ error: 'Write something first.' });
+  res.status(201).json(await saveNote(req.user.id, { title: title || String(text).slice(0, 60), body: text }));
+}));
+app.delete('/api/library/:id', requireUser, wrap(async (req, res) => {
+  const ok = isUuid(req.params.id) && await removeSource(req.user.id, req.params.id);
+  if (ok) await audit(req.user.id, 'library.remove', req.params.id);
+  ok ? res.json({ ok: true }) : res.status(404).json({ error: 'Not found.' });
+}));
+app.post('/api/library/document', requireUser, express.raw({ type: () => true, limit: MAX_FILE + 1024 }), wrap(async (req, res) => {
+  const name = decodeURIComponent(String(req.get('x-file-name') || 'document'));
+  res.status(201).json(await readDocument(req.user.id, { name, mime: req.get('content-type') || '', buffer: req.body, date: req.get('x-file-date') }));
+}));
+app.post('/api/import/start', requireUser, wrap(async (req, res) => res.json(await startImport(req.user.id, req.body || {}))));
+app.post('/api/import/batch', requireUser, express.json({ limit: '24mb' }), wrap(async (req, res) => res.json(await importBatch(req.user.id, req.body || {}))));
+app.post('/api/import/finish', requireUser, wrap(async (req, res) => { const r = await finishImport(req.user.id, req.body || {}); publish(req.user.id, { type: 'home' }); res.json(r); }));
+
+// ---------- connections ----------
+app.delete('/api/access/:id', requireUser, wrap(async (req, res) => {
+  if (isUuid(req.params.id)) {
+    const t = await one('UPDATE access_tokens SET revoked_at = now() WHERE id = $1 AND user_id = $2 RETURNING client_id, name', [req.params.id, req.user.id]);
+    if (t?.client_id) await q('UPDATE access_tokens SET revoked_at = now() WHERE client_id = $1 AND user_id = $2 AND revoked_at IS NULL', [t.client_id, req.user.id]);
+    if (t) await audit(req.user.id, 'access.revoke', t.name);
+  }
+  res.json({ ok: true });
+}));
+app.get('/api/connections', requireUser, wrap(async (req, res) => {
+  const on = await appsOn(req.user.id);
+  let list = [];
+  let problem = null;
+  if (on) { try { list = await listApps(req.user.id); } catch (err) { problem = err.message; } }
+  const tokens = await many(`SELECT id, kind, name, created_at, last_used_at, expires_at FROM access_tokens WHERE user_id = $1 AND kind IN ('mcp','builder','progress') AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now()) ORDER BY created_at DESC`, [req.user.id]);
+  res.json({ telnyx: telnyxStatus(), apps: { on, list, problem }, tokens, mcpUrl: `${publicUrl(req)}/mcp` });
+}));
+const few = rateLimit({ windowMs: 60_000, max: 15 });
+app.post('/api/apps', requireUser, few, wrap(async (req, res) => {
+  await connectApps(req.user.id, req.body?.key);
+  const r = await restart(req.user.id).catch(() => ({ ok: false })); // so your agent sees its new tools
+  res.json({ ok: true, ready: r.ok });
+}));
+app.delete('/api/apps', requireUser, few, wrap(async (req, res) => { await disconnectApps(req.user.id); await restart(req.user.id).catch(() => {}); res.json({ ok: true }); }));
+app.post('/api/apps/link', requireUser, few, wrap(async (req, res) => res.json(await startLink(req.user.id, req.body?.app, `${publicUrl(req)}/connections?linked=1`))));
+
+mountSetup(app, { wrap, requireUser });
+mountAudit(app, { wrap, requireUser, publicUrl });
+mountEmailSettings(app, { publicUrl, wrap });
+
+app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
+
+// ---------- the web app ----------
+const publicDir = fileURLToPath(new URL('../public', import.meta.url));
+const page = readFileSync(`${publicDir}/index.html`, 'utf8').replaceAll('__BUILD__', createHash('sha1').update(BUILD).digest('hex').slice(0, 10));
+// The icon on your phone's home screen, in your color.
+const icon = (accent) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#131b1a"/><circle cx="256" cy="256" r="132" fill="none" stroke="${accent}" stroke-width="46"/><circle cx="256" cy="256" r="42" fill="${accent}"/></svg>`;
+const icons = new Map();
+const look = async () => { const me = await owner(); return me ? (await getSettings(me.id)).brand : { appName: 'Total Recall', accent: '#1D9BF0' }; };
+app.get('/icon.svg', wrap(async (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.type('image/svg+xml').send(icon((await look()).accent)); }));
+app.get(/^\/icon-(180|512)\.png$/, wrap(async (req, res) => {
+  const { accent } = await look(); const size = Number(req.params[0]); const key = `${accent}-${size}`;
+  if (!icons.has(key)) { const sharp = (await import('sharp')).default; icons.set(key, await sharp(Buffer.from(icon(accent))).resize(size, size).png().toBuffer()); }
+  res.setHeader('Cache-Control', 'no-cache'); res.type('png').send(icons.get(key));
+}));
+app.get('/manifest.webmanifest', wrap(async (_req, res) => {
+  const b = await look(); res.setHeader('Cache-Control', 'no-cache');
+  res.type('application/manifest+json').send(JSON.stringify({ name: b.appName, short_name: b.appName.slice(0, 14), start_url: '/', scope: '/', display: 'standalone', background_color: '#131b1a', theme_color: '#131b1a', icons: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: '/icon-180.png', sizes: '180x180', type: 'image/png' }] }));
+}));
+app.use('/vendor/zip', express.static(fileURLToPath(new URL('../node_modules/@zip.js/zip.js/', import.meta.url)), { maxAge: '1h' }));
+// "no-cache" means: always ask if there is a newer one. A phone never keeps running last week's app.
+app.use(express.static(publicDir, { index: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
+app.get(/^\/(?!api\/|webhooks\/|builder\/|mcp|files\/|vendor\/|\.well-known\/).*/, (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.type('html').send(page); });
+
+app.use((err, _req, res, _next) => {
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'That is too big.' });
+  if (err.status && err.status < 600 && err.message) return res.status(err.status).json({ error: err.message });
+  if (err.code === '53100') return res.status(507).json({ error: 'Your library’s disk is full, so nothing can be saved right now. On Railway, click Database, then its disk (volume), and make it bigger.' });
+  console.error('[app] error:', err.stack || err.message);
+  res.status(500).json({ error: 'Something went wrong on the server.' });
+});
+
+await migrate();
+startProblem = await ensureOwner();
+if (startProblem) console.warn('[app]', startProblem);
+await settleOks();
+await resumeOpenRuns();
+startJobs();
+// No host named on purpose: it then answers on IPv4 and IPv6, and Railway uses both.
+const server = app.listen(PORT, () => console.log(`Total Recall is running on port ${PORT}`));
+let closing = false;
+const shutdown = () => {
+  if (closing) return;
+  closing = true;
+  stopJobs(); closeLive();
+  server.close(() => pool.end().finally(() => process.exit(0)));
+  setTimeout(() => process.exit(0), 8000).unref();
+};
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

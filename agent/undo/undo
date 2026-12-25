@@ -1,0 +1,3 @@
+#!/bin/sh
+# undo list, undo back prices.txt
+exec /opt/hermes/.venv/bin/python -I /opt/hermes/plugins/ask-first/undo.py "$@"

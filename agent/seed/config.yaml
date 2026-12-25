@@ -1,0 +1,32 @@
+# Your agent's settings. Change them in the app, or ask your agent.
+_config_version: 60
+
+# The same tools through every door: the app, your phone, email and scheduled jobs.
+# Kept short on purpose. Everything listed here is reread before every single answer.
+platform_toolsets:
+  cli: &list [web, browser, terminal, file, vision, memory, skills]
+  api_server: *list
+  telegram: *list
+  photon: *list
+  whatsapp: *list
+  slack: *list
+  email: *list
+  cron: *list
+
+tools:
+  tool_search:
+    enabled: "off"                  # your library is one step away. Turn on once you connect a lot of apps.
+
+skills:
+  # Still on the disk, just not read out before every answer. Remove a name to switch one on.
+  disabled: [apple-notes, apple-reminders, findmy, imessage, claude-code, codex, computer-use, ascii-video, baoyu-infographic, manim-video, p5js, popular-web-designs, claude-design, architecture-diagram, songwriting-and-ai-music, sdlc-review, himalaya, obsidian, teams-meeting-pipeline, weekly-review-planning, meeting-action-items, email-inbox-triage, arxiv, xurl, codebase-inspection, dogfood, github, requesting-code-review, simplify-code, spike, systematic-debugging, test-driven-development]
+
+display:
+  background_process_notifications: result
+  interim_assistant_messages: false
+  tool_progress: "off"              # texts read like texts, not like a log
+  platforms:
+    telegram: { streaming: true }
+
+stt:
+  enabled: true

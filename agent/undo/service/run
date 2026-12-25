@@ -1,0 +1,4 @@
+#!/command/with-contenv /bin/sh
+# Keeps copies of your agent's files, where your agent cannot reach them. See plugins/ask-first/undo.py.
+exec 2>&1
+exec /opt/hermes/.venv/bin/python -I /opt/hermes/plugins/ask-first/undo.py serve

@@ -1,0 +1,107 @@
+// Everything your agent can look up: past chats, documents, notes and dated facts.
+import { h, fill, icon, api, toast, oops, field, dialog, confirmBox, date, when, num, plural, md, empty } from '../ui.js';
+import { go, onLive, agentName } from '../app.js';
+import { dropped } from '../import/parts.js';
+
+const KIND = { chatgpt: 'ChatGPT', claude: 'Claude', 'claude-code': 'Claude Code', codex: 'Codex', chat: 'My agent', note: 'Note', document: 'Document', meeting: 'Meeting', email: 'Email', text: 'Texts', web: 'Web page', gemini: 'Gemini', grok: 'Grok', other: 'Could not be read' };
+export const kindName = (k) => KIND[k] || k;
+
+export async function show(main, id, params) {
+  if (id) open(id);
+  const q = h('input.search', { type: 'search', placeholder: 'Find anything you ever said, asked or saved', 'aria-label': 'Search your library', value: params.get('q') || '' });
+  const kind = h('select', { 'aria-label': 'Kind' }, h('option', { value: '' }, 'Everything'));
+  const out = h('div');
+  const drop = h('div.wrap', h('div.title-row', h('h1', 'Library'), h('div.row', h('button', { onclick: note }, icon('pencil'), 'Write a note'), h('button.primary', { onclick: bring }, icon('upload'), 'Bring things in'))), h('div.search-row', icon('search'), q, kind), out);
+  fill(main, drop);
+  let timer = null; let turn = 0;
+
+  async function search() {
+    const text = q.value.trim(); const mine = ++turn;
+    history.replaceState({}, '', text ? `/library?q=${encodeURIComponent(text)}` : '/library');
+    if (!text) return overview();
+    const r = await api(`/api/library/search?q=${encodeURIComponent(text)}${kind.value ? `&kind=${kind.value}` : ''}`).catch((err) => { oops(err); return null; });
+    if (!r || mine !== turn) return;
+    fill(out, r.facts.length ? h('div.facts', r.facts.map((f) => h('div.fact', h('strong', f.subject), h('span', f.statement), h('small', `true since ${date(`${f.as_of}T12:00`)}`)))) : null,
+      r.results.length ? h('div.rows', r.results.map((x) => h('button.item.hit', { onclick: () => open(x.id, text) }, h('span.grow', h('strong', x.title), h('span.snip', x.snippet.replace(/\s+/g, ' ')), h('small', [kindName(x.kind), x.project, date(x.date)].filter(Boolean).join(', ')))))) : empty('Nothing found', `Try other words, or ask ${agentName()}: it searches several ways at once.`, h('button', { onclick: () => go(`/chat?say=${encodeURIComponent(`Look in my library: ${text}`)}`) }, `Ask ${agentName()}`)),
+      h('p.note', `${plural(r.results.length, 'result')} in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} seconds`}`));
+  }
+  async function overview() {
+    const [s, recent, facts] = await Promise.all([api('/api/library'), api(`/api/library/recent${kind.value ? `?kind=${kind.value}` : ''}`), api('/api/facts')]);
+
+    if (kind.options.length === 1) for (const k of s.kinds) kind.append(h('option', { value: k.kind }, `${kindName(k.kind)} (${num(k.n)})`));
+    if (!s.sources && !facts.length) return fill(out, bringPanel({ after: overview }));
+    fill(out, h('p.lead', `${plural(s.sources, 'thing')} saved, from ${date(s.oldest)} to ${date(s.newest)}.`), s.meaning.on && s.meaning.waiting > 50 ? h('p.note', h('i.dot.live'), `Getting ${num(s.meaning.waiting)} pieces ready for search by meaning. You can already search by words.`) : null,
+      s.feeds.length ? h('section', h('h2', 'Feeds'), h('div.rows', s.feeds.map((f) => h('div.item', h(`i.dot.${f.quiet ? 'warn' : 'ok'}`), h('span.grow', h('strong', f.title), h('small', f.last_error || `Last heard from ${when(f.last_run_at) || 'never'}`)))))) : null,
+      facts.length ? h('section', h('h2', 'True right now', h('button.ghost.round', { 'aria-label': 'Add a fact', onclick: () => fact(overview) }, icon('plus'))), h('div.rows', facts.slice(0, 12).map((f) => h('div.item', h('span.grow', h('strong', f.subject), h('small', f.statement)), h('small', date(`${f.as_of}T12:00`)), h('button.ghost.round', { 'aria-label': 'Remove', onclick: async () => { if (await confirmBox('Remove this fact?', `${f.subject}: ${f.statement}`, 'Remove')) { await api(`/api/facts/${f.id}`, { method: 'DELETE' }).catch(oops); overview(); } } }, icon('x')))))) : null,
+      h('section', h('h2', 'Lately'), h('div.rows', recent.map((x) => h('button.item', { onclick: () => open(x.id) }, h('span.grow', h('strong', x.title || 'Untitled'), h('small', [kindName(x.kind), x.project].filter(Boolean).join(', '))), h('small', date(x.date)))))),
+      s.imports.length ? h('details', h('summary', 'What you brought in'), h('div.rows', s.imports.map((i) => h('div.item', h(`i.dot.${i.replaced ? '' : i.status === 'failed' || i.odd || i.broken || i.absent?.length ? 'bad' : i.status !== 'done' || i.failed || i.guessed || i.first ? 'warn' : 'ok'}`), h('span.grow', h('strong', `${kindName(i.kind)}: ${i.label}`), h('small', [`${num(i.added)} new`, `${num(i.skipped + i.updated)} already here`, i.empty ? `${num(i.empty)} had nothing in them` : '', i.odd ? `${num(i.odd)} not understood` : '', i.broken ? `${plural(i.broken, 'file')} could not be read to the end` : '', i.absent?.length ? `${i.absent.map((n) => `“${n}”`).join(', ')} not here yet` : '', i.failed ? `${num(i.failed)} failed` : '', i.removed_secrets ? `${num(i.removed_secrets)} passwords and numbers taken out` : ''].filter(Boolean).join(', ')), ...(i.replaced ? [h('small', 'A newer file took its place.')] : i.problems.slice(0, 6).map((p) => h('small', p)))), h('small', when(i.created_at)))))) : null);
+  }
+  function note() {
+    const title = h('input', { maxlength: 200 }); const text = h('textarea', { rows: 9 });
+    const shut = dialog('Write a note', h('form', { onsubmit: (e) => { e.preventDefault(); api('/api/library/note', { body: { title: title.value, text: text.value } }).then(() => { shut(); toast('Saved'); overview(); }).catch(oops); } }, field('Title', title), field('Note', text), h('div.row.end', h('button.primary', 'Save'))));
+  }
+  function bring() { dialog('Bring things in', bringPanel({ after: overview }), { wide: true }); }
+
+  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 280); });
+  kind.addEventListener('change', () => search().catch(oops));
+  drop.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files') && !document.querySelector('.veil')) { e.preventDefault(); bring(); } });
+  await (q.value ? search() : overview());
+  if (matchMedia('(hover: hover)').matches) q.focus();
+  const off = onLive((ev) => { if (ev.type === 'back' && !q.value) overview().catch(() => {}); });
+
+  return { leave: () => { off(); clearTimeout(timer); } };
+}
+
+async function open(id, words) {
+  const s = await api(`/api/library/${id}`).catch(oops); if (!s) return;
+  const text = h('div.reader');
+  const add = (part) => text.append(['chatgpt', 'claude', 'chat', 'codex', 'claude-code'].includes(s.kind) ? talk(part) : md(part));
+  add(s.text);
+  const more = h('button', { onclick: async () => { const n = await api(`/api/library/${id}?from=${s.next}`).catch(oops); if (!n) return; add(n.text); s.next = n.next; if (!n.next) more.remove(); } }, 'Read more');
+  dialog(s.title || 'Untitled', h('div', h('p.note', [kindName(s.kind), s.project, date(s.date), s.removedSecrets ? `${s.removedSecrets} passwords or numbers taken out` : ''].filter(Boolean).join(', ')), text, s.next ? more : null,
+    h('div.row.end', s.url ? h('a.button', { href: s.url, target: '_blank', rel: 'noopener' }, icon('link'), 'Open the original') : null, h('button', { onclick: async () => { if (await confirmBox('Remove this from your library?', 'Your agent will not find it any more, even if you bring the same export in again.', 'Remove', { danger: true })) { await api(`/api/library/${id}`, { method: 'DELETE' }).catch(oops); document.querySelector('.veil')?.remove(); toast('Removed'); } } }, icon('trash'), 'Remove'))), { wide: true });
+  if (words) { const w = words.toLowerCase().split(/\s+/).filter((x) => x.length > 3); const hit = [...text.querySelectorAll('p, li')].find((p) => w.some((x) => p.textContent.toLowerCase().includes(x))); hit?.scrollIntoView({ block: 'center' }); hit?.classList.add('hitline'); }
+}
+/** Shows a saved chat as a chat. */
+function talk(body) {
+  return h('div.talk', body.split(/\n\n(?=(?:Me|My agent|ChatGPT|Claude|Codex|Claude Code): )/).map((t) => { const m = t.match(/^([^:\n]{2,14}): ([\s\S]*)$/); return m ? h(`div.turn${m[1] === 'Me' ? '.me' : ''}`, h('small', m[1]), md(m[2])) : md(t); }));
+}
+export function fact(after, subject = '') {
+  const a = h('input', { value: subject, maxlength: 200, placeholder: 'Dana, or Pricing' }); const b = h('textarea', { rows: 2, maxlength: 1000, placeholder: 'Pays 3,900 for the pergola after the discount' }); const d = h('input', { type: 'date', value: new Date().toLocaleDateString('en-CA') });
+  const shut = dialog('Something that is true now', h('form', { onsubmit: (e) => { e.preventDefault(); api('/api/facts', { body: { subject: a.value, statement: b.value, as_of: d.value } }).then(() => { shut(); after?.(); }).catch(oops); } }, field('About', a), field('What is true', b), field('Since', d), h('div.row.end', h('button.primary', 'Save'))));
+}
+
+/** The box where exports and documents go in. Used here and in Setup. */
+export function bringPanel({ after } = {}) {
+  const picker = h('input', { type: 'file', multiple: true, hidden: true, accept: '.zip,.json,.jsonl,.pdf,.docx,.txt,.md,.markdown,.csv,.tsv,.html,.htm,.srt,.vtt' });
+  const box = h('div.dropzone', { role: 'button', tabindex: '0', onclick: () => picker.click(), onkeydown: (e) => { if (['Enter', ' '].includes(e.key)) { e.preventDefault(); picker.click(); } } });
+  const idle = () => fill(box, icon('upload'), h('strong', 'Drop your files here'), h('span', 'The zip from ChatGPT or Claude, or PDF, Word and text files. Or press to choose.'));
+  const el = h('div.bring', box, picker);
+  let busy = false;
+  async function run(files) {
+    if (busy || !files.length) return;
+    busy = true; box.classList.add('busy');
+    const bar = h('progress', { max: 1, value: 0 }); const label = h('strong', 'Opening'); const line = h('span');
+    fill(box, label, bar, line, h('small', 'Keep this tab open. If it stops, start again: nothing is added twice.'));
+    const warn = (e) => { e.preventDefault(); }; addEventListener('beforeunload', warn);
+    let last = 0;
+    try {
+      const { bringIn } = await import('../import/bring.js');
+      const r = await bringIn(files, (s) => { if (Date.now() - last < 120 && s.label !== 'Done') return; last = Date.now(); label.textContent = s.label; bar.max = s.total || 1; bar.value = Math.min(s.done, s.total || 1); line.textContent = `${num(s.chats + s.docs)} read, ${num(s.added)} new`; });
+      const gone = r.absent.length; const lost = r.odd || r.broken || gone; const list = [r.skipped + r.updated ? `${num(r.skipped + r.updated)} were already here` : '', r.empty ? `${num(r.empty)} had nothing in them` : '', r.removed ? `${plural(r.removed, 'password or number', 'passwords and numbers')} taken out` : '', r.failed ? `${num(r.failed)} could not be read` : ''].filter(Boolean).join(', ');
+      const [head, todo] = r.odd ? [`${plural(r.odd, 'chat')} did not come in`, 'Keep the file. The app needs an update to read the rest; then drop it here again.'] : r.broken ? [`${plural(r.broken, 'file')} could not be read to the end`, 'Download the export again and drop the new file here.']
+        : gone ? [`${gone === 1 ? 'One part' : `${gone} parts`} of your export ${gone === 1 ? 'is' : 'are'} not here yet`, `Download ${r.absent.slice(0, 4).map((n) => `“${n}”`).join(', ')} too and drop ${gone === 1 ? 'it' : 'them'} here.`] : [`${plural(r.added, 'new thing')} in your library`];
+      fill(box, icon(lost ? 'x' : 'check'), h('strong', head),
+        h('span', lost ? `${plural(r.added, 'new thing')} ${gone ? 'came in' : 'did'}.${list ? ` ${list}.` : ''} ${todo} Nothing lands twice.` : list || 'All of it was new.'),
+        r.problems.length ? h('details', { open: Boolean(lost), onclick: (e) => e.stopPropagation() }, h('summary', lost ? 'What did not come in, and why' : 'Worth a look'), h('ul', r.problems.slice(0, 12).map((p) => h('li', p)), r.problems.length > 12 ? h('li', `And ${r.problems.length - 12} more. Library, “What you brought in”, has them.`) : null)) : null, h('small', 'You can search what came in now. Search by meaning gets ready in the background.'));
+      after?.();
+    } catch (err) { fill(box, icon('x'), h('strong', 'That stopped halfway'), h('span', err.message), h('small', 'Drop the same files again to continue. Nothing is added twice.')); } finally { busy = false; box.classList.remove('busy'); removeEventListener('beforeunload', warn); }
+  }
+  picker.addEventListener('change', () => { run([...picker.files]); picker.value = ''; });
+  box.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); box.classList.add('over'); });
+  box.addEventListener('dragleave', () => box.classList.remove('over'));
+  box.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); box.classList.remove('over'); dropped(e.dataTransfer).then(run, oops); });
+  idle();
+  return el;
+}
+

@@ -1,0 +1,41 @@
+// The system check, looked at just now. And the whole audit, for after an update or a move.
+import { h, fill, icon, api, toast, oops, doing, confirmBox, when } from '../ui.js';
+import { setProblems, onLive, refreshSetup } from '../app.js';
+import { copyReport } from './audit.js';
+
+export async function show(main) {
+  const list = h('ul.checks'); const lead = h('p.lead', 'Looking…'); const saved = h('div');
+  async function look(fresh) {
+    const r = await api(`/api/health${fresh ? '?fresh=1' : ''}`);
+    setProblems(r.problems.length);
+    fill(lead, r.problems.length ? (r.ok ? 'Working. A few things could use a look.' : 'Something needs you.') : 'Everything works.', h('small', ` Checked ${when(r.checkedAt)}.`));
+    const order = { bad: 0, warn: 1, soon: 2, ok: 3, off: 4 };
+    fill(list, r.checks.sort((a, b) => order[a.state] - order[b.state]).map((c) => h('li', h(`i.dot.${c.state}`), h('span', h('strong', c.title), h('small', c.detail), c.fix && c.state !== 'ok' ? h('small.fix', c.fix) : null), c.go ? h('a.button', { href: c.go }, 'Open') : null)));
+  }
+  async function backups() {
+    const b = await api('/api/backup');
+    fill(saved, h('p', b.lastGoodApp ? `Last good copy: your app ${when(b.lastGoodApp)}, your agent ${b.lastGoodAgent ? when(b.lastGoodAgent) : 'not yet'}.` : 'No copy yet. The first one runs tonight.'), b.last.filter((x) => !x.ok).map((x) => h('p.note', `Last try failed: ${x.detail}`)));
+  }
+  const file = (url, label, busy, after) => { const i = h('input', { type: 'file', hidden: true }); i.addEventListener('change', async () => { const f = i.files[0]; i.value = ''; if (f) await after(f, url); }); return [h('button', { onclick: () => i.click() }, icon('upload'), label), i]; };
+  const load = async (f, url) => {
+    if (!(await confirmBox('Load this copy?', url.includes('agent') ? 'Its memory, skills, chats and jobs move in and replace what your agent has now. Your keys stay. You connect its brain again after.' : 'Everything in the copy is added. What you already have stays as it is.', 'Load it'))) return;
+    fill(saved, h('p', h('i.dot.live'), ' Loading your copy. Keep this page open. A big one takes a few minutes.')); saved.scrollIntoView({ block: 'center' });
+    try { const r = await api(url, { raw: true, body: f, headers: { 'Content-Type': 'application/octet-stream' } }); toast(r.added ? `Loaded ${Object.values(r.added).reduce((a, b) => a + b, 0).toLocaleString()} things` : 'Your agent moved in', { ms: 7000 }); look(true); } catch (err) { oops(err); } finally { backups().catch(() => {}); }
+  };
+  const whole = h('section');
+  fill(main, h('div.wrap', h('h1', 'System check'), lead, h('div.row', doing('button.primary', 'Check again', () => look(true), 'Looking…'), doing('button', 'Restart my agent', async () => { const r = await api('/api/setup/restart', { method: 'POST' }); toast(r.ok ? 'It is back' : 'It is taking its time. Check again in a minute.', { ms: 5000 }); await look(true); }, 'Restarting… up to a minute')), list, whole,
+    h('section', h('h2', 'Backups'), h('p', 'Every night your app and your agent each keep a copy of the other. Both copies live in your Railway project, so once a month download both and keep them on your own computer. This page reminds you.'), saved,
+      h('div.row.wrapy', doing('button', 'Back up now', async () => { const r = await api('/api/backup', { method: 'POST' }); const bad = Object.values(r.result).filter((x) => x !== 'ok'); toast(bad.length ? bad.join(' ') : 'Backed up', { ms: 6000 }); await backups(); await look(true); }, 'Backing up…'),
+        h('a.button', { href: '/api/backup/app', download: '' }, icon('download'), 'Download my app’s copy'), h('a.button', { href: '/api/backup/agent', download: '' }, icon('download'), 'Download my agent’s copy')),
+      h('details', h('summary', 'Load a copy'), h('p', 'Starting fresh somewhere else, or moving in an agent you already run? Load the copy here.'), h('div.row.wrapy', file('/api/backup/restore', 'Load an app copy (.gz)', '', load), file('/api/agent/restore', 'Load a Hermes backup (.zip)', '', load))))));
+  await look(); await backups();
+  // The whole thing, one step after the other.
+  const rows = h('ul.tests'); let steps = []; let at = null;
+  const drawSteps = () => fill(rows, steps.map((x) => h(`li.${x.done ? 'ok' : 'next'}`, h(`i.dot${x.key === at ? '.live' : x.done ? '.ok' : x.audit?.failed ? '.bad' : x.audit ? '.warn' : ''}`), h('span', h('strong', x.title), h('small', x.key === at ? 'Testing it now' : x.done ? `Passed ${when(x.audit.at)}${x.audit.signed ? `, signed off by ${x.audit.signed}` : ''}` : x.now)), h('a.button', { href: `/setup/${x.key}` }, 'Open'))));
+  const loadSteps = async () => { const s = await refreshSetup(true); if (s) { steps = s.steps; drawSteps(); } };
+  fill(whole, h('h2', 'The whole audit'), h('p', 'Every test of every step, one after the other. Good after an update, a new AI model or a move. It takes five to ten minutes and uses a little of your AI plan.'), rows,
+    h('div.row.wrapy', doing('button', 'Audit everything', async () => { for (const x of steps) { at = x.key; drawSteps(); await api(`/api/audit/${x.key}`, { method: 'POST' }); while ((await api(`/api/audit/${x.key}`)).running) await new Promise((r) => setTimeout(r, 1500)); await loadSteps(); } at = null; drawSteps(); toast('Done. Red ones say what to do.', { ms: 5000 }); }, 'Auditing. You can leave this open.'), doing('button', 'Copy a report', copyReport, 'Copying…')));
+  await loadSteps();
+  const off = onLive((ev) => { if (ev.type === 'back') look().catch(() => {}); });
+  return { leave: off };
+}

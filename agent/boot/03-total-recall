@@ -1,0 +1,9 @@
+#!/bin/sh
+# Hermes has just made the folder it is started from. From here on that folder belongs to root: your agent can still restart
+# itself, but nothing it runs can change Hermes' start script, or put something next to it that passes for Hermes.
+S="${S6_PROFILE_GATEWAY_SCANDIR:-/run/hermes-service}"
+[ -d "$S" ] || exit 0
+mkdir -p "$S/.s6-svscan" && chown hermes:hermes "$S/.s6-svscan" && chmod 700 "$S/.s6-svscan"
+# Not the folders called supervise and event: s6 works in those with your agent's rights.
+find "$S" -mindepth 1 \( -name supervise -o -name event -o -name .s6-svscan \) -prune -o -exec chown -h root:root {} +
+chown root:root "$S" && chmod 755 "$S"

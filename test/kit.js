@@ -1,0 +1,116 @@
+// Starts the real app on a real Postgres, with small stand-ins for the agent, its settings door and Composio.
+// Each test file gets an app and a set of tables of its own, and takes them away again.
+//   docker run -d -p 5433:5432 -e POSTGRES_PASSWORD=test pgvector/pgvector:pg17
+//   TEST_DATABASE_URL=postgres://postgres:test@localhost:5433/postgres npm test
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import pg from 'pg';
+
+export const DB = process.env.TEST_DATABASE_URL;
+export const opts = { skip: DB ? false : 'TEST_DATABASE_URL is not set' };
+export const AGENT_KEY = 'test-agent-key-0123456789abcdef';
+export const OWNER = { email: 'sam@example.com', password: 'correct-horse-battery' };
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const listen = (handler) => new Promise((r) => { const s = http.createServer((q, a) => handler(q, a).catch((e) => { a.statusCode = 500; a.end(e.message); })); s.listen(0, '127.0.0.1', () => r(s)); });
+const at = (s) => `http://127.0.0.1:${s.address().port}`;
+const read = async (req) => { const b = []; for await (const c of req) b.push(c); return Buffer.concat(b); };
+const json = (res, status, o) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+
+/** think(text, run) is the agent's brain: it returns what it says. `run` holds session_id and instructions. */
+export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admin = false } = {}) {
+  const schema = `tr_test_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const t = { log: '', heard: [], checked: [], left: [], jobs: [], phones: [], letIn: [], skills: {}, files: {}, sessions: {}, logs: [], schema, think }; let n = 0; const runs = new Map();
+
+  // The agent: takes a message, thinks, answers.
+  const agent = await listen(async (req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/v1/capabilities') return json(res, 200, { features: { run_submission: true, run_events_sse: true, run_approval_response: true, run_unknown_resolution: true } });
+    if (u.pathname === '/v1/runs' && req.method === 'POST') {
+      const b = JSON.parse(await read(req)); const id = `run_${++n}`; const said = typeof b.input === 'string' ? b.input : b.input.filter((x) => x.type === 'text' || x.type === 'input_text').map((x) => x.text).join('\n') || JSON.stringify(b.input);
+      t.heard.push(said); runs.set(id, Promise.resolve(t.think(said, b)).then(String)); return json(res, 202, { run_id: id, status: 'started' });
+    }
+    // Your answer to a question. The real one asks the app back before it believes a yes, and so does this one.
+    if (/^\/v1\/runs\/[^/]+\/approval$/.test(u.pathname)) { const { request_id } = JSON.parse(await read(req)); t.checked.push(await (await fetch(`${t.base}/agent/yes/${request_id}`, { headers: { authorization: `Bearer ${AGENT_KEY}` } })).json()); return json(res, 200, { status: 'resolved' }); }
+    const m = u.pathname.match(/^\/v1\/runs\/(run_\d+)(\/events)?$/);
+    if (m && m[2]) { res.writeHead(200, { 'content-type': 'text/event-stream' }); const out = await runs.get(m[1]); for (const [i, e] of [{ event: 'message.delta', delta: out }, { event: 'run.completed', output: out }].entries()) res.write(`data: ${JSON.stringify({ ...e, seq: i + 1 })}\n\n`); return res.end(); }
+    if (m) { const out = await Promise.race([runs.get(m[1]), sleep(200)]); return json(res, 200, out === undefined ? { run_id: m[1], status: 'running' } : { run_id: m[1], status: 'completed', output: out }); }
+    json(res, 404, {});
+  });
+
+  // Its settings door: jobs, skills, files, logs. Only what the app uses.
+  const door = await listen(async (req, res) => {
+    const u = new URL(req.url, 'http://x'); const p = u.pathname; const raw = await read(req); const body = () => JSON.parse(raw.toString() || '{}'); const job = p.match(/^\/api\/cron\/jobs\/([^/]+)(\/trigger)?$/);
+    if (p === '/api/status') return json(res, 200, { gateway_running: true, gateway_state: 'running', version: '1.0.8', disk: { used_percent: t.agentDisk || 12 }, memory: { boot_id: 'b1', pressure: 'ok' } });
+    if (p === '/api/cron/jobs' && req.method === 'GET') return json(res, 200, t.jobs);
+    if (p === '/api/cron/jobs') { const b = body(); const once = /^\d{4}-/.test(b.schedule); const every = b.schedule.match(/^(?:every )?(\d+)m$/); const j = { id: `job${++n}`, ...b, enabled: true, state: 'scheduled', schedule: once ? { kind: 'once', run_at: b.schedule } : every ? { kind: 'interval', minutes: Number(every[1]) } : { kind: 'cron', expr: b.schedule }, asked: b.schedule, next_run_at: new Date(Date.now() + 3600_000).toISOString() }; t.jobs.push(j); return json(res, 200, j); }
+    if (job) { const j = t.jobs.find((x) => x.id === job[1]); if (!j) return json(res, 404, {}); if (req.method === 'DELETE') { t.jobs.splice(t.jobs.indexOf(j), 1); return json(res, 200, { ok: true }); } if (job[2]) { j.last_run_at = new Date().toISOString(); j.last_status = 'ok'; return json(res, 200, { ok: true }); }
+      const b = body().updates; if (j.state === 'completed') return json(res, 400, { detail: 'Cannot activate terminal cron job' }); Object.assign(j, b, b.schedule ? { asked: b.schedule, schedule: { kind: 'cron', expr: b.schedule } } : {}); return json(res, 200, j); }
+    if (p === '/api/skills') return json(res, 200, Object.keys(t.skills).map((name) => ({ name, enabled: true, provenance: 'user', category: 'mine' })));
+    if (p === '/api/skills/content') return json(res, 200, { content: t.skills[u.searchParams.get('name')] || '' });
+    if (p === '/api/files/upload') { const b = body(); t.files[b.path] = Buffer.from(b.data_url.split(',')[1], 'base64').toString(); return json(res, 200, { ok: true }); }
+    if (p === '/api/files' && req.method === 'DELETE') { delete t.files[body().path]; return json(res, 200, { ok: true }); }
+    if (p === '/api/files/read') { const f = t.files[u.searchParams.get('path')]; return f === undefined ? json(res, 404, {}) : json(res, 200, { data_url: `data:text/plain;base64,${Buffer.from(f).toString('base64')}` }); }
+    if (/^\/api\/sessions\/[^/]+\/messages$/.test(p)) return json(res, 200, { messages: t.sessions[decodeURIComponent(p.split('/')[3])] || [] });
+    if (p === '/api/logs') return json(res, 200, { lines: t.logs.filter((l) => l.includes(u.searchParams.get('search') || '')) });
+    if (p === '/api/messaging/platforms') return json(res, 200, { platforms: t.phones });
+    if (p === '/api/pairing') return json(res, 200, { pending: [], approved: t.letIn });
+    if (p === '/api/model/info') return json(res, 200, { provider: 'custom', model: 'model-1' });
+    if (p === '/api/profiles/default/soul') { if (req.method === 'PUT') t.soul = body().content; return json(res, 200, { content: t.soul || '' }); }
+    json(res, 404, {});
+  });
+
+  const composio = await listen(async (req, res) => {
+    const b = JSON.parse((await read(req)).toString() || '{}'); const p = new URL(req.url, 'http://x').pathname.replace('/api/v3.1', '');
+    if (p.startsWith('/connected_accounts')) return json(res, 200, { items: [{ id: 'ca1', status: 'ACTIVE', toolkit: { slug: 'gmail' }, updated_at: new Date().toISOString() }] });
+    if (p.startsWith('/tools/execute/')) { t.left.push([p.split('/').pop(), b.arguments]); if (t.composio) return t.composio(res); return json(res, 200, { successful: true, data: { id: 'm1' } }); }
+    if (p === '/tools/GMAIL_SEND_EMAIL') return json(res, 200, { slug: 'GMAIL_SEND_EMAIL', name: 'Send email', toolkit: { slug: 'gmail' }, tags: [], input_parameters: { type: 'object', required: ['recipient_email'], properties: { recipient_email: { type: 'string' }, body: { type: 'string' } } } });
+    if (p === '/tools/GMAIL_FETCH_EMAILS') return json(res, 200, { slug: 'GMAIL_FETCH_EMAILS', name: 'Fetch emails', toolkit: { slug: 'gmail' }, tags: [], input_parameters: { type: 'object', properties: { query: { type: 'string' } } } });
+    json(res, 404, {});
+  });
+
+  const probe = await listen(async () => {}); const port = probe.address().port; await new Promise((r) => probe.close(r));
+  t.base = `http://127.0.0.1:${port}`; t.agentUrl = at(agent);
+  // Nothing from your own shell gets in, except what Node and Postgres need.
+  const mine = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG', 'NODE_EXTRA_CA_CERTS'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+  const all = { ...mine, PORT: port, DATABASE_URL: DB, DATABASE_SSL: process.env.TEST_DATABASE_SSL || 'off', DATABASE_SCHEMA: schema, EMBEDDINGS: 'off', AGENT_KEY, HERMES_API_URL: at(agent), HERMES_API_KEY: 'k', HERMES_ADMIN_URL: admin ? at(door) : '', HERMES_ADMIN_TOKEN: admin ? 'door-token' : '',
+    OWNER_EMAIL: OWNER.email, OWNER_PASSWORD: OWNER.password, COMPOSIO_API_URL: at(composio), COMPOSIO_API_KEY: 'ak_test_key_123456', COMPOSIO_USER_ID: 'owner', DATABASE_DISK_GB: '100', ...env };
+  let app;
+  t.start = async () => {
+    app = spawn(process.execPath, ['server/index.js'], { env: all }); app.stdout.on('data', (d) => { t.log += d; }); app.stderr.on('data', (d) => { t.log += d; });
+    for (let i = 0; i < 80; i++) { try { if ((await fetch(`${t.base}/healthz`)).ok) return; } catch { /* starting */ } await sleep(250); }
+    throw new Error(`The app did not start:\n${t.log}`);
+  };
+  t.kill = async () => { if (app.exitCode === null && !app.signalCode) { const gone = new Promise((r) => app.once('exit', r)); app.kill('SIGKILL'); await gone; } };
+
+  /** A browser of its own: it keeps its own cookie. */
+  t.browser = () => {
+    const jar = new Map(); const all = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
+    const go = async (method, path, body, headers = {}) => {
+      const res = await fetch(t.base + path, { method, headers: { origin: t.base, cookie: all(), ...(body ? { 'content-type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
+      for (const set of res.headers.getSetCookie()) { const [, k, v] = /^([^=]+)=([^;]*)/.exec(set); jar.set(k, v); }
+      const text = await res.text(); let out; try { out = JSON.parse(text); } catch { out = text; }
+      return { status: res.status, json: out, text };
+    };
+    go.login = (password = OWNER.password, headers) => go('POST', '/api/login', { email: OWNER.email, password }, headers); go.cookie = all;
+    return go;
+  };
+  t.api = t.browser();
+  /** What your agent sends to one of its two doors. */
+  t.rpc = async (path, method, params, { key = AGENT_KEY, headers = {}, id = 1 } = {}) => {
+    const res = await fetch(t.base + path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}`, ...headers }, body: JSON.stringify({ jsonrpc: '2.0', id, method, params }) });
+    const text = await res.text(); let out = null; try { out = JSON.parse(text); } catch { /* a stream or nothing */ } return { status: res.status, json: out, text };
+  };
+  t.tool = async (name, args, path = '/mcp') => { const r = (await t.rpc(path, 'tools/call', { name, arguments: args })).json.result; return { ...JSON.parse(r.content[0].text), ...(r.isError ? { isError: true } : {}) }; };
+  t.builder = async (name = 'Claude Code') => {
+    const p = await (await fetch(`${t.base}/builder/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) })).json(); await t.api('POST', `/api/pairings/${p.code}`, { allow: true });
+    const { key } = await (await fetch(p.check)).json();
+    return async (method, path, body) => { const r = await fetch(t.base + path, { method, headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); return { status: r.status, json: await r.json() }; };
+  };
+  // Twelve audits a minute is the most from one place. A test run needs more, so each one comes from a place of its own.
+  t.audit = async (step) => { const r = await t.api('POST', `/api/audit/${step}`, {}, { 'x-forwarded-for': `198.51.100.${++n % 250}` }); if (r.status !== 202) throw new Error(JSON.stringify(r.json)); for (let i = 0; i < 200; i++) { const a = (await t.api('GET', `/api/audit/${step}`)).json; if (!a.running) return Object.assign(a, { of: (key) => a.tests.find((x) => x.key === key) }); await sleep(120); } throw new Error('the audit never ended'); };
+  t.settled = async (chat) => { for (let i = 0; i < 100; i++) { const m = (await t.api('GET', `/api/conversations/${chat}`)).json.messages.at(-1); if (m && m.role === 'assistant' && ['done', 'failed', 'stopped'].includes(m.status)) return m; await sleep(80); } throw new Error('no answer'); };
+  t.say = async (chat, text) => { const r = await t.api('POST', `/api/conversations/${chat}/messages`, { text }); if (r.status !== 202) throw new Error(JSON.stringify(r.json)); return t.settled(chat); };
+  t.sql = async (text, params) => { const c = new pg.Client({ connectionString: DB, ssl: process.env.TEST_DATABASE_SSL === 'on' ? { rejectUnauthorized: false } : false, options: `-c search_path=${schema},public` }); await c.connect(); try { return (await c.query(text, params)).rows; } finally { await c.end(); } };
+  t.stop = async () => { await t.kill(); for (const s of [agent, door, composio]) { s.close(); s.closeAllConnections?.(); } await t.sql(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); };
+  await t.start(); return t;
+}

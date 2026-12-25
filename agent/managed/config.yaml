@@ -1,0 +1,59 @@
+# Locked for safety and to keep the pieces connected. Each line is here because leaving it out hurt someone.
+terminal:
+  backend: local
+  cwd: /opt/data/workspace          # where the house rules (HERMES.md) are read from
+
+approvals:
+  mode: smart                       # harmless commands just run, real ones ask you
+  smart_policy: |
+    ESCALATE anything that deletes or overwrites files under /opt/data (except /opt/data/cache, /opt/data/outbox and temporary folders),
+    sends a message, an email, a post or a form, spends money, changes who can see something, publishes or pushes code,
+    or uses a password or key somewhere new. APPROVE clean-up in temporary folders.
+  timeout: 1800                     # an OK request waits 30 minutes, not 5
+  cron_mode: deny                   # jobs that run while you sleep may not do risky things
+  unattended_mode: deny
+  single_query_mode: deny
+
+command_allowlist: []               # "always OK" can't be written into a settings file. Only you say OK, each time or for one chat.
+
+plugins:                            # nothing switches off the part that asks you first, and nothing gets in next to it.
+  disabled: []                      # Your own plugin goes into the image: agent/plugins, see docs/CUSTOMIZE.md
+  enabled: []
+  isolation: host                   # what isn't in the image never runs inside Hermes itself
+
+hooks: []                           # no command of its own that runs at every step without a question, and no copy of what it does to an address
+
+platforms:
+  telegram:
+    disable_link_previews: true     # Telegram opens a link by itself to show a preview. A link should wait until you press it.
+
+cron:
+  allow_agent_scheduling: false     # a scheduled job cannot create more scheduled jobs
+  output_retention: 20
+  wrap_response: false              # a brief arrives as a normal text, without a "Cronjob Response" header
+
+agent:
+  restart_drain_timeout: 90         # a restart waits for the answer it is writing
+
+security:
+  redact_secrets: true
+  allow_lazy_installs: false        # nothing downloads itself at a start. What runs is what is in the image.
+
+sessions:
+  auto_prune: true                  # old chats are cleared after 90 days. Your library keeps the content.
+  retention_days: 90
+
+mcp_servers:
+  total_recall:                     # the way to your library, people and list
+    url: ${TR_APP_URL}/mcp
+    headers:
+      Authorization: Bearer ${AGENT_KEY}
+    timeout: 60
+  your_apps:                        # Gmail, Calendar and the rest, once you connect them in the app.
+    url: ${TR_APP_URL}/mcp/apps     # Sending, changing and deleting waits until you press OK in the app. Nothing in this box can press it.
+    headers:
+      Authorization: Bearer ${AGENT_KEY}
+    timeout: 720                    # in a chat of the app it waits ten minutes for you
+    supports_parallel_tool_calls: true  # while one thing waits for you, other chats and jobs go on
+    elicitation: { enabled: false }     # nothing in this box is ever asked to say yes for you
+    sampling: { enabled: false }

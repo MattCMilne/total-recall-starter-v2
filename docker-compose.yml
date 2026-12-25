@@ -1,0 +1,38 @@
+# The same three pieces Railway runs, on your own computer. For trying things out.
+#   1. cp .env.example .env     2. fill in OWNER_EMAIL and OWNER_PASSWORD     3. docker compose up --build
+#   4. open http://localhost:3000
+services:
+  database:
+    image: pgvector/pgvector:pg17
+    environment: { POSTGRES_PASSWORD: "${DB_PASSWORD:-only-on-this-computer}", POSTGRES_DB: total_recall }
+    volumes: [database:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, retries: 20 }
+  app:
+    build: .
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: "postgres://postgres:${DB_PASSWORD:-only-on-this-computer}@database:5432/total_recall"
+      DATABASE_SSL: "off"
+      OWNER_EMAIL: "${OWNER_EMAIL:?Put your email in .env}"
+      OWNER_PASSWORD: "${OWNER_PASSWORD:?Put a password in .env}"
+      APP_URL: http://localhost:3000
+      AGENT_KEY: "${AGENT_KEY:-local-agent-key-change-me-0123456789}"
+      APP_SECRET: "${APP_SECRET:-local-app-secret-change-me-0123456789}"
+      HERMES_API_URL: http://agent:8642
+      HERMES_API_KEY: "${HERMES_API_KEY:-local-api-key-change-me-0123456789}"
+      HERMES_ADMIN_URL: http://agent:9119
+      HERMES_ADMIN_TOKEN: "${HERMES_ADMIN_TOKEN:-local-admin-token-change-me-0123456789}"
+    restart: unless-stopped
+  agent:
+    build: ./agent
+    environment:
+      API_SERVER_KEY: "${HERMES_API_KEY:-local-api-key-change-me-0123456789}"
+      HERMES_DASHBOARD_SESSION_TOKEN: "${HERMES_ADMIN_TOKEN:-local-admin-token-change-me-0123456789}"
+      AGENT_KEY: "${AGENT_KEY:-local-agent-key-change-me-0123456789}"
+      TR_APP_URL: http://app:3000
+    volumes: [agent:/opt/data]
+    restart: unless-stopped
+volumes:
+  database:
+  agent:

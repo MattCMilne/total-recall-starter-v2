@@ -1,0 +1,10 @@
+name: ask-first
+version: 2.2.0
+description: Deleting and sending ask the owner first. What got lost without an OK is put back.
+kind: backend
+provides_hooks:
+  - pre_tool_call
+  - post_approval_response
+  - on_tool_start
+  - post_tool_call
+  - transform_tool_result

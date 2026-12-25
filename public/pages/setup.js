@@ -1,0 +1,304 @@
+// Setup: ten steps. Each one ends with an audit that tests the real thing, so a check mark means it works.
+import { h, fill, icon, api, toast, oops, doing, field, dialog, copy, plural, when } from '../ui.js';
+import { auditBox } from './audit.js';
+import { app, go, onLive, refreshSetup, drawFrame } from '../app.js';
+import { bringPanel } from './library.js';
+import { personForm } from './people.js';
+
+const WHY = {
+  live: 'Your app, your agent and your memory each run on their own, in your own account. Nobody else can get in.',
+  brain: 'Your agent thinks with an AI account you already pay for. Pick the one you have.',
+  you: 'A name, a voice and your rules. This is what makes it yours instead of another chatbot.',
+  hello: 'Try it the way you will really use it.',
+  phone: 'Text it like you text anyone. It texts you back, and your morning brief lands there too.',
+  history: 'Everything you ever asked ChatGPT or Claude becomes something your agent can look up. Passwords and card numbers are taken out before anything is saved.',
+  people: 'Your agent reads someone’s page before it writes to them. Start with the people you talk to most.',
+  mornings: 'One short text before your day starts, and one health check a week so problems never sit quietly.',
+  job: 'One thing you never want to do again. It does it by hand with you twice, then it does it alone.',
+  mirror: 'It reads your whole history and tells you what it sees. Every point comes with your own words and the date.',
+};
+const AI = {
+  you: 'the name, the voice and the rules', people: 'your people', job: 'your first real job', mirror: 'the Mirror', history: 'your history', phone: 'your phone', brain: 'the AI account', hello: 'your first chat', mornings: 'your mornings', live: 'the connection',
+};
+
+export async function show(main, id) {
+  let s = app.setup || await refreshSetup();
+  if (!s) throw new Error('Your app could not check the setup. Try again in a moment.');
+  const key = id || s.next || 'live';
+  const step = s.steps.find((x) => x.key === key);
+  if (!step) { go('/setup', { replace: true }); return {}; }
+  const side = h('nav.stepper', { 'aria-label': 'Steps' });
+  const pane = h('div.pane');
+  const drawSide = () => fill(side, h('p.note', `${s.done} of ${s.of} done`), s.steps.map((x) => h('a', { href: `/setup/${x.key}`, 'aria-current': x.key === key ? 'step' : null, class: x.done ? 'did' : '' }, h('span.num', x.done ? icon('check') : String(x.n)), h('span', x.title))));
+  drawSide();
+  const status = h('p.now');
+  const nextBar = h('div.nextbar');
+  const drawNow = () => {
+    const x = s.steps.find((y) => y.key === key);
+    fill(status, h(`i.dot${x.done ? '.ok' : x.works ? '.warn' : ''}`), x.now);
+    status.className = `now${x.done ? ' ok' : ''}`;
+    const after = s.steps.find((y) => !y.done && y.n > x.n) || s.steps.find((y) => !y.done && y.key !== key);
+    fill(nextBar, x.done && after ? h('a.button.primary.big', { href: `/setup/${after.key}` }, `Next: ${after.title}`) : x.done ? h('a.button.primary.big', { href: '/' }, 'All done. Go to Home') : null,
+      !x.done && after && x.n > 5 ? h('a.quiet', { href: `/setup/${after.key}` }, 'Come back to this later') : null);
+  };
+  const refresh = async () => { const n = await refreshSetup(true); if (n) { s = n; drawSide(); drawNow(); audit.look(); } return s; };
+  const body = h('div.step-body');
+  const audit = auditBox(step, { get step() { return s.steps.find((x) => x.key === key); }, refresh });
+  fill(pane, h('p.step-of', `Step ${step.n} of ${s.of}`), h('h1', step.title), h('p.lead', WHY[key]), status, body, audit.el, nextBar, withAi(step));
+  fill(main, h('div.wrap.wide.setup', side, pane));
+  drawNow();
+  const stop = await STEPS[key](body, { get s() { return s; }, refresh, drawNow }) || null;
+  refresh();
+  const off = onLive((ev) => { if (ev.type === 'audit' && ev.step === key) audit.show(ev); if (ev.type === 'setup-loaded' && app.setup !== s) { s = app.setup; drawSide(); drawNow(); audit.look(); } if (ev.type === 'back') refresh(); });
+  return { leave: () => { off(); stop?.(); } };
+}
+
+/** The same step, done together with Claude or Codex. And the other way round: you did it, they check it. */
+function withAi(step) {
+  const what = `step ${step.n} (${AI[step.key]})`; const read = `Read ${location.origin}/builder/help first and pair with my app.`;
+  const box = (title, text, line) => h('div.ai-line', h('strong', title), h('p', text), h('div.copybox', h('code', line), h('button', { onclick: () => copy(line, 'Copied. Paste it into Claude Code or Codex') }, icon('copy'), 'Copy')));
+  return h('details.withai', h('summary', 'Do this step, or its audit, with Claude or Codex'),
+    h('p.note', 'Open Claude Code or Codex on your computer, whichever you have, and paste one of these.'),
+    box('Help me do it', 'It sees where you are and walks you through, one small thing at a time.', `Help me with ${what} of my Total Recall setup. ${read} Look at where I am, then take me through it one small step at a time. Audit it with me at the end.`),
+    box('Audit what I did', 'A second pair of eyes. It runs the same tests, looks at what a test can’t see, and signs the step off.', `Audit ${what} of my Total Recall. ${read} Run the audit, then check yourself what the tests can’t see. Tell me in plain words what passed and what didn’t. Ask me before you change anything. Sign it off only if it is right.`));
+}
+
+const STEPS = {
+  // ---------- 1 ----------
+  live(el, c) {
+    fill(el, h('ul.checks', [['Your app', true, 'You are looking at it.'], ['Your agent', c.s.steps[0].works, c.s.steps[0].works ? 'Awake and answering.' : c.s.steps[0].now], ['Your memory', true, 'Your own database, with search built in.']].map(([a, ok, b]) => h('li', h(`i.dot.${ok ? 'ok' : 'warn'}`), h('span', h('strong', a), h('small', b))))),
+      c.s.steps[0].works ? null : h('div.row', doing('button.primary', 'Check again', c.refresh, 'Checking…')),
+      h('p.note', 'Put this address in your bookmarks: ', h('strong', location.host)));
+  },
+
+  // ---------- 2 ----------
+  brain(el, c) {
+    let timer = null;
+    const draw = () => {
+      const b = c.s.brain;
+      const choose = h('div.choices',
+        h('button.choice', { onclick: chatgpt }, h('strong', 'I pay for ChatGPT'), h('span', 'Plus or Pro. You sign in once and it uses your plan. No extra bill.')),
+        h('button.choice', { onclick: () => key('anthropic') }, h('strong', 'I use Claude'), h('span', 'With a Claude API key. Max and Ultra plans come with a monthly API credit for this, once you claim it.')),
+        h('button.choice', { onclick: () => key('openrouter') }, h('strong', 'Neither, or I want to choose'), h('span', 'An OpenRouter key gives you every model, and you pay for what you use.')));
+      if (!b.model) return fill(el, choose);
+      fill(el, h('div.result', h(`i.dot.${b.test?.ok ? 'ok' : b.test ? 'bad' : 'warn'}`), h('div.grow', h('strong', b.model), h('small', b.test?.ok ? `Answered in ${(b.test.ms / 1000).toFixed(1)} seconds, ${when(b.test.at)}.` : b.test?.error || 'Not tested yet.')),
+        doing('button', 'Test', async () => { const r = await api('/api/setup/brain/test', { method: 'POST' }); toast(r.ok ? 'It answers' : r.error, { ms: 5000 }); await c.refresh(); draw(); }, 'Asking it…'), h('button', { onclick: pick }, 'Change model')),
+      h('h2', 'A backup brain'), h('p', b.backup ? `When ${b.model} is out, ${b.backup.model} takes over.` : 'If your AI account hits its limit, your agent goes quiet until it resets. Connect a second account and it carries on.'),
+      h('div.row', b.backup ? doing('button', 'Remove the backup', async () => { await api('/api/setup/brain/backup', { body: { provider: null } }); await c.refresh(); draw(); }, 'Removing…') : null, h('button', { onclick: () => addBackup(b) }, b.backup ? 'Change it' : 'Add a backup')),
+      h('details', h('summary', 'Connect another account'), choose));
+    };
+    async function chatgpt() {
+      const box = h('div'); const shut = dialog('Sign in with ChatGPT', box);
+      fill(box, h('p.note', 'Getting your code…'));
+      try {
+        const r = await api('/api/setup/brain/chatgpt', { method: 'POST' });
+        fill(box, h('ol.how', h('li', 'Copy this code. ', h('button.code', { onclick: () => copy(r.code, 'Code copied') }, r.code, icon('copy'))), h('li', h('a.button.primary', { href: r.url, target: '_blank', rel: 'noopener' }, 'Open the ChatGPT sign-in page')), h('li', 'Paste the code there and press Continue. Then come back here.')), h('p.note', h('i.dot.live'), 'Waiting for you to finish over there.'));
+        clearInterval(timer);
+        timer = setInterval(async () => {
+          if (!box.isConnected) return clearInterval(timer);
+          const p = await api(`/api/setup/brain/chatgpt/${r.id}`).catch((err) => ({ status: 'error', error: err.message }));
+          if (p.status === 'waiting') return;
+          clearInterval(timer);
+          if (p.status !== 'done') { fill(box, h('p', p.error || 'That did not finish. Start again.'), h('div.row', h('button.primary', { onclick: () => { shut(); chatgpt(); } }, 'Try again'))); return; }
+          shut(); toast(p.brain?.ok === false ? p.brain.error : 'ChatGPT is connected', { ms: 5000 }); await c.refresh(); draw();
+        }, 3000);
+      } catch (err) { fill(box, h('p', err.message), h('p.note', 'You can also connect with a key instead.')); }
+    }
+    function key(which, then) {
+      const info = {
+        anthropic: { name: 'Claude', where: 'https://platform.claude.com/settings/keys', hint: 'Starts with sk-ant-', steps: [
+          ['On a Max or Ultra plan? Claim its monthly API credit first, on ', h('a', { href: 'https://claude.ai/settings/billing', target: '_blank', rel: 'noopener' }, 'claude.ai'), ', not in the Console: Settings, Billing, API credits, Link organization. Pick your Console organization, or make one there. You do this once, and it comes back every month. New to the plan? It opens after seven days. ', h('a', { href: 'https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans', target: '_blank', rel: 'noopener' }, 'How it works'), '.'],
+          'Open the Claude Console with the same email. Look at the top that you are in that same organization.', 'Press Create key and copy it.', 'No Max or Ultra? Add a few dollars in the Console under Billing.'] },
+        openrouter: { name: 'OpenRouter', where: 'https://openrouter.ai/settings/keys', hint: 'Starts with sk-or-', steps: ['Open OpenRouter and sign in.', 'Press Create key, set a monthly limit you are comfortable with, and copy the key.', 'Add credit under Credits.'] },
+        'openai-api': { name: 'OpenAI', where: 'https://platform.openai.com/api-keys', hint: 'Starts with sk-', steps: ['Open OpenAI’s key page and sign in.', 'Press Create new secret key and copy it.'] },
+      }[which];
+      const input = h('input', { type: 'password', autocomplete: 'off', placeholder: info.hint });
+      const shut = dialog(`Connect ${info.name}`, h('div', h('ol.how', info.steps.map((x) => h('li', ...[x].flat()))), h('p', h('a', { href: info.where, target: '_blank', rel: 'noopener' }, `Open the ${info.name} key page`)), field('Paste the key here', input, 'It goes straight to your agent and is never shown again. Don’t paste it into a chat.'),
+        h('div.row.end', doing('button.primary', 'Connect', async () => {
+          const r = await api('/api/setup/brain/key', { body: { provider: which, key: input.value } });
+          shut(); if (then) return then(which);
+          toast(r.brain?.ok === false ? r.brain.error : `${info.name} is connected`, { ms: 5000 }); await c.refresh(); draw();
+        }, 'Checking the key…'))));
+    }
+    async function models(title, note, use) {
+      const box = h('div', h('p.note', 'Asking your accounts what they offer…')); const shut = dialog(title, box);
+      const list = await api('/api/setup/brain/options').catch((err) => { fill(box, h('p', err.message)); return null; });
+      if (!list) return;
+      fill(box, h('p', note), list.map((p) => h('div', h('h3', p.name), h('div.rows', p.models.map((m) => doing('button.item', m, async () => { await use(p.slug, m); shut(); await c.refresh(); draw(); }, 'Switching…'))))), list.length ? null : h('p.note', 'No account is connected yet.'));
+    }
+    const pick = () => models('Choose a model', 'Bigger models are smarter, slower and use up your plan faster.', async (provider, model) => { const r = await api('/api/setup/brain/model', { body: { provider, model } }); toast(r.ok ? `Now thinking with ${model}` : r.error, { ms: 5000 }); });
+    const addBackup = (b) => {
+      const others = [['anthropic', 'A Claude key'], ['openrouter', 'An OpenRouter key'], ['openai-api', 'An OpenAI key']].filter(([p]) => p !== b.provider);
+      const shut = dialog('Add a backup brain', h('div', h('p', 'Choose a different company than your main one, so one outage never stops both.'), h('div.choices', others.map(([p, label]) => h('button.choice', { onclick: () => { shut(); key(p, async (which) => { await api('/api/setup/brain/backup', { body: { provider: which } }); toast('Backup ready'); await c.refresh(); draw(); }); } }, h('strong', label))), h('button.choice', { onclick: () => { shut(); models('Backup model', 'It only steps in when the main one is out.', (provider, model) => api('/api/setup/brain/backup', { body: { provider, model } })); } }, h('strong', 'An account I already connected')))));
+    };
+    draw();
+    return () => clearInterval(timer);
+  },
+
+  // ---------- 3 ----------
+  you(el, c) {
+    const plan = c.s.plan;
+    const link = h('input', { type: 'url', placeholder: 'https://app.aicommandcenter.io/blueprint/…' });
+    const start = () => fill(el, h('div.choices.two',
+      h('div.choice', h('strong', 'I did the interview'), h('span', 'Paste the link to your blueprint from AI Command Center.'), link, doing('button.primary', 'Read it', async () => { const r = await api('/api/setup/blueprint', { body: { link: link.value } }); edit(r.plan, 'This came from your blueprint. Change anything that is not right.'); }, 'Reading…')),
+      h('div.choice', h('strong', 'I’ll fill it in here'), h('span', 'Takes about five minutes.'), h('button', { onclick: () => edit({ owner: { name: c.s.owner || '' }, agent: {}, rules: {} }) }, 'Start'))));
+    const lines = (v) => (v || []).join('\n');
+    function edit(p, note) {
+      const f = {
+        me: h('input', { value: p.owner?.name || '', maxlength: 60 }), about: h('textarea', { rows: 3, maxlength: 700 }), name: h('input', { value: p.agent?.name && p.agent.name !== 'Ace' ? p.agent.name : p.agent?.name || '', maxlength: 40, placeholder: 'Ace' }),
+        voice: h('textarea', { rows: 2, maxlength: 400, placeholder: 'Dry, quick, a little funny. Never cheesy.' }), avoid: h('textarea', { rows: 2, placeholder: 'One per line' }),
+        ask: h('textarea', { rows: 3, placeholder: 'Changing anything on my calendar' }), never: h('textarea', { rows: 3, placeholder: 'Quote a price to a customer' }), alone: h('textarea', { rows: 3, placeholder: 'Drafting replies to new leads' }),
+        star: h('input', { value: p.northStar || '', maxlength: 300, placeholder: 'Home by six, every day' }),
+      };
+      f.about.value = p.owner?.about || ''; f.voice.value = p.agent?.voice || ''; f.avoid.value = lines(p.agent?.avoid); f.ask.value = lines(p.rules?.ask); f.never.value = lines(p.rules?.never); f.alone.value = lines(p.rules?.alone);
+      const read = () => ({ ...p, owner: { name: f.me.value, about: f.about.value }, agent: { name: f.name.value, voice: f.voice.value, avoid: f.avoid.value.split('\n') }, rules: { ask: f.ask.value.split('\n'), never: f.never.value.split('\n'), alone: f.alone.value.split('\n') }, northStar: f.star.value });
+      fill(el, note ? h('p.note', note) : null, h('div.form', h('h2', 'You'), field('Your first name', f.me), field('What should it know about you?', f.about, 'Your work, who depends on you, what you are trying to get to.'), field('What are you aiming for?', f.star),
+        h('h2', 'Your agent'), field('Its name', f.name), field('How should it talk?', f.voice), field('Words it should never use', f.avoid),
+        h('h2', 'Your rules'), h('p.note', 'Already in there: it asks before sending, spending or deleting anything, and it never keeps a password.'), field('Also ask me first before', f.ask, 'One per line'), field('Never', f.never, 'One per line'), field('Just do it, no need to ask', f.alone, 'One per line')),
+      h('div.row', doing('button.primary.big', 'Save and wake it up', async () => { await api('/api/setup/plan', { body: { plan: read() } }); await c.refresh(); drawFrame(); toast('Saved'); done(); }, 'Saving…'),
+        h('button', { onclick: async () => { try { const r = await api('/api/setup/plan/preview', { body: { plan: read() } }); dialog('What it will read', h('div', h('h3', 'Who it is'), h('pre.paper', r.soul), h('h3', 'House rules'), h('pre.paper', r.rules)), { wide: true }); } catch (err) { oops(err); } } }, 'See what it will read')));
+    }
+    function done() {
+      const p = c.s.plan;
+      fill(el, h('div.result', h('i.dot.ok'), h('div.grow', h('strong', `${p.agent.name} works for ${p.owner.name || 'you'}`), h('small', p.agent.voice || 'Plain and short.')), h('button', { onclick: () => edit(p) }, 'Change')),
+        h('div.row', h('button', { onclick: () => files('soul', 'Who it is') }, 'Edit its personality'), h('button', { onclick: () => files('rules', 'House rules') }, 'Edit the rules')), h('p.note', 'Every version is kept, so you can always go back.'));
+    }
+    async function files(file, title) {
+      const r = await api(`/api/setup/agent/${file}`).catch(oops); if (!r) return;
+      const text = h('textarea.paper', { rows: 18 }); text.value = r.content;
+      const count = h('small'); const tell = () => { count.textContent = `${text.value.length.toLocaleString()} of ${r.limit.toLocaleString()} characters. All of it is reread before every answer, so shorter is better.`; count.className = text.value.length > r.limit ? 'bad' : ''; };
+      text.addEventListener('input', tell); tell();
+      const shut = dialog(title, h('div', text, count, h('div.row.end', r.versions.length > 1 ? h('button', { onclick: () => { const s2 = dialog('Earlier versions', h('div.rows', r.versions.map((v) => h('button.item', { onclick: () => { text.value = v.content; tell(); s2(); toast('Put back in the box. Press Save to use it.'); } }, h('span.grow', when(v.at)), h('small', v.by === 'before' ? 'before a change' : v.by))))); } }, 'Earlier versions') : null, doing('button.primary', 'Save', async () => { await api(`/api/setup/agent/${file}`, { body: { content: text.value } }); shut(); toast('Saved. It counts from the next chat.'); }, 'Saving…'))), { wide: true });
+    }
+    if (plan) done(); else start();
+  },
+
+  // ---------- 4 ----------
+  hello(el, c) {
+    const name = c.s.plan?.agent?.name;
+    const tries = [
+      ['Say hello', `Hi${name ? ` ${name}` : ''}. Tell me in two sentences who you are and what you know about me.`],
+      ['See it ask first', 'Make a small file called test.txt in your workspace, then delete it with a command. I want to see how you ask me first.'],
+      ['Send it a photo', null],
+      ['Give it something to remember', 'Remember this: my busiest day is Tuesday, so never plan anything new on a Tuesday.'],
+    ];
+    fill(el, h('div.choices', tries.map(([t, say]) => h('a.choice', { href: `/chat${say ? `?say=${encodeURIComponent(say)}` : ''}` }, h('strong', t), h('span', say || 'Tap the paper clip in a new chat, pick a photo, and ask what it sees.')))),
+      h('p.note', 'When it wants to do something that matters, it shows you exactly what, and waits for your OK.'),
+      name ? null : h('p.note', 'It has no name yet, and doesn’t know yours. ', h('a', { href: '/setup/you' }, 'Step 3'), ' takes five minutes.'));
+  },
+
+  // ---------- 5 ----------
+  phone(el, c) {
+    let timer = null; const stop = () => clearInterval(timer);
+    const connected = () => {
+      const p = c.s.phone;
+      stop();
+      if (p.state !== 'connected') timer = setInterval(async () => { await c.refresh(); if (el.isConnected && c.s.phone?.state === 'connected') connected(); }, 4000);
+      fill(el, h('div.result', h(`i.dot.${p.state === 'connected' ? 'ok' : 'warn'}`), h('div.grow', h('strong', p.name), h('small', p.state === 'connected' ? 'Connected.' : p.error || 'Connecting. This can take a minute.')),
+        doing(`button${c.s.steps[4].works ? '' : '.primary'}`, 'Send me a test message', async () => { const r = await api('/api/setup/phone/test', { method: 'POST' }); toast(`Sent to ${r.to}. Look at your phone.`, { ms: 6000 }); await c.refresh(); connected(); }, 'Sending… up to a minute')),
+      h('h2', 'Put the app on your phone too'), h('ol.how', h('li', 'Open ', h('strong', location.host), ' in your phone’s browser and sign in.'), h('li', 'iPhone: tap Share, then Add to Home Screen. Android: tap the three dots, then Add to Home screen.')),
+      h('h2', 'Email, if you want it'), h('p', c.s.email.on ? `It also answers email at ${c.s.email.address}.` : 'It can have its own email address, so you can forward things to it.'), h('a.button', { href: '/connections' }, c.s.email.on ? 'Email settings' : 'Give it an email address'),
+      h('details', h('summary', 'Use a different phone app'), choices()));
+    };
+    const choices = () => h('div.choices', h('button.choice', { onclick: telegram }, h('strong', 'Telegram'), h('span', 'Free, works on every phone, ready in two minutes. Best choice for most people.')),
+      h('button.choice', { onclick: () => dialog('iMessage', h('div', h('p', 'Your agent can text you in the blue bubbles app you already use. It takes a little longer, and you have to text it first.'), h('p', 'Ask your agent: “Connect iMessage. Use the connect-imessage skill.” It walks you through it.'), h('div.row.end', h('a.button.primary', { href: `/chat?say=${encodeURIComponent('Connect iMessage. Use the connect-imessage skill and take me through it one step at a time.')}` }, 'Ask it now')))) }, h('strong', 'iMessage'), h('span', 'iPhone only. Takes about ten minutes.')));
+    async function telegram() {
+      const box = h('div', h('p.note', 'Making your code…')); const shut = dialog('Connect Telegram', box);
+      const finish = async (id, ownerId) => { fill(box, h('p.note', h('i.dot.live'), 'Got you. Turning it on, this takes about half a minute.')); await api(`/api/setup/phone/telegram/${id}/finish`, { body: { ownerId } }); shut(); toast('Your phone is connected'); await c.refresh(); connected(); };
+      try {
+        const r = await api('/api/setup/phone/telegram', { method: 'POST' });
+        const qr = h('img.qr', { src: `/api/qr?text=${encodeURIComponent(r.qr)}`, alt: 'QR code for Telegram' });
+        fill(box, h('ol.how', h('li', 'No Telegram yet? Get it from the App Store or Google Play and sign up with your number.'), h('li', 'Point your phone’s camera at this code, or on your phone ', h('a', { href: r.link, target: '_blank', rel: 'noopener' }, 'tap here'), '.'), h('li', 'Telegram asks if you want to make a new bot. Press Create.')), qr, h('p.note', h('i.dot.live'), 'Waiting for Telegram.'),
+          h('details', h('summary', 'The code does not work?'), byToken(shut)));
+        stop();
+        timer = setInterval(async () => {
+          if (!box.isConnected) return stop();
+          const p = await api(`/api/setup/phone/telegram/${r.id}`).catch((err) => ({ status: 'error', error: err.message }));
+          if (p.status === 'waiting') return;
+          stop();
+          if (p.status === 'ready' && p.ownerId) return finish(r.id, p.ownerId).catch((err) => fill(box, h('p', err.message), h('div.row', h('button.primary', { onclick: () => { shut(); telegram(); } }, 'Try again'))));
+          fill(box, h('p', p.error || 'That code ran out.'), h('div.row', h('button.primary', { onclick: () => { shut(); telegram(); } }, 'Get a new code')));
+        }, 2500);
+      } catch (err) { fill(box, h('p', `${err.message} You can still do it by hand:`), byToken(shut)); }
+    }
+    function byToken(shut) {
+      const input = h('input', { type: 'password', autocomplete: 'off', placeholder: '1234567890:AA…' });
+      const box = h('div', h('ol.how', h('li', 'In Telegram, search for ', h('strong', '@BotFather'), ' (blue check mark) and send it ', h('strong', '/newbot'), '.'), h('li', 'Give it a name and a username that ends in “bot”.'), h('li', 'Copy the long token it gives you and paste it here.')), field('Bot token', input),
+        doing('button.primary', 'Connect', async () => {
+          await api('/api/setup/phone/token', { body: { token: input.value } });
+          fill(box, h('p', 'Good. Now open your new bot in Telegram, press Start and send it any message.'), h('p.note', h('i.dot.live'), 'Waiting for your message.'));
+          stop();
+          timer = setInterval(async () => {
+            if (!box.isConnected) return stop();
+            const list = await api('/api/setup/phone/requests').catch(() => []);
+            if (!list.length) return;
+            stop();
+            fill(box, h('p', 'Someone wrote to your bot. Is this you?'), h('div.rows', list.map((x) => h('div.item', h('span.grow', x.name || x.userId), doing('button.primary', 'That’s me', async () => { await api(`/api/setup/phone/requests/${x.id}`, { method: 'POST' }); shut(); toast('Your phone is connected'); await c.refresh(); connected(); }, 'Letting you in…')))));
+          }, 3000);
+        }, 'Connecting…'));
+      return box;
+    }
+    if (c.s.phone) connected(); else fill(el, choices());
+    return stop;
+  },
+
+  // ---------- 6 ----------
+  history(el, c) {
+    fill(el, h('div.howto',
+      h('details', { open: true }, h('summary', 'Get your ChatGPT history'), h('ol.how', h('li', 'In ChatGPT: Settings, Data controls, Export data, Confirm.'), h('li', 'You get an email with a download link. It can take a few minutes or a day.'), h('li', 'Download the zip. Don’t open it, just drop it below. Did Safari open it for you? Drop the folder.')),
+        h('details', h('summary', 'The download stops halfway?'), h('p', 'Big exports do that in Chrome, Edge, Brave and Safari. This works:'), h('ol.how', h('li', 'Get ', h('a', { href: 'https://www.mozilla.org/firefox/', target: '_blank', rel: 'noopener' }, 'Firefox'), ' and open a private window (File, New Private Window).'), h('li', 'Sign in to ChatGPT in that window.'), h('li', 'Open the newest link from the email in that same window.'), h('li', 'It stalls? Press Retry in the list of downloads. It carries on where it was.'), h('li', 'The link ran out? Ask ChatGPT for a new export and use the new link.')))),
+      h('details', h('summary', 'Get your Claude history'), h('ol.how', h('li', 'In Claude: Settings, Privacy, Export data.'), h('li', 'You get an email with one or more downloads. Each link works once, for a day.'), h('li', 'Download all of them and drop them below together. Is one missing? The app tells you which.'))),
+      h('details', h('summary', 'Documents and coding sessions'), h('p', 'PDF, Word and text files work too. For Claude Code or Codex, drop the .jsonl files from ~/.claude/projects or ~/.codex/sessions.'))),
+    bringPanel({ after: () => c.refresh() }));
+  },
+
+  // ---------- 7 ----------
+  people(el, c) {
+    const rows = h('div.rows');
+    const draw = async () => { const list = await api('/api/people'); fill(rows, list.map((p) => h('button.item', { onclick: () => personForm(p, draw) }, icon('people'), h('span.grow', h('strong', p.name), h('small', p.relationship || 'No note yet')), h('small', plural(p.facts.length, 'fact')))), list.length ? null : h('p.note', 'Nobody yet.')); await c.refresh(); };
+    fill(el, h('div.row', h('a.button.primary', { href: `/chat?say=${encodeURIComponent('Use the learn-my-people skill. Find the people I talk about most in my history, then ask me about them one at a time.')}` }, 'Let my agent find them'), h('button', { onclick: () => personForm({}, draw) }, 'Add someone myself')), rows);
+    draw().catch(oops);
+  },
+
+  // ---------- 8 ----------
+  mornings(el, c) {
+    const job = (n) => c.s.jobs.find((j) => j.name === n);
+    const card = (name, title, text, dayDefault, timeDefault, key) => {
+      const j = job(name);
+      const m = /^(.*) at (\d+):(\d+) (AM|PM)$/.exec(j?.when || '');
+      const list = [['weekdays', 'Weekdays'], ['every day', 'Every day'], ['every sunday', 'Sundays'], ['every monday', 'Mondays'], ['every friday', 'Fridays'], ['every saturday', 'Saturdays']];
+      const now = m ? m[1].toLowerCase() : dayDefault; if (!list.some(([v]) => v === now)) list.push([now, m[1]]);
+      const days = h('select', { 'aria-label': 'Which days' }, list.map(([v, t]) => h('option', { value: v }, t)));
+      days.value = now;
+      const time = h('input', { type: 'time', 'aria-label': 'What time', value: m ? `${String((m[2] % 12) + (m[4] === 'PM' ? 12 : 0)).padStart(2, '0')}:${m[3]}` : timeDefault });
+      return h('div.result.tall', h(`i.dot${j?.on ? '.ok' : ''}`), h('div.grow', h('strong', title), h('small', text), j && !m ? h('small', `Now: ${j.when}`) : null, j?.lastError ? h('small.bad', j.lastError) : null, h('div.row', days, time)),
+        h('div.col', doing(`button${j?.on ? '' : '.primary'}`, j?.on ? 'Save the time' : 'Turn on', async () => { await api('/api/setup/mornings', { body: { [key]: { on: true, when: `${days.value} at ${time.value}` } } }); toast(`${title} is on`); await c.refresh(); draw(); }, 'Saving…'),
+          j?.on ? doing('button', 'Try it now', async () => { await api(`/api/jobs/${j.id}/run`, { method: 'POST' }); toast('It is on its way to your phone', { ms: 5000 }); }, 'Starting…') : null, j?.on ? doing('button.ghost', 'Turn off', async () => { await api('/api/setup/mornings', { body: { [key]: { on: false } } }); await c.refresh(); draw(); }, 'Turning off…') : null));
+    };
+    const draw = () => fill(el, card('Morning brief', 'Morning brief', 'Today, who is waiting on you, what is late, and the one thing to do first.', 'weekdays', '07:30', 'brief'), card('Weekly checkup', 'Weekly checkup', 'It checks its own connections, jobs and disk, and only writes when something needs you.', 'every sunday', '17:00', 'weekly'),
+      h('p.note', `Times are in ${app.settings.brand.timeZone.replace(/_/g, ' ')}. Change it in Settings.`), c.s.phone ? null : h('p.note', 'No phone connected yet, so these show up on Home only.'));
+    draw();
+  },
+
+  // ---------- 9 ----------
+  job(el, c) {
+    const f = c.s.plan?.firstJob;
+    const mine = c.s.jobs.filter((j) => !j.done && !['Morning brief', 'Weekly checkup'].includes(j.name));
+    const say = f ? `Let’s build my first job. ${f.title ? `${f.title}: ` : ''}${f.oneJob} Use the first-job skill and take me through it, one question at a time.` : 'Use the first-job skill. Ask me what I never want to do again, and take me through it one question at a time.';
+    fill(el, f ? h('div.paper-card', h('strong', f.title || 'Your first job'), h('p', f.oneJob), f.steps?.length ? h('ol', f.steps.map((x) => h('li', x))) : null, f.done ? h('p', h('strong', 'Done looks like: '), f.done) : null) : h('p', 'Good first jobs: drafting replies to new leads, chasing unpaid invoices, writing up meetings, a Friday report. One job, done properly.'),
+      h('div.row', h('a.button.primary.big', { href: `/chat?say=${encodeURIComponent(say)}` }, 'Start with my agent')),
+      mine.length ? [h('h2', 'On its schedule'), h('div.rows', mine.map((j) => h('div.item', h(`i.dot.${j.lastError ? 'bad' : j.on ? 'ok' : ''}`), h('span.grow', h('strong', j.name), h('small', j.lastError || j.when)))))] : null,
+      c.s.steps[8].works ? null : h('p.note', 'The job runs only when you ask for it? Then tell Setup yourself: ', h('button.link', { onclick: async () => { await api('/api/setup/mark', { body: { step: 'job', done: true, note: f?.title || 'Your first job is working' } }).catch(oops); await c.refresh(); } }, 'my first job works')));
+  },
+
+  // ---------- 10 ----------
+  mirror(el, c) {
+    const enough = c.s.steps[5].works;
+    fill(el, enough ? null : h('p.note', 'This works from your history, so do step 6 first. The more it can read, the truer it gets.'),
+      h('ol.how', h('li', 'It reads widely, old and new, before it says anything.'), h('li', 'It tells you what it sees, each time with your own words and the date.'), h('li', 'You say what is wrong. It fixes it.'), h('li', 'You decide whether it is saved.')),
+      h('div.row', h('a.button.primary.big', { href: `/chat?say=${encodeURIComponent('Show me my mirror. Use the mirror skill, start with the first pass.')}` }, 'Show me my mirror')),
+      h('p.note', 'There are four passes: your portrait, your patterns, the story under them, and the one thing that keeps you stuck. Do one per sitting. If something heavy comes up, talk to someone you trust.'),
+      c.s.steps[9].works ? null : h('p.note', h('button.link', { onclick: async () => { await api('/api/setup/mark', { body: { step: 'mirror', done: true } }).catch(oops); await c.refresh(); } }, 'I have seen mine')));
+  },
+};
+

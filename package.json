@@ -1,0 +1,24 @@
+{
+  "name": "total-recall-starter",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Your own AI operator: an app, an agent and a memory that are yours.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "model": "node scripts/get-model.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^3.7.5",
+    "@zip.js/zip.js": "^2.8.11",
+    "express": "^4.21.2",
+    "mammoth": "^1.11.0",
+    "pg": "^8.16.3",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.34.1",
+    "unpdf": "^1.4.0"
+  }
+}

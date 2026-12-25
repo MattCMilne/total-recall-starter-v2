@@ -1,0 +1,44 @@
+#!/command/with-contenv /bin/sh
+# Runs before Hermes starts. Puts the starting files on the volume once, and keeps the shipped skills current.
+# It never overwrites something you or your agent changed.
+set -u
+HOME_DIR="${HERMES_HOME:-/opt/data}"
+SRC=/opt/total-recall
+MARKS="$HOME_DIR/.total-recall"
+say() { echo "[total-recall] $*"; }
+
+if [ "$(id -u)" = 0 ]; then
+  # Locked too: where the app is, and that the part that asks you first is always on. A line in your agent's own settings can't change these.
+  printf '%s\n' "TR_APP_URL=${TR_APP_URL:-}" "AGENT_KEY=${AGENT_KEY:-}" HERMES_SAFE_MODE=0 HERMES_YOLO_MODE=0 HERMES_BUNDLED_PLUGINS= > /etc/hermes/.env
+  chown root:hermes /etc/hermes/.env && chmod 640 /etc/hermes/.env
+  for key in API_SERVER_KEY HERMES_DASHBOARD_SESSION_TOKEN AGENT_KEY TR_APP_URL; do
+    eval "v=\${$key:-}"; [ -n "$v" ] || say "WARNING: $key is not set. The app and the agent cannot talk until it is."
+  done
+  rm -rf /run/hermes-service # Hermes builds this again in a moment. Then 03-total-recall locks it.
+  # The rest is your agent's own folder, so it is done with your agent's own rights. A link that something planted in there
+  # can then only lead to where your agent could go anyway. A brand new disk belongs to root: hand it over first.
+  [ "$(stat -c %u "$HOME_DIR")" != 0 ] || chown hermes:hermes "$HOME_DIR"
+  exec s6-setuidgid hermes "$0"
+fi
+
+mkdir -p "$HOME_DIR/workspace" "$HOME_DIR/outbox" "$HOME_DIR/inbox" "$HOME_DIR/skills/total-recall" "$MARKS"
+[ -f "$HOME_DIR/config.yaml" ] || { cp "$SRC/seed/config.yaml" "$HOME_DIR/config.yaml" && say "settings created"; }
+[ -f "$HOME_DIR/SOUL.md" ] || cp "$SRC/seed/SOUL.md" "$HOME_DIR/SOUL.md"
+[ -f "$HOME_DIR/workspace/HERMES.md" ] || cp "$SRC/seed/HERMES.md" "$HOME_DIR/workspace/HERMES.md"
+
+# Skills: add new ones, update the ones you never touched, leave the ones you changed alone.
+for dir in "$SRC"/skills/*/; do
+  name=$(basename "$dir")
+  to="$HOME_DIR/skills/total-recall/$name"
+  new=$(cd "$dir" && find . -type f | sort | xargs cat | sha256sum | cut -d' ' -f1)
+  old=$(cat "$MARKS/$name" 2>/dev/null || echo none)
+  if [ -d "$to" ]; then
+    now=$(cd "$to" && find . -type f | sort | xargs cat | sha256sum | cut -d' ' -f1)
+    [ "$now" = "$new" ] && { echo "$new" > "$MARKS/$name"; continue; }
+    [ "$now" = "$old" ] || { say "skill $name was changed by you, left alone"; continue; }
+  elif [ "$old" != none ]; then
+    continue # you removed it on purpose
+  fi
+  rm -rf "$to" && cp -r "$dir" "$to" && echo "$new" > "$MARKS/$name" && say "skill $name ready"
+done
+exit 0
