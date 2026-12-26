@@ -80,3 +80,17 @@ test('the sentences that stranded beginners are right', () => {
   const min = read('server/auth.js').match(/PASSWORD_MIN = (\d+)/)?.[1]; assert.equal(min, '10');
   for (const [f, re] of [['public/pages/settings.js', /new-password', minlength: (\d+)/], ['.railway/railway.ts', /Choose a password, (\d+) characters/], ['.env.example', /at-least-(\d+)-characters/]]) assert.equal(read(f).match(re)?.[1], min, `${f} asks for the same length`);
 });
+
+test('setup separates the operator AI from the one builder and hands off before practice', () => {
+  const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+  const setup = read('public/pages/setup.js');
+  const guide = read('server/builder.js');
+  assert.match(setup, /Connect the AI your operator will use.*separate from signing in to your builder/);
+  assert.match(setup, /Choose one builder, Codex or Claude Code, to build and test/);
+  assert.match(setup, /Build and test my first job.*two different real cases.*latest result needs no changes.*Step 9 audit/);
+  assert.match(setup, /Use the saved skill.*missing.*go back to my builder/);
+  assert.doesNotMatch(setup, /then it does it alone/);
+  assert.match(guide, /PUT \/builder\/skills\/<name>[\s\S]+Start with my agent[\s\S]+job_run_save[\s\S]+POST \/builder\/audit\/job/);
+  assert.match(read('public/pages/chat.js'), /Step 9 to build and test it with one builder/);
+  assert.doesNotMatch(read('README.md'), /Rather have an AI/);
+});

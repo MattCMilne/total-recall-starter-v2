@@ -6,15 +6,15 @@ import { bringPanel } from './library.js';
 import { personForm } from './people.js';
 
 const WHY = {
-  live: 'Your app, your agent and your memory each run on their own, in your own account. Nobody else can get in.',
-  brain: 'Choose one AI account. A chat subscription may not cover API usage.',
+  live: 'Railway hosts your app, agent and database. AI Command Center has your interview, blueprint and lessons. It tracks progress once you connect your app.',
+  brain: 'Connect the AI your operator will use. This is separate from signing in to your builder, Codex or Claude Code. A chat subscription may not cover API usage.',
   you: 'A name, a voice and your rules. This is what makes it yours instead of another chatbot.',
   hello: 'Try it the way you will really use it.',
   phone: 'Text it like you text anyone. It texts you back, and your morning brief lands there too.',
   history: 'Everything you ever asked ChatGPT or Claude becomes something your agent can look up. Passwords and card numbers are taken out before anything is saved.',
   people: 'Your agent reads someone’s page before it writes to them. Start with the people you talk to most.',
   mornings: 'One short text before your day starts, and one health check a week so problems never sit quietly.',
-  job: 'One thing you never want to do again. It does it by hand with you twice, then it does it alone.',
+  job: 'Choose one builder, Codex or Claude Code, to build and test this job with you. Your operator does the work. You review each result and decide what happens next.',
   mirror: 'It reads your whole history and tells you what it sees. Every point comes with your own words and the date.',
 };
 const AI = {
@@ -44,7 +44,7 @@ export async function show(main, id) {
   const refresh = async () => { const n = await refreshSetup(true); if (n) { s = n; drawSide(); drawNow(); audit.look(); } return s; };
   const body = h('div.step-body');
   const audit = auditBox(step, { get step() { return s.steps.find((x) => x.key === key); }, refresh });
-  fill(pane, h('p.step-of', `Step ${step.n} of ${s.of}`), h('h1', step.title), h('p.lead', WHY[key]), status, body, audit.el, nextBar, withAi(step));
+  fill(pane, h('p.step-of', `Step ${step.n} of ${s.of}`), h('h1', step.title), h('p.lead', WHY[key]), status, key === 'job' ? withAi(step) : null, body, audit.el, nextBar, key === 'job' ? null : withAi(step));
   fill(main, h('div.wrap.wide.setup', side, pane));
   drawNow();
   const stop = await STEPS[key](body, { get s() { return s; }, refresh, drawNow }) || null;
@@ -57,8 +57,15 @@ export async function show(main, id) {
 function withAi(step) {
   const what = `step ${step.n} (${AI[step.key]})`; const read = `Read ${location.origin}/builder/help first and pair with my app.`;
   const box = (title, text, line) => h('div.ai-line', h('strong', title), h('p', text), h('div.copybox', h('code', line), h('button', { onclick: () => copy(line, 'Copied. Paste it into Claude Code or Codex') }, icon('copy'), 'Copy')));
-  return h('details.withai', h('summary', 'Do this step, or its audit, with Claude or Codex'),
-    h('p.note', 'Open Claude Code or Codex on your computer, whichever you have, and paste one of these.'),
+  if (step.key === 'job') {
+    const prompt = `Build and test my first job with me in Step 9. ${read} Confirm the app and job from my plan, then agree on the rules and what needs my OK. Save one skill. Guide me through two different real cases in my operator chat. Wait for my review after each. Have me record each run there. Fix the skill and retest until the latest result needs no changes. Run the Step 9 audit with me. No sending, scheduling or deployment.`;
+    return h('details.withai', { open: true }, h('summary', 'First, hand the job to your builder'),
+      box('Copy this into your chosen builder', 'Use one builder throughout. Open its pairing link, check the app address, permissions and matching code, then press Allow only if you started the request.', prompt),
+      h('p.note', 'Already paired? Continue in that same builder conversation. Keep passwords and keys out of chat.'),
+      h('details', h('summary', 'Already built it with your builder?'), box('Check the job together', 'Ask that same builder to verify the saved skill and reviewed cases.', `Audit ${what} with me. ${read} Check the skill, both reviewed cases and my approval rules. Show me what passed. Ask before changing anything.`)));
+  }
+  return h('details.withai', h('summary', 'Work on this step with Codex or Claude Code'),
+    h('p.note', 'Use one builder for this course. Open Codex or Claude Code and paste one of these prompts.'),
     box('Help me do it', 'It sees where you are and walks you through, one small thing at a time.', `Help me with ${what} of my Total Recall setup. ${read} Look at where I am, then take me through it one small step at a time. Audit it with me at the end.`),
     box('Audit what I did', 'A second pair of eyes. It runs the same tests, looks at what a test can’t see, and signs the step off.', `Audit ${what} of my Total Recall. ${read} Run the audit, then check yourself what the tests can’t see. Tell me in plain words what passed and what didn’t. Ask me before you change anything. Sign it off only if it is right.`));
 }
@@ -284,11 +291,14 @@ const STEPS = {
   job(el, c) {
     const f = c.s.plan?.firstJob;
     const mine = c.s.jobs.filter((j) => !j.done && !['Morning brief', 'Weekly checkup'].includes(j.name));
-    const say = f ? `Let’s build my first job. ${f.title ? `${f.title}: ` : ''}${f.oneJob} Use the first-job skill and take me through it, one question at a time.` : 'Use the first-job skill. Ask me what I never want to do again, and take me through it one question at a time.';
+    const say = `Help me test the job my builder set up${f?.oneJob ? ' — ' + f.oneJob : ''}. Use the saved skill for this job. If it is missing, stop and ask me to go back to my builder. Ask for one real case, prepare the result and wait for my review. Do not send or schedule anything.`;
     fill(el, f ? h('div.paper-card', h('strong', f.title || 'Your first job'), h('p', f.oneJob), f.steps?.length ? h('ol', f.steps.map((x) => h('li', x))) : null, f.done ? h('p', h('strong', 'Done looks like: '), f.done) : null) : h('p', 'Good first jobs: drafting replies to new leads, chasing unpaid invoices, writing up meetings, a Friday report. One job, done properly.'),
+      h('h2', 'Then test it with your operator'),
+      h('p', 'Once your builder has saved the skill, choose “Start with my agent”. Use only examples you have permission to share. Review the result and say “Write this run down” in the same chat.'),
+      h('p', 'Have your builder fix any mistakes. Try a different real case and record it too. Keep testing until the last case needs no changes, then run the audit with your builder.'),
       h('div.row', h('a.button.primary.big', { href: `/chat?say=${encodeURIComponent(say)}` }, 'Start with my agent')),
       mine.length ? [h('h2', 'On its schedule'), h('div.rows', mine.map((j) => h('div.item', h(`i.dot.${j.lastError ? 'bad' : j.on ? 'ok' : ''}`), h('span.grow', h('strong', j.name), h('small', j.lastError || j.when)))))] : null,
-      c.s.steps[8].works ? null : h('p.note', 'The job runs only when you ask for it? Then tell Setup yourself: ', h('button.link', { onclick: async () => { await api('/api/setup/mark', { body: { step: 'job', done: true, note: f?.title || 'Your first job is working' } }).catch(oops); await c.refresh(); } }, 'my first job works')));
+      c.s.steps[8].works ? null : h('p.note', 'For an on-demand job, confirm it here after testing with your builder. ', h('button.link', { onclick: async () => { await api('/api/setup/mark', { body: { step: 'job', done: true, note: f?.title || 'Your first job is working' } }).catch(oops); await c.refresh(); } }, 'my first job works')));
   },
 
   // ---------- 10 ----------

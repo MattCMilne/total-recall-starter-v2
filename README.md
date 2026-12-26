@@ -4,13 +4,13 @@ Your own AI operator. It remembers everything you bring it, knows your people, t
 
 ## Start here
 
-1. Press the deploy button in the program and type your email and a password. That is the whole installation.
-2. Wait about four minutes, open your new address and sign in.
-3. The app shows ten steps. Each one ends with an audit that tests the real thing, so a check mark means it works. Claude Code or Codex can run the same audit and sign it off.
+1. Start in AI Command Center. Complete the interview or review your existing blueprint before Step 1. The lessons and progress checklist live there.
+2. Choose one builder, **Codex or Claude Code**, to build and test your operator’s first job. Use that same builder throughout.
+3. For a new setup, follow Step 1 to deploy your starter on Railway. Sign in to your app, check the pairing code and connect AI Command Center to track progress. If you already have an app, check with the team before deploying another one.
+4. Connect your operator’s AI account separately in Step 2. Use your blueprint in Step 3. Run each step’s audit in your app.
+5. In Step 9, copy the builder prompt into your chosen builder. Verify the app address, permissions and pairing code before allowing access. Have your builder save the skill, then use **Start with my agent** to test it. Review and record two different real cases, correct and retest until the latest needs no changes, then audit the job together.
 
-You don't need to read the code or this repository to use it. If a step is stuck, open **System check** in the app: it says in plain words what is wrong and what to press.
-
-**Rather have an AI do it with you?** Every step has a line you can paste into Claude Code or Codex. It connects to your app after you press Allow, sees what is done, and takes you through the rest.
+If a step is stuck, open **System check** in the app. Keep passwords and keys out of chat.
 
 ## What you get
 

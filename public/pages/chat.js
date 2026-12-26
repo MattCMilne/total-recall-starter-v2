@@ -165,7 +165,9 @@ function newChat(main, params) {
       ['What can you do for me this week?', 'What can you do for me this week? Look at what you know about me first.'],
       ['What’s on my list?', 'What’s on my list right now, and what would you do first?'],
       app.setup?.steps.find((s) => s.key === 'history')?.works ? ['What have I been going around in circles on?', 'Look through my library. What have I been going around in circles on lately?'] : ['Interview me', 'Interview me so you know me better. Ten short questions, one at a time. Save what matters.'],
-      plan?.firstJob && !app.setup.steps.find((s) => s.key === 'job').works ? [`Start on “${plan.firstJob.title || 'my first job'}”`, `Let’s build my first job: ${plan.firstJob.oneJob}. Use the first-job skill and walk me through it.`] : ['Take something off my plate', 'Take something off my plate. Use the first-job skill and ask me what you need.'],
+      !app.setup?.steps.find((s) => s.key === 'job')?.done
+        ? [`Prepare “${plan?.firstJob?.title || 'my first job'}”`, `Help me describe my first job${plan?.firstJob?.oneJob ? ' — ' + plan.firstJob.oneJob : ''}. Ask what needs my approval, then direct me to Step 9 to build and test it with one builder, Codex or Claude Code.`]
+        : ['Take something off my plate', 'Help me plan the next job for my builder. Ask what I need and what must wait for my approval.'],
     ];
     fill(ideasBox, ideas.map(([label, text]) => h('button', { onclick: () => write.write(text) }, label)));
   };
