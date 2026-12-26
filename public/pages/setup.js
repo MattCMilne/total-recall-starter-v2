@@ -7,7 +7,7 @@ import { personForm } from './people.js';
 
 const WHY = {
   live: 'Your app, your agent and your memory each run on their own, in your own account. Nobody else can get in.',
-  brain: 'Your agent thinks with an AI account you already pay for. Pick the one you have.',
+  brain: 'Choose one AI account. A chat subscription may not cover API usage.',
   you: 'A name, a voice and your rules. This is what makes it yours instead of another chatbot.',
   hello: 'Try it the way you will really use it.',
   phone: 'Text it like you text anyone. It texts you back, and your morning brief lands there too.',
@@ -77,9 +77,9 @@ const STEPS = {
     const draw = () => {
       const b = c.s.brain;
       const choose = h('div.choices',
-        h('button.choice', { onclick: chatgpt }, h('strong', 'I pay for ChatGPT'), h('span', 'Plus or Pro. You sign in once and it uses your plan. No extra bill.')),
-        h('button.choice', { onclick: () => key('anthropic') }, h('strong', 'I use Claude'), h('span', 'With a Claude API key. Max and Ultra plans come with a monthly API credit for this, once you claim it.')),
-        h('button.choice', { onclick: () => key('openrouter') }, h('strong', 'Neither, or I want to choose'), h('span', 'An OpenRouter key gives you every model, and you pay for what you use.')));
+        h('button.choice', { onclick: chatgpt }, h('strong', 'I pay for ChatGPT'), h('span', 'Check what your plan covers before signing in. Then use a code to connect.')),
+        h('button.choice', { onclick: () => key('anthropic') }, h('strong', 'I use Claude'), h('span', 'Use a Claude API key. Verify API costs and available credits in your provider’s account.')),
+        h('button.choice', { onclick: () => key('openrouter') }, h('strong', 'Neither, or I want to choose'), h('span', 'Check your model’s rates and set a spending limit on your OpenRouter key.')));
       if (!b.model) return fill(el, choose);
       fill(el, h('div.result', h(`i.dot.${b.test?.ok ? 'ok' : b.test ? 'bad' : 'warn'}`), h('div.grow', h('strong', b.model), h('small', b.test?.ok ? `Answered in ${(b.test.ms / 1000).toFixed(1)} seconds, ${when(b.test.at)}.` : b.test?.error || 'Not tested yet.')),
         doing('button', 'Test', async () => { const r = await api('/api/setup/brain/test', { method: 'POST' }); toast(r.ok ? 'It answers' : r.error, { ms: 5000 }); await c.refresh(); draw(); }, 'Asking it…'), h('button', { onclick: pick }, 'Change model')),
@@ -107,10 +107,10 @@ const STEPS = {
     function key(which, then) {
       const info = {
         anthropic: { name: 'Claude', where: 'https://platform.claude.com/settings/keys', hint: 'Starts with sk-ant-', steps: [
-          ['On a Max or Ultra plan? Claim its monthly API credit first, on ', h('a', { href: 'https://claude.ai/settings/billing', target: '_blank', rel: 'noopener' }, 'claude.ai'), ', not in the Console: Settings, Billing, API credits, Link organization. Pick your Console organization, or make one there. You do this once, and it comes back every month. New to the plan? It opens after seven days. ', h('a', { href: 'https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans', target: '_blank', rel: 'noopener' }, 'How it works'), '.'],
-          'Open the Claude Console with the same email. Look at the top that you are in that same organization.', 'Press Create key and copy it.', 'No Max or Ultra? Add a few dollars in the Console under Billing.'] },
-        openrouter: { name: 'OpenRouter', where: 'https://openrouter.ai/settings/keys', hint: 'Starts with sk-or-', steps: ['Open OpenRouter and sign in.', 'Press Create key, set a monthly limit you are comfortable with, and copy the key.', 'Add credit under Credits.'] },
-        'openai-api': { name: 'OpenAI', where: 'https://platform.openai.com/api-keys', hint: 'Starts with sk-', steps: ['Open OpenAI’s key page and sign in.', 'Press Create new secret key and copy it.'] },
+          'Open the Claude Console. Choose the organization you want to use and check its billing, limits and available credits.',
+          'Create a key in that organization and copy it. Paste it only into the key field in your own app.'] },
+        openrouter: { name: 'OpenRouter', where: 'https://openrouter.ai/settings/keys', hint: 'Starts with sk-or-', steps: ['Open OpenRouter and sign in.', 'Press Create key, set a monthly limit you are comfortable with, and copy the key.', 'Check the model’s rates and your available credits before connecting.'] },
+        'openai-api': { name: 'OpenAI', where: 'https://platform.openai.com/api-keys', hint: 'Starts with sk-', steps: ['Check API costs and available credits in your OpenAI account, then open the key page.', 'Press Create new secret key and copy it.'] },
       }[which];
       const input = h('input', { type: 'password', autocomplete: 'off', placeholder: info.hint });
       const shut = dialog(`Connect ${info.name}`, h('div', h('ol.how', info.steps.map((x) => h('li', ...[x].flat()))), h('p', h('a', { href: info.where, target: '_blank', rel: 'noopener' }, `Open the ${info.name} key page`)), field('Paste the key here', input, 'It goes straight to your agent and is never shown again. Don’t paste it into a chat.'),
@@ -126,7 +126,7 @@ const STEPS = {
       if (!list) return;
       fill(box, h('p', note), list.map((p) => h('div', h('h3', p.name), h('div.rows', p.models.map((m) => doing('button.item', m, async () => { await use(p.slug, m); shut(); await c.refresh(); draw(); }, 'Switching…'))))), list.length ? null : h('p.note', 'No account is connected yet.'));
     }
-    const pick = () => models('Choose a model', 'Bigger models are smarter, slower and use up your plan faster.', async (provider, model) => { const r = await api('/api/setup/brain/model', { body: { provider, model } }); toast(r.ok ? `Now thinking with ${model}` : r.error, { ms: 5000 }); });
+    const pick = () => models('Choose a model', 'Check the model’s rates and limits before switching.', async (provider, model) => { const r = await api('/api/setup/brain/model', { body: { provider, model } }); toast(r.ok ? `Now thinking with ${model}` : r.error, { ms: 5000 }); });
     const addBackup = (b) => {
       const others = [['anthropic', 'A Claude key'], ['openrouter', 'An OpenRouter key'], ['openai-api', 'An OpenAI key']].filter(([p]) => p !== b.provider);
       const shut = dialog('Add a backup brain', h('div', h('p', 'Choose a different company than your main one, so one outage never stops both.'), h('div.choices', others.map(([p, label]) => h('button.choice', { onclick: () => { shut(); key(p, async (which) => { await api('/api/setup/brain/backup', { body: { provider: which } }); toast('Backup ready'); await c.refresh(); draw(); }); } }, h('strong', label))), h('button.choice', { onclick: () => { shut(); models('Backup model', 'It only steps in when the main one is out.', (provider, model) => api('/api/setup/brain/backup', { body: { provider, model } })); } }, h('strong', 'An account I already connected')))));

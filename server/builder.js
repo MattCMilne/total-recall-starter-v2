@@ -170,10 +170,11 @@ HOW TO HELP
 
 3. THE TEN STEPS       (each one has its own page: ${base}/setup/<name>)
   live      It runs if you can read this. Audit it.
-  brain     They choose the AI account it thinks with, on the page. ChatGPT Plus or Pro: a code to type in. Claude: a key from the Claude Console.
-            On a Max or Ultra plan they first claim its monthly API credit, on claude.ai and not in the Console: Settings, Billing, API credits,
-            Link organization (once, after seven days on the plan). Then they make the key in that same organization. Or an OpenRouter key. You can't do this part for them.
-            Then POST /builder/brain/test. "Refused": connect it again. "No credit": add some, or use another account.
+  brain     Have the owner choose one AI account on the page. For ChatGPT, tell them: “Check what your plan covers before signing in.” Then they use a code.
+            For an API key, tell them: “Verify API costs and available credits in your provider’s account.” A chat subscription may not cover API usage.
+            For Claude, check the Console organization before creating a key. For OpenRouter, check the model’s rates and set a spending limit.
+            Only the owner should sign in or paste a key into their own app. Never ask them to share a key in chat.
+            Then POST /builder/brain/test. If refused, check the account and reconnect. If there is no credit, check billing or choose another account.
   you       They have a blueprint from AI Command Center? POST /builder/blueprint with its link and read it back in five short lines.
             No blueprint? Ask one question at a time: your name and what you do. What will you call it. How should it talk (get one example).
             What must it never do. What needs your OK. What may it just do. Fix what they correct, then PUT /builder/plan.

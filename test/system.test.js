@@ -71,7 +71,10 @@ test('when the backup brain had to take over, you hear it', opts, async () => {
 test('the sentences that stranded beginners are right', () => {
   const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'); const setup = read('public/pages/setup.js'); const builder = read('server/builder.js');
   for (const [where, text] of [['the page', setup], ['the guide for Claude Code and Codex', builder]]) {
-    assert.match(text, /not in the Console[\s\S]{0,40}Settings, Billing, API credits,\s+Link organization/, `${where}: the Claude credit is claimed on claude.ai`); assert.match(text, /Firefox[\s\S]{0,700}Retry/, `${where}: what to do when a big export stops halfway`);
+    assert.match(text, /Check what your plan covers before signing in/, `${where} asks the owner to confirm plan coverage`);
+    assert.match(text, /Verify API costs and available credits/, `${where} tells the owner to check API billing`);
+    assert.doesNotMatch(text, /no extra bill|monthly API credit|seven days on the plan|Max (?:or|and) Ultra|gives you every model/i, `${where} avoids specific plan or model guarantees`);
+    assert.match(text, /Firefox[\s\S]{0,700}Retry/, `${where}: what to do when a big export stops halfway`);
   }
   assert.doesNotMatch(setup, /claim your monthly API credit there first/); assert.doesNotMatch(setup, /`Hi \$\{name\}/, 'no “Hi your agent” when it has no name yet');
   const min = read('server/auth.js').match(/PASSWORD_MIN = (\d+)/)?.[1]; assert.equal(min, '10');
