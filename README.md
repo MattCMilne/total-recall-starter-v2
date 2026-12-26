@@ -25,10 +25,10 @@ What it costs you each month: about $10 to $20 at Railway for the three pieces, 
 ## The rules it keeps
 
 - **In your connected apps** (Gmail, calendar, files), looking and drafting just works. Anything that sends, changes or deletes waits until you press OK. You see it word for word, an OK counts once, and only you can give it: signed in to your app. Your agent holds no key that does. This is a lock.
-- **Its own files:** it asks before it deletes. A file that gets lost or emptied without your OK is put back within a minute, and older versions are kept for 30 days. A very big one (over 1 GB) has no copy. Then it asks before it touches that file, and if it does get lost, it tells you.
-- **Commands:** one that deletes or sends is held back until you say yes, also when it hides one of your files in a web address. It knows the usual ways, not every way, so this is a guard, not a lock.
-- **Websites:** it is told to ask you before it presses Send on a page. Nothing holds that click back, so don't sign it in to your bank.
-- **Jobs that run while you sleep** can look things up and prepare things. What they want to do in a connected app waits for you in the app. A command that sends or deletes gets a no.
+- **Its own files:** it asks before it deletes. A file that gets lost or emptied without your OK is put back within a minute, and older versions are kept for 30 days. A very big one has no copy: more than about a tenth of its disk, or more than 1 GB. Then it asks before it touches that file, and if it does get lost, it tells you.
+- **Commands:** one that deletes or sends is held back until you say yes, also when it hides one of your files in a web address or in a small program. It knows the usual ways, not every way, so this is a guard, not a lock.
+- **Websites:** it is told to ask you before it presses Send on a page. Handing a page one of your files does ask. Nothing holds the click itself back, so don't sign it in to your bank.
+- **Jobs that run while you sleep** can look things up and prepare things. What they want to do in a connected app waits for you in the app. A command that sends or deletes gets a no. A job that needs something of yours to look something up, like a key in a web address, asks you once: may this job use this site? You can take that back under Connections.
 - **Answers** open nothing by themselves. A picture from somewhere else is a link you can press.
 - Passwords and keys are taken out of everything you save.
 - A copy of your app and your agent is made every night. You can download both, and load them into a new one.

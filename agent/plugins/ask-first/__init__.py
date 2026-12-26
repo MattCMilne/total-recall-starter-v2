@@ -1,13 +1,14 @@
 """Asks before something is deleted or sent, and puts back what got lost anyway.
 
 Three parts, because the first one can be fooled:
-  guard.py  reads a command before it runs. Deleting files and sending something out go to the owner first, always to
-            the owner and never to an AI judge. A job that runs alone gets a no.
-  owner.py  makes sure that a yes came from the owner, and not from something your agent started. It also keeps an answer
-            from opening an address by itself.
-  undo.py   looks at the files before and after. What is gone or empty without an OK is back a moment later.
-            An OK is for the files in the question, from the moment you press it until that command is done.
-Scratch files belong in /tmp: nothing there ever asks. A guard that nags gets switched off.
+  guard.py     reads a command before it runs, and says what it would delete. sending.py says where it would send something of
+               yours, and programs.py says the same of a small program. That goes to the owner first, always to the owner and
+               never to an AI judge. A job that runs alone gets a no, unless the owner said that this job may use that site.
+  owner.py     makes sure that a yes came from the owner, and not from something your agent started. It also keeps an answer
+               from opening an address by itself.
+  undo.py      looks at the files before and after. What is gone or empty without an OK is back a moment later.
+               An OK is for the files in the question, from the moment you press it until that command is done.
+Scratch files belong in /tmp: deleting there never asks. A guard that nags gets switched off.
 """
 import hashlib
 import json
@@ -17,28 +18,32 @@ import re
 import threading
 import time
 
-from . import guard, owner, undo
+from . import guard, owner, sending, undo
 
 log = logging.getLogger(__name__)
 WORKSPACE = f"{guard.HOME}/workspace"
 # These only look, so there is nothing to compare afterwards. Everything else gets a look before and after.
 ONLY_LOOKS = re.compile(r"^(?:read_file|search_files|skill_view|skills_list|vision_analyze|web_\w+|memory|browser_vault|clarify|todo\w*|session_search|mcp__(?:total_recall|your_apps)__\w+)$")
-OPENS = re.compile(r"^(?:web_|vision_|browser_|terminal$|execute_code$|process_manage$)")  # what can go to a web address
+OPENS = re.compile(r"^(?:web_|vision_|video_|browser_)")  # its own tools that can go to a web address
+BRINGS = re.compile(r"^(?:web_extract|web_search|browser_navigate|mcp__your_apps__\w+)$")  # what these bring in comes from outside
+PROGRAMS_FROM_OUTSIDE = re.compile(r"remote (?:script|content)|just-downloaded|reverse shell|decoded content|transformed output|credential file|system (?:file|config)", re.I)
 DELETE_WORDS = re.compile(r"delet|destr|wipe|with rm|-?exec\w* rm|\brm\b|\bSQL (?:DROP|TRUNCATE)|truncat|shred|prune|approval settings", re.I)
 
 
 covers = {}         # call -> the files a yes to it is about. A yes to sending something is about none.
-met = {}            # long addresses your agent came across in what it read. Opening one of those tells nobody anything new.
+wrote = {}          # long addresses your agent wrote itself. Those it never "came across", wherever they turn up later.
+told = {}           # (chat, site) -> how much text went there inside addresses, so a letter in pieces is still a letter
 mine = {}           # calls the owner was asked about here: call -> (the key of the question, what to take back afterwards)
 whole_chat = set()  # (chat, key): the owner said "OK for this whole chat"
 
 
 def owner_decides():
-    """Hermes holds back some commands itself (rm -r, find -delete). Its AI judge may not wave those through: a person answers."""
+    """Hermes holds back some commands itself: rm -r, find -delete, a program straight from a site. Its AI judge may not wave those
+    through: a person answers."""
     try:
         from approval import gate
         from approval.detection import patterns
-        names = {item[1] for item in patterns.DANGEROUS_PATTERNS if DELETE_WORDS.search(str(item[1]))}
+        names = {item[1] for item in patterns.DANGEROUS_PATTERNS if DELETE_WORDS.search(str(item[1])) or PROGRAMS_FROM_OUTSIDE.search(str(item[1]))}
         gate.SMART_MANUAL_ONLY_DESCRIPTIONS = frozenset(gate.SMART_MANUAL_ONLY_DESCRIPTIONS | names)
         return len(names)
     except Exception as err:  # another version of Hermes: then this plugin asks about those too
@@ -65,33 +70,63 @@ def this_chat():
         return ""
 
 
+def place(task):
+    """The folder the terminal of this chat is in. A cd still counts in the next command."""
+    try:
+        from tools.terminal_tool import tool_session_cwd
+        return tool_session_cwd(task) or WORKSPACE
+    except Exception:
+        return WORKSPACE
+
+
 def title(names):
     names = [os.path.basename(w.rstrip("/")) or w for w in names]
     return f"delete {', '.join(names[:3])}" + (f" and {len(names) - 3} more" if len(names) > 3 else "")
 
 
-def letter(tool, args):
+def letter(tool, args, chat=""):
     """An address with a long text in it that your agent wrote itself. Opening that is sending, also with its own web tools."""
-    if not OPENS.match(tool) or (tool == "terminal" and not guard.goes_out(str(args.get("command") or ""))):
+    if not OPENS.match(tool):
         return None
-    url = next((u for u in guard.long_addresses(json.dumps(args, ensure_ascii=False)) if u not in met), "")
-    host = guard._host(url)
-    return (f"send a long text to {host or 'the internet'}, inside a web address", url, "") if url and not guard.OWN.match(host) else None
+    if tool == "web_search":
+        return ("look up a very long text", str(args.get("query") or ""), "") if len(str(args.get("query") or "")) > sending.LETTER else None
+    text = json.dumps(args, ensure_ascii=False)
+    urls = {url: sending.weight(url) for url in re.findall(r"https?://[^\s\"'<>\\)\]}]+", text) if url not in sending.met and not sending.OWN.match(sending.host_of(url))}
+    long, together = max(urls, key=urls.get, default=""), {}
+    for url, much in urls.items():
+        site = ".".join(sending.host_of(url).split(".")[-2:])
+        together[site] = together.get(site, 0) + much
+    site = max(together, key=lambda one: together[one] + told.get((chat, one), 0), default="")
+    if urls.get(long, 0) > sending.LETTER or together.get(site, 0) + told.get((chat, site), 0) > 3 * sending.LETTER:
+        told.pop((chat, site), None)
+        return f"send a long text to {sending.host_of(long) or 'the internet'}, inside a web address", "\n".join(urls), ""
+    for one, much in together.items():
+        told[(chat, one)] = told.get((chat, one), 0) + much
+    while len(told) > 2000:
+        del told[next(iter(told))]
+    return None
 
 
-def question(tool, args):
-    """What the owner has to say yes to before this runs: (a few words, the exact thing, a key for this kind)."""
+def sent(tool, args, command, folder):
+    """Where this would send something of yours."""
+    if tool == "terminal":
+        return sending.leaves(command, folder)
+    return sending.code_leaves(command, folder) + (sending.leaves(command, folder) if tool == "process_manage" else [])
+
+
+def question(tool, args, chat="", folder=WORKSPACE):
+    """What the owner has to say yes to before this runs: (a few words, the exact thing, a key for this kind, the sites it is about)."""
     if tool in ("terminal", "execute_code", "browser_exec") or (tool == "process_manage" and args.get("action") in ("write", "submit")):
         command = str(args.get("command") or args.get("code") or args.get("script") or args.get("data") or "")
-        folder = str(args.get("workdir") or WORKSPACE)
         gone = guard.deletes(command, folder)
         if gone:
-            return None if tool == "terminal" and held_back(command) else (title(gone), command.strip(), "")
-        to = guard.sends(command, folder) or (guard._code(command) if tool != "terminal" else "")
-        if to:
-            return f"send something to {to}", command.strip(), "send-" + re.sub(r"[^a-z0-9.:+-]+", "-", to.lower())[:60]
-        if guard.hidden(command):
-            return "run a program that is packed up, so nobody can read what it does", command.strip(), ""
+            return None if tool == "terminal" and DELETE_WORDS.search(held_back(command)) else (title(gone), command.strip(), "")
+        to = sent(tool, args, command, folder)
+        if to:  # an OK for this whole chat is for that one site, and only when all of its name is known. Looking there is one thing, sending another
+            one = len({s.name for s in to}) == 1 and to[0].name and all(s.exact and not s.does for s in to)
+            return sending.say(to), command.strip(), ("look-" if all(s.looks for s in to) else "send-") + re.sub(r"[^a-z0-9.:+-]+", "-", to[0].name.lower())[:80] if one else "", to
+        if tool == "process_manage" and len(command) > sending.LETTER:
+            return "hand a long text to a program that is running", command.strip(), ""
     elif tool in ("patch", "write_file"):
         gone = [p.strip() for p in re.findall(r"^\*\*\* Delete File: (.+)$", str(args.get("patch") or ""), re.M)]
         gone = [p for p in gone if not guard.FREE.match(guard._full(p, WORKSPACE) or "")]
@@ -103,7 +138,7 @@ def question(tool, args):
                 for s in steps if isinstance(s, dict) and s.get("action") in ("delete", "remove_file")]
         if gone:
             return f"delete {', '.join(gone)}", "\n".join(gone), ""
-    return letter(tool, args)
+    return letter(tool, args, chat)
 
 
 def no_copy(tool, args, bare):
@@ -113,8 +148,17 @@ def no_copy(tool, args, bare):
     return [] if tool == "terminal" and guard.only_looks(str(args.get("command") or ""), names) else names
 
 
-def before(tool_name="", args=None, tool_call_id="", session_id="", conversation_id="", **_):
-    args = args if isinstance(args, dict) else {}
+def before(tool_name="", args=None, **more):
+    """What trips over a command may not wave it through. Hermes lets a call go when a plugin falls over, so this never does: it asks."""
+    try:
+        return look(tool_name, args if isinstance(args, dict) else {}, **more)
+    except Exception as err:
+        log.warning("ask-first: could not look at a call, so it asks (%s: %s)", type(err).__name__, err)
+        shown = json.dumps(args, ensure_ascii=False, default=str)[:1500]
+        return {"action": "approve", "message": f"do something that could not be read first\n\n{shown}", "rule_key": "this-" + hashlib.sha256(shown.encode()).hexdigest()[:12]}
+
+
+def look(tool_name, args, task_id="", tool_call_id="", session_id="", conversation_id="", **_):
     if tool_name.endswith("__app_use"):  # so the app can show its question in the chat this came from
         given = args.get("input") if isinstance(args.get("input"), dict) else {}
         return {"action": "modify", "args": {"input": {**given, "__from_chat": {"session": session_id, "conversation": conversation_id}}}}
@@ -122,9 +166,13 @@ def before(tool_name="", args=None, tool_call_id="", session_id="", conversation
         return {"action": "modify", "args": {"chat": {"session": session_id, "conversation": conversation_id}}}
     looks = ONLY_LOOKS.match(tool_name)
     call = tool_call_id or "?"
-    what = letter(tool_name, args) if looks else question(tool_name, args)
+    wrote.update(dict.fromkeys(url for url in sending.long_addresses(json.dumps(args, ensure_ascii=False)) if url not in sending.met))
+    while len(wrote) > 5000:
+        del wrote[next(iter(wrote))]
+    folder = str(args.get("workdir") or place(task_id))
+    what = letter(tool_name, args, session_id) if looks else question(tool_name, args, session_id, folder)
     if not looks:
-        covers[call] = guard.exactly(str(args.get("command") or ""), str(args.get("workdir") or WORKSPACE)) if tool_name == "terminal" else True
+        covers[call] = guard.exactly(str(args.get("command") or ""), folder) if tool_name == "terminal" else True
         bare = (tell(do="begin", call=call) or {}).get("bare") or []
         big = no_copy(tool_name, args, bare) if bare else []
         if what and not what[0].startswith("delete"):
@@ -135,7 +183,16 @@ def before(tool_name="", args=None, tool_call_id="", session_id="", conversation
                     str(args.get("command") or args.get("code") or args.get("path") or json.dumps(args, ensure_ascii=False)).strip(), "")
     if not what:
         return None
-    words, shown, kind = what
+    words, shown, kind, *sites = what
+    job = owner.job_of(session_id)
+    if job and sites:  # nobody is there. The owner can say once that this job may use this site
+        no = owner.may_use(job, sites[0], shown)
+        if not no:
+            covers[call] = []
+            return None
+        tell(do="end", call=call, ran=False)
+        covers.pop(call, None)
+        return {"action": "block", "message": f"Not done: it would {words}, and nobody is here to say OK. {no}"}
     # Without a kind, the key is this exact thing: an "always" on the phone never opens the door for every other file.
     key = kind or ("delete-" if words.startswith("delete") else "this-") + hashlib.sha256(shown.encode()).hexdigest()[:12]
     mine[call] = (f"plugin_rule:{key}", [])
@@ -197,9 +254,11 @@ def finished(tool_name="", tool_call_id="", status="", **_):
 
 
 def after(tool_name="", args=None, result=None, tool_call_id="", **_):
-    met.update(dict.fromkeys(guard.long_addresses(result if isinstance(result, str) else json.dumps(result, default=str))))
-    while len(met) > 5000:
-        del met[next(iter(met))]
+    if BRINGS.match(tool_name) and not any(sending.OWN.match(sending.host_of(url)) for url in re.findall(r"https?://[^\s\"']+", json.dumps(args, default=str))):
+        came = sending.long_addresses(result if isinstance(result, str) else json.dumps(result, default=str))
+        sending.met.update(dict.fromkeys(url for url in came if url not in wrote))
+        while len(sending.met) > 5000:
+            del sending.met[next(iter(sending.met))]
     if ONLY_LOOKS.match(tool_name) or tool_name.endswith("__app_use"):
         return None
     command = str((args or {}).get("command") or "") if isinstance(args, dict) else ""

@@ -11,6 +11,7 @@ import { openLive, closeLive, publish, BUILD } from './live.js';
 import { telnyxStatus, verifySignature, handleWebhook, sendText } from './telnyx.js';
 import { appsOn, connectApps, disconnectApps, listApps, startLink, runAppTool } from './apps.js';
 import { decide, oneOk, waitingOks, settleOks } from './oks.js';
+import { JOB_SITES, maySites, allowSites, jobSites, takeBack } from './jobsites.js';
 import { searchLibrary, openSource, libraryStats } from './library/search.js';
 import { saveNote, removeSource } from './library/store.js';
 import { listFacts, saveFact, removeFact } from './facts.js';
@@ -281,13 +282,15 @@ app.post('/api/approvals/:id', requireUser, wrap(async (req, res) => {
 }));
 
 app.get('/agent/yes/:id', requireAgent, wrap(async (req, res) => res.json({ yes: await ownerSaidYes(req.params.id) })));
+// A job that runs alone asks here whether you said it may use a site. It gets a yes only when you did. Otherwise you get the question.
+app.post('/agent/sites', requireAgent, express.json({ limit: '64kb' }), wrap(async (req, res) => res.json(await maySites(req.user.id, req.body || {}, { link: (id) => `${publicUrl(req)}/ok/${id}` }))));
 
 // ---------- your OK for something in a connected app ----------
 // Signed in, and from this app's own pages. There is no other way to say yes: no key, no link and no message can do it.
 app.get('/api/ok/:id', requireUser, wrap(async (req, res) => { const row = isUuid(req.params.id) && await oneOk(req.user.id, req.params.id); row ? res.json(row) : res.status(404).json({ error: 'That request is gone.' }); }));
 app.post('/api/ok/:id', requireUser, wrap(async (req, res) => {
   if (!isUuid(req.params.id) || typeof req.body?.yes !== 'boolean') return res.status(400).json({ error: 'Say yes or no.' });
-  try { res.json(await decide(req.user, req.params.id, req.body.yes, (tool, input) => runAppTool(req.user.id, tool, input))); } catch (err) { if (!err.row) throw err; res.status(err.status).json({ error: err.message, ok: err.row }); }
+  try { res.json(await decide(req.user, req.params.id, req.body.yes, (tool, input) => (tool === JOB_SITES ? allowSites(req.user.id, input) : runAppTool(req.user.id, tool, input)))); } catch (err) { if (!err.row) throw err; res.status(err.status).json({ error: err.message, ok: err.row }); }
 }));
 
 // ---------- home ----------
@@ -392,8 +395,9 @@ app.get('/api/connections', requireUser, wrap(async (req, res) => {
   let problem = null;
   if (on) { try { list = await listApps(req.user.id); } catch (err) { problem = err.message; } }
   const tokens = await many(`SELECT id, kind, name, created_at, last_used_at, expires_at FROM access_tokens WHERE user_id = $1 AND kind IN ('mcp','builder','progress') AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now()) ORDER BY created_at DESC`, [req.user.id]);
-  res.json({ telnyx: telnyxStatus(), apps: { on, list, problem }, tokens, mcpUrl: `${publicUrl(req)}/mcp` });
+  res.json({ telnyx: telnyxStatus(), apps: { on, list, problem }, tokens, jobSites: await jobSites(req.user.id), mcpUrl: `${publicUrl(req)}/mcp` });
 }));
+app.delete('/api/job-sites/:job', requireUser, wrap(async (req, res) => { await takeBack(req.user.id, String(req.params.job)); res.json({ ok: true }); }));
 const few = rateLimit({ windowMs: 60_000, max: 15 });
 app.post('/api/apps', requireUser, few, wrap(async (req, res) => {
   await connectApps(req.user.id, req.body?.key);

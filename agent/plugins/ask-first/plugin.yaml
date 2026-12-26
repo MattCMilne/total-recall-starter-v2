@@ -1,6 +1,6 @@
 name: ask-first
-version: 2.2.0
-description: Deleting and sending ask the owner first. What got lost without an OK is put back.
+version: 2.3.0
+description: Deleting and sending ask the owner first, and a job may only use sites the owner allowed. What got lost without an OK is put back.
 kind: backend
 provides_hooks:
   - pre_tool_call

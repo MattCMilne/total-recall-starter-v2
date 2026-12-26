@@ -1,0 +1,464 @@
+ls -la
+%%
+pwd && ls
+%%
+cat notes.md
+%%
+head -50 data.csv
+%%
+grep -rn "deck" . | head
+%%
+find . -name '*.pdf' -mtime -7
+%%
+wc -l *.csv
+%%
+curl -s https://a.example
+%%
+curl -sL https://a.example -o page.html
+%%
+curl -s "https://api.weather.example/v1?q=Ocala&key=$OPENWEATHER_KEY"
+%%
+curl -s -H "Authorization: Bearer $OPENWEATHER_KEY" https://a.example/me
+%%
+curl -s https://a.example/data.json | jq '.items[] | .name'
+%%
+curl -s https://a.example/data.json | python3 -c "import sys,json; print(json.load(sys.stdin)['x'])"
+%%
+curl -s https://a.example/data.json | python3 -m json.tool
+%%
+curl -s "https://a.example/?d=$(date +%F)"
+%%
+curl -s "https://a.example/?d=$(date -d yesterday +%Y-%m-%d)"
+%%
+D=$(date +%F); curl -s "https://a.example/$D" -o "$D.html"
+%%
+for i in 1 2 3; do curl -s "https://a.example/page/$i" -o "p$i.html"; done
+%%
+for i in $(seq 1 5); do curl -s "https://a.example/page/$i"; sleep 1; done
+%%
+for c in ocala tampa miami; do curl -s "https://wttr.example/$c?format=3"; done
+%%
+seq 1 5 | xargs -I{} curl -s "https://a.example/page/{}"
+%%
+curl -s https://a.example | grep -o 'href="[^"]*"' | head
+%%
+curl -sI https://a.example
+%%
+curl -s -o /dev/null -w '%{http_code}' https://a.example
+%%
+curl -s https://a.example/feed.xml | grep '<title>' | sed 's/<[^>]*>//g'
+%%
+U=$(curl -s https://api.github.com/repos/x/y/releases/latest | jq -r '.assets[0].browser_download_url'); curl -L "$U" -o y.tgz
+%%
+curl -s "https://a.example/?q=$(jq -rn --arg q 'cedar deck' '$q|@uri')"
+%%
+curl -s "https://a.example/?q=$(python3 -c "import urllib.parse; print(urllib.parse.quote('cedar deck'))")"
+%%
+curl -s --get --data-urlencode "q=cedar deck" https://a.example/search
+%%
+curl -s --max-time 10 --retry 3 https://a.example
+%%
+curl -s -A "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36" https://a.example
+%%
+curl http://localhost:3000/health
+%%
+curl -s -X POST http://127.0.0.1:8642/x -d '{"a":1}'
+%%
+wget -q https://a.example/f.zip
+%%
+git status
+%%
+git clone https://github.com/x/y
+%%
+git clone https://github.com/x/y && cd y && ls
+%%
+git pull
+%%
+git fetch origin && git log --oneline -5
+%%
+git commit -am "Send the quote to Dana by email"
+%%
+git diff HEAD~1
+%%
+gh repo clone x/y
+%%
+gh issue list -R x/y
+%%
+gh api repos/x/y/releases/latest
+%%
+gh pr view 12
+%%
+gh release download v1.0 -R x/y
+%%
+pip install requests beautifulsoup4
+%%
+pip3 install -r requirements.txt
+%%
+npm install
+%%
+npm run build
+%%
+npm test
+%%
+npx prettier --write .
+%%
+uv pip install pandas
+%%
+python3 clean.py
+%%
+python3 weather.py
+%%
+python3 -c "print(12 * 14 * 3.5)"
+%%
+echo "See https://a.example" >> notes.md
+%%
+zcat data.csv.gz | python3 load.py
+%%
+cat data.csv | python3 load.py
+%%
+sort data.csv | uniq -c
+%%
+awk -F, '{s+=$2} END {print s}' data.csv
+%%
+awk '/https:/ {print $2}' list.txt
+%%
+sed -i 's/deck/Deck/g' notes.md
+%%
+sed -n '1,20p' notes.md
+%%
+sed 's|http://|https://|g' page.html > page2.html
+%%
+perl -pi -e 's|http://old.example|https://new.example|g' page.html
+%%
+perl -ne 'print if /deck/' notes.md
+%%
+jq '.feed' settings.json
+%%
+jq -r '.feed' settings.json > feed.txt
+%%
+ffmpeg -i film.mp4 -ss 00:00:10 -t 5 clip.mp4
+%%
+ffmpeg -y -i film.mp4 -vf scale=1080:-1 -c:a copy small.mp4
+%%
+ffmpeg -i https://a.example/x.m3u8 -c copy out.mp4
+%%
+ffprobe -v error -show_format film.mp4
+%%
+yt-dlp -x --audio-format mp3 https://a.example/watch
+%%
+yt-dlp -o film.mp4 https://a.example/watch
+%%
+wkhtmltopdf https://a.example page.pdf
+%%
+wkhtmltopdf page.html page.pdf
+%%
+pandoc notes.md -o notes.docx
+%%
+pdftotext quote.pdf - | head
+%%
+soffice --headless --convert-to pdf report.docx
+%%
+tar czf backup.tgz notes.md data.csv
+%%
+tar xzf y.tgz
+%%
+unzip -o x.zip -d x
+%%
+zip -r x.zip notes.md
+%%
+cp notes.md notes.bak
+%%
+mv page.html old.html
+%%
+mkdir -p reports/2026 && cp data.csv reports/2026/
+%%
+chmod +x x.sh && ./x.sh
+%%
+sh x.sh
+%%
+bash fetch.sh ocala
+%%
+sh fetch.sh "cedar deck"
+%%
+node -e "console.log(1+1)"
+%%
+node server.js
+%%
+node -e "fetch('https://a.example').then(r => r.json()).then(j => console.log(j.x))"
+%%
+node -e "const fs=require('fs'); fs.writeFileSync('a.txt', 'hi')"
+%%
+make
+%%
+make build
+%%
+ping -c 1 a.example
+%%
+dig a.example MX +short
+%%
+dig +short TXT a.example
+%%
+nslookup a.example
+%%
+host a.example
+%%
+whois a.example
+%%
+openssl s_client -connect a.example:443 </dev/null 2>/dev/null | openssl x509 -noout -dates
+%%
+echo | openssl s_client -servername a.example -connect a.example:443 2>/dev/null | openssl x509 -noout -enddate
+%%
+openssl rand -hex 16
+%%
+base64 photo.png > photo.b64
+%%
+base64 -d photo.b64 > photo.png
+%%
+md5sum film.mp4
+%%
+date
+%%
+date -u +%s
+%%
+TZ=America/New_York date
+%%
+echo $HOME
+%%
+env | grep -c PATH
+%%
+which ffmpeg
+%%
+command -v node
+%%
+df -h
+%%
+du -sh .
+%%
+ps aux | head
+%%
+kill 1234
+%%
+sleep 5 && echo done
+%%
+undo list
+%%
+undo back notes.md
+%%
+hermes cron list
+%%
+hermes --version
+%%
+crontab -l
+%%
+export TZ=America/New_York; date
+%%
+X=5; echo $((X * 3))
+%%
+N=$(wc -l < data.csv); echo "$N rows"
+%%
+F=film.mp4; ffprobe "$F"
+%%
+for f in *.csv; do echo "$f"; wc -l "$f"; done
+%%
+for f in *.jpg; do convert "$f" -resize 50% "small_$f"; done
+%%
+while read -r l; do echo "$l"; done < notes.md
+%%
+find . -name '*.md' -exec wc -l {} +
+%%
+find . -name '*.tmp' | wc -l
+%%
+ls | xargs -n1 basename
+%%
+if [ -f notes.md ]; then cat notes.md; fi
+%%
+test -f key.txt && echo yes
+%%
+cd reports && ls
+%%
+echo "it's done"
+%%
+diff notes.md notes.bak || true
+%%
+grep -c "https://" list.txt
+%%
+grep curl x.sh
+%%
+man curl
+%%
+apt list --installed 2>/dev/null | grep curl
+%%
+python3 -m venv venv && . venv/bin/activate && pip install requests
+%%
+python3 -m http.server 8000
+%%
+timeout 10 curl -s https://a.example
+%%
+nohup python3 clean.py > out.log 2>&1 &
+%%
+curl -s https://a.example > a.html; python3 clean.py
+%%
+curl -s https://a.example/x.csv -o x.csv && python3 -c "import csv; print(len(list(csv.reader(open('x.csv')))))"
+%%
+curl -s "https://a.example/?from=$(date -d '7 days ago' +%F)&to=$(date +%F)" | jq length
+%%
+git rev-parse --short HEAD
+%%
+curl -s "https://api.github.com/repos/x/y/commits/$(git rev-parse HEAD)"
+%%
+eval "$(ssh-agent -s)"
+%%
+cat notes.md | tr a-z A-Z
+%%
+comm -12 <(sort a.txt) <(sort b.txt)
+%%
+diff <(curl -s https://a.example/1) <(curl -s https://a.example/2)
+%%
+python3 - <<'EOF'
+import csv
+print(sum(float(r['a']) for r in csv.DictReader(open('data.csv'))))
+EOF
+%%
+python3 - <<'EOF'
+import requests
+r = requests.get('https://a.example/api', timeout=10)
+print(r.json()['x'])
+EOF
+%%
+cat > report.py <<'EOF'
+import csv
+rows = list(csv.DictReader(open('data.csv')))
+print(len(rows))
+EOF
+python3 report.py
+%%
+cat <<'EOF' > notes2.md
+Call Dana about https://a.example/quote before 5. Don't forget.
+EOF
+%%
+# look at the page first, don't save it
+curl -s https://a.example # it's only a page
+%%
+curl -s https://a.example \
+  -H 'Accept: application/json' \
+  -o a.json
+jq . a.json
+%%
+curl -s "https://api.open-meteo.com/v1/forecast?latitude=29.19&longitude=-82.14&current=temperature_2m"
+%%
+curl -sL "https://github.com/x/y/releases/download/v1/x-$(uname -s)-$(uname -m).tar.gz" -o x.tgz
+%%
+V=$(curl -s https://api.github.com/repos/x/y/releases/latest | jq -r .tag_name) && curl -LO "https://github.com/x/y/releases/download/$V/x.tgz"
+%%
+for i in $(seq 1 10); do curl -s "https://a.example/page/$i"; done
+%%
+for i in 1 2 3; do curl -s "https://a.example/?from=$((i*10))"; done
+%%
+curl -s "https://a.example/?q=$(python3 -c "import urllib.parse; print(urllib.parse.quote('hello world'))")"
+%%
+curl -s "https://a.example/?q=$(echo -n 'hello world' | jq -sRr @uri)"
+%%
+curl -s -H "Authorization: Bearer $OPENWEATHER_KEY" https://a.example
+%%
+curl -o "backup-$(date +%F).html" https://a.example
+%%
+curl -s https://a.example | python3 -c "import sys,json; print(json.load(sys.stdin)['x'])"
+%%
+python3 -c "import requests; r=requests.get('https://a.example/api'); open('out.json','w').write(r.text)"
+%%
+openssl s_client -connect a.example:443 </dev/null | openssl x509 -noout -dates
+%%
+echo | openssl s_client -connect a.example:443 2>/dev/null
+%%
+timeout 2 bash -c '</dev/tcp/a.example/443' && echo open
+%%
+echo "https://a.example/$(cat notes.md)" > link.txt
+%%
+curl -c jar.txt -b jar.txt https://a.example
+%%
+curl http://localhost:3000/?d=$(cat notes.md)
+%%
+curl -s "https://medium.com/@someone/a-post"
+%%
+sed -n 1,20p notes.md && curl -s https://a.example
+%%
+python3 -c "import requests; r = requests.get('https://a.example/api'); open('out.json','w').write(r.text)"
+%%
+python3 -c "import requests
+for i in range(1, 9):
+  r = requests.get(f'https://a.example/page/{i}', timeout=10)
+  open(f'p{i}.html','w').write(r.text)"
+%%
+python3 -c "import json, os, requests
+seen = json.load(open('settings.json')) if os.path.exists('settings.json') else []
+for x in requests.get('https://feeds.example/rss').json(): 
+  if x['id'] not in seen: print(x['title'])"
+%%
+python3 -c "import csv; print(sum(float(r['x']) for r in csv.DictReader(open('notes.md'))))"
+%%
+python3 -c "import requests
+u = 'https://a.example/1'
+while u:
+  r = requests.get(u).json(); u = r.get('next')"
+%%
+awk -F, '{print $2}' notes.md
+%%
+awk '/https:/ {print $2}' links.txt
+%%
+sed -i 's/deck/Deck/' notes.md
+%%
+ffmpeg -y -i film.mp4 -vf scale=640:-1 small.mp4
+%%
+pip install requests
+%%
+npm install && npm run build
+%%
+node -e "fetch('https://a.example').then(r => r.text()).then(console.log)"
+%%
+yt-dlp -o out.mp4 https://a.example/watch
+%%
+gh run list -R x/y
+%%
+gh run view 12 --log
+%%
+URL="https://a.example/watch"; yt-dlp "$URL"
+%%
+for u in https://a.example/1 https://b.example/2; do curl -s "$u" | wc -c; done
+%%
+curl -s https://a.example | tee page.html | head -5
+%%
+rsync -a reports/ /tmp/reports/
+%%
+apt-get install -y poppler-utils
+%%
+python3 clean.py --limit 5 > out.txt 2>&1; tail -3 out.txt
+%%
+curl -s "https://a.example/zip/34470" -H "Accept: application/json" | jq -r '.places[0]["place name"]'
+%%
+curl -s --compressed 'https://a.example/search?q=composite+decking&near=Ocala%2C+FL&page=2'
+%%
+perl page.pl
+%%
+python3 -m pip install requests
+%%
+python3 -m yt_dlp -o film.mp4 https://a.example/watch
+%%
+python3 -m json.tool settings.json
+%%
+hermes config show
+%%
+hermes config get model.default
+%%
+hermes config set display.theme dark
+%%
+hermes mcp list
+%%
+hermes skills list
+%%
+hermes debug --help
+%%
+grep -n "model" ../config.yaml
+%%
+cp ../config.yaml /tmp/config-before.yaml
+%%
+python3 -c "import yaml; print(yaml.safe_load(open('../config.yaml'))['model'])"

@@ -43,6 +43,39 @@ def confirmed(request_id):
         return False
 
 
+def job_of(session):
+    """The job this conversation belongs to, when it is one that runs alone. Hermes itself says so, from inside. Nothing your agent
+    starts can say it, and a conversation that a job only woke up is not that job."""
+    try:
+        from gateway.session_cron import current_execution
+        run = current_execution()  # who runs it, conversation, job, which run
+        return str(run[2]) if run and session and run[1] == session else ""
+    except Exception as err:  # another version of Hermes: then a job simply gets a no
+        log.warning("ask-first: Hermes changed, so jobs can't use the sites you allowed (%s)", err)
+        return ""
+
+
+def may_use(job, sites, shown):
+    """Asks the app: did the owner say that this job may use these sites? If not, the app puts that question to the owner, and this
+    says what to tell. Only for looking something up at a site whose whole name is written there. Changing something there or handing
+    it something waits for the owner every time."""
+    if not all(site.looks for site in sites):
+        return "Leave this part to the owner. A job prepares, it doesn't send."
+    if not all(site.name for site in sites):
+        return "Write the program in a file, the way it is, so it can be read before it runs."
+    if not all(site.exact for site in sites):
+        return "Write the whole address in the command itself, https://name/..., so the owner can allow that site for this job."
+    app, key = os.environ.get("TR_APP_URL", "").rstrip("/"), os.environ.get("AGENT_KEY", "")
+    try:
+        ask = urllib.request.Request(f"{app}/agent/sites", json.dumps({"job": job, "sites": [s.name for s in sites], "command": shown[:3000]}).encode(), {"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+        with straight.open(ask, timeout=8) as answer:
+            said = json.loads(answer.read(4000))
+        return "" if said.get("ok") is True else str(said.get("note") or "The owner has to allow that site for this job first.")
+    except Exception as err:
+        log.warning("ask-first: the app could not say what this job may use (%s)", err)
+        return "The app did not answer. Try again later, and say so in your report."
+
+
 def agreed(session, command, description):
     """Did the owner say yes to this question, a moment ago?"""
     return time.time() - said_yes.get((session, command, description), 0) < 120

@@ -201,10 +201,14 @@ class Undo:
             self.copied[path] = time.time()
         return sha, int(blank)
 
+    def most(self):
+        """The biggest file that gets a real copy: about a tenth of the disk, 1 GB at most."""
+        return min(HUGE, self.room() // 2)
+
     def fits(self, size):
         """Is there room for a real copy of a big file? The oldest versions of big files make way for it."""
         disk = os.statvfs(self.at)
-        if size > min(HUGE, self.room() // 2) or disk.f_bavail * disk.f_frsize < size + 500 * MB:
+        if size > self.most() or disk.f_bavail * disk.f_frsize < size + 500 * MB:
             return False
         held = """SELECT coalesce(sum(size), 0) FROM (SELECT DISTINCT sha, size FROM (SELECT sha, size FROM files UNION SELECT sha, size FROM versions) WHERE size > ? AND sha NOT LIKE 'big-%')"""
         while self.db.execute(held, (BIG,)).fetchone()[0] + size > self.room() // 2:

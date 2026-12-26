@@ -192,6 +192,7 @@ HOW TO HELP
             After each case, once they have seen the result, tell the agent in that same chat to write the run down (its tool job_run_save).
             The audit counts those. Never make one up.
             Repeats? POST /builder/jobs. A job that runs by itself prepares things. It can't send them.
+            Needs it something of theirs to look something up, like a key in an address? Its first run asks them once, in the app: may this job use this site?
   mirror    They ask their agent: "Show me my mirror." It reads their history and tells them what it sees. Best after "history".
 
 4. THE AUDIT, AFTER EVERY STEP

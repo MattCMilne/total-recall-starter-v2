@@ -33,13 +33,13 @@ Gmail, Calendar and the rest come in through your own Composio account. Looking 
 ## What is a lock, and what is a guard
 
 - **Lock:** connected apps. The Composio key and the OK live in the app. Your agent can ask. Nothing on its computer can answer.
-- **Lock:** its files. A separate service with its own rights keeps copies for 30 days that your agent can't touch, and puts back what got lost (`agent/plugins/ask-first/undo.py`). Your OK is for the files in the question, and nothing else that gets lost at that moment. Files over 1 GB have no copy: it asks before it touches one.
+- **Lock:** its files. A separate service with its own rights keeps copies for 30 days that your agent can't touch, and puts back what got lost (`agent/plugins/ask-first/undo.py`). Your OK is for the files in the question, and nothing else that gets lost at that moment. A file over 25 MB gets its copy in the first quiet minute. One over about a tenth of the disk, or over 1 GB, gets none: it asks before it touches that one.
 - **Lock:** answers, in the app and in email. A picture from another site is a link, and your browser refuses to load it, so reading an answer sends nothing. On your phone your agent does the same (`owner.py`).
-- **Guard:** commands. `guard.py` reads a command before it runs and holds back what deletes or sends, also one of your files inside a web address. It knows the usual ways, not every way. In a job that runs alone the answer is no.
+- **Guard:** commands. A command is read before it runs. `guard.py` holds back what deletes. `sending.py` and `programs.py` hold back what sends something of yours, also inside a web address, by way of a small program, in its browser, or by pointing your agent itself at another address. They know the usual ways, not every way. In a job that runs alone the answer is no. One thing you can allow, per job and per site: looking something up there with something of yours in the address, like a key (`server/jobsites.js`, listed under Connections).
 - **Guard:** your yes to a command. It counts when you press it signed in to the app, or from your own account on your phone, and your agent checks it with the app (`owner.py`). Its own settings, hooks and plugins can't switch the questions off (`agent/managed/`), and System check turns red when it runs without them.
-- **Only a rule:** websites. It is told to ask before it presses Send on a page. Nothing holds that click back.
+- **Only a rule:** websites. It is told to ask before it presses Send on a page. Handing a page one of your files asks. The click itself is not held back.
 
-Where the guards end: commands run with the same rights as your agent. A program made to break into it could get past a question, and use what is on that computer: its library key, its sign-ins, the accounts you signed its browser in to. The locks still hold. It can't send through your connected apps, and it can't reach the copies of your files.
+Where the guards end: commands run with the same rights as your agent. A program made to break into it could get past a question, and use what is on that computer: its library key, its sign-ins, the accounts you signed its browser in to. And what it has read, it can retell a few words at a time: a short search or a short web address never asks. The locks still hold. It can't send through your connected apps, and it can't reach the copies of your files.
 
 ## Where to look
 

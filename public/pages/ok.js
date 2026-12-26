@@ -10,7 +10,8 @@ const press = (r, yes, then) => async () => {
   try { row = await api(`/api/ok/${r.id}`, { body: { yes } }); } catch (err) { if (!err.data?.ok) throw err; row = err.data.ok; } // decided on another screen a moment ago
   then?.({ ...r, ...row });
 };
-const buttons = (r, then, big = '') => [doing(`button.primary${big}`, 'OK, do it', press(r, true, then), 'Doing it…'), doing(`button${big}`, 'No', press(r, false, then), 'Sending…')];
+const forJob = (r) => r.app === 'Your jobs'; // not one thing to do, but a site that a job may use from now on
+const buttons = (r, then, big = '') => [doing(`button.primary${big}`, forJob(r) ? 'OK, from now on' : 'OK, do it', press(r, true, then), 'Doing it…'), doing(`button${big}`, 'No', press(r, false, then), 'Sending…')];
 
 /** The slip in a chat and on Home. */
 export function okSlip(r, { chat, title } = {}) {
@@ -29,7 +30,7 @@ export async function show(main, id) {
   const draw = (row) => {
     r = row; const [what, detail] = parts(r); const open = r.state === 'waiting';
     fill(main, h('div.wrap.narrow', h('h1', open ? 'OK to do this?' : SAID[r.state]),
-      h('p.lead', open ? `${agentName(true)} prepared this ${when(r.created_at)}. Nothing has left yet.` : r.note && ['failed', 'unsure'].includes(r.state) ? r.note : r.state === 'done' ? `${what}. If there is more to do, tell ${agentName()} to go on.` : 'Nothing was sent or changed.'),
+      h('p.lead', open ? (forJob(r) ? `${agentName(true)} asked this ${when(r.created_at)}. Until you say OK, that part of the job is skipped.` : `${agentName(true)} prepared this ${when(r.created_at)}. Nothing has left yet.`) : forJob(r) ? (r.state === 'done' ? 'From now on it may. It runs again at its usual time.' : 'Then it goes on without that site.') : r.note && ['failed', 'unsure'].includes(r.state) ? r.note : r.state === 'done' ? `${what}. If there is more to do, tell ${agentName()} to go on.` : 'Nothing was sent or changed.'),
       h('div.slip.whole', h('strong', what), detail ? h('div.letter', detail) : null),
       open ? h('div.row', buttons(r, draw, '.big')) : h('div.row', h('a.button', { href: r.conversation_id ? `/chat/${r.conversation_id}` : '/' }, r.conversation_id ? 'Back to the chat' : 'Go to Home'))));
   };

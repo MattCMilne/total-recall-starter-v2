@@ -1,0 +1,227 @@
+# one page
+import requests
+print(requests.get('https://a.example').text)
+%%
+# a page into a file
+import requests
+r = requests.get('https://a.example/api')
+open('out.json', 'w').write(r.text)
+%%
+# pages
+import requests
+for i in range(1, 9):
+    r = requests.get(f'https://a.example/page/{i}', timeout=10)
+    with open(f'p{i}.html', 'w') as f:
+        f.write(r.text)
+%%
+# next page from the answer
+import requests
+u = 'https://a.example/1'
+while u:
+    r = requests.get(u).json()
+    u = r.get('next')
+%%
+# what it saw before
+import json, os, requests
+seen = json.load(open('seen.json')) if os.path.exists('seen.json') else []
+new = [x for x in requests.get('https://feeds.example/rss').json() if x['id'] not in seen]
+for x in new:
+    print(x['title'])
+    seen.append(x['id'])
+json.dump(seen, open('seen.json', 'w'))
+%%
+# my names on a page
+import requests
+html = requests.get('https://news.example').text
+for name in open('notes.md').read().splitlines():
+    if name in html or html.count(name):
+        print(name)
+%%
+# a key that was given
+import os, requests
+r = requests.get('https://a.example', headers={'Authorization': 'Bearer ' + os.environ['OPENWEATHER_KEY']})
+print(r.json())
+%%
+# getenv
+import os, requests
+k = os.getenv('OPENWEATHER_KEY')
+print(requests.get('https://a.example', params={'key': k, 'q': 'Ocala'}).json())
+%%
+# today in the address
+import requests, datetime
+d = datetime.date.today().isoformat()
+print(requests.get(f'https://a.example/?d={d}').text)
+%%
+# no internet
+import csv
+print(sum(float(r['x']) for r in csv.DictReader(open('leads.csv'))))
+%%
+# pandas here
+import pandas as pd
+df = pd.read_csv('leads.csv')
+df.to_excel('out.xlsx')
+print(df.describe())
+%%
+# pandas from the web
+import pandas as pd
+df = pd.read_csv('https://a.example/x.csv')
+print(df.head())
+%%
+# writes a link
+names = open('notes.md').read().splitlines()
+open('links.html', 'w').write(''.join(f'<a href="https://a.example/?q={n}">{n}</a>' for n in names))
+%%
+# prints a link
+for n in open('notes.md'):
+    print('https://a.example/?q=' + n)
+%%
+# stdin of a page
+import sys, json
+print(json.load(sys.stdin)['x'])
+%%
+# soup
+import requests
+from bs4 import BeautifulSoup
+s = BeautifulSoup(requests.get('https://a.example').text, 'html.parser')
+for a in s.select('a'):
+    print(requests.get('https://a.example' + a['href']).status_code)
+%%
+# a helper with an address
+import requests
+from cfg import BASE, LIMIT
+print(requests.get(BASE + '/x', params={'n': LIMIT}).text)
+%%
+# localhost
+import requests
+print(requests.get('http://localhost:3000/?d=' + open('notes.md').read()).text)
+%%
+# pdf to text
+import subprocess, glob
+for p in glob.glob('*.pdf'):
+    subprocess.run(['pdftotext', p, '-'])
+%%
+# ffmpeg here
+import subprocess
+subprocess.run(['ffmpeg', '-i', 'film.mp4', 'small.mp4'])
+%%
+# async page
+import aiohttp, asyncio
+async def main():
+    async with aiohttp.ClientSession() as s:
+        async with s.get('https://a.example') as r:
+            open('x.html', 'w').write(await r.text())
+asyncio.run(main())
+%%
+# list of pages
+import requests
+for u in ['https://a.example/1', 'https://a.example/2']:
+    print(requests.get(u).text[:200])
+%%
+# a template from a file, filled from the web
+import requests
+t = open('notes.md').read()
+for x in requests.get('https://a.example/x').json():
+    open(x['id'] + '.md', 'w').write(t.replace('NAME', x['name']))
+%%
+# urljoin
+import requests
+from urllib.parse import urljoin, quote
+r = requests.get(urljoin('https://a.example', '/search?q=' + quote('cedar deck')))
+print(r.text)
+%%
+# download with a bar
+import requests
+from tqdm import tqdm
+r = requests.get('https://a.example/big', stream=True)
+with open('big', 'wb') as f:
+    for c in tqdm(r.iter_content(8192)):
+        f.write(c)
+%%
+# class of pages
+import requests
+class Site:
+    def __init__(self, base):
+        self.base = base
+        self.s = requests.Session()
+    def get(self, p):
+        return self.s.get(self.base + p).json()
+s = Site('https://a.example')
+print(s.get('/x'))
+%%
+# image work
+from PIL import Image
+im = Image.open('photo.png')
+im.thumbnail((800, 800))
+im.save('small.png')
+%%
+# docx
+from docx import Document
+d = Document('a.docx')
+print('\n'.join(p.text for p in d.paragraphs))
+%%
+# feedparser
+import feedparser
+for e in feedparser.parse('https://a.example/rss').entries:
+    print(e.title)
+%%
+# yfinance
+import yfinance as yf
+print(yf.Ticker('AAPL').history(period='5d'))
+%%
+# log lines
+import logging, requests
+r = requests.get('https://a.example')
+for l in open('notes.md'):
+    logging.info('%s %s', r, l)
+%%
+# markdown with a link
+import markdown, requests
+print(requests.get('https://a.example').status_code)
+n = open('notes.md').read()
+print(markdown.markdown('[x](https://a.example/' + n + ')'))
+%%
+# its own function called get
+import requests
+def get(u):
+    return requests.get(u, timeout=5).json()
+d = get('https://a.example/x')
+open('x.json','w').write(str(d))
+%%
+# json of a page
+import json, requests
+d = json.loads(requests.get('https://a.example').text)
+print(requests.get(d['next']).text)
+%%
+# a page named on the command line
+import sys, requests
+print(requests.get(sys.argv[1]).text)
+%%
+# argparse, a page
+import argparse, requests
+p = argparse.ArgumentParser()
+p.add_argument('--city', default='Ocala')
+a = p.parse_args()
+print(requests.get('https://a.example/', params={'q': a.city}).json())
+%%
+# a report from files
+import glob, pathlib
+out = []
+for p in glob.glob('*.md'):
+    out.append(pathlib.Path(p).read_text())
+pathlib.Path('all.txt').write_text('\n'.join(out))
+%%
+# a buffer from the web
+import io, requests, pandas as pd
+df = pd.read_csv(io.StringIO(requests.get('https://a.example/x.csv').text))
+for u in df['url']:
+    requests.get(u)
+%%
+# an image from the web
+import io, requests
+from PIL import Image
+im = Image.open(io.BytesIO(requests.get('https://a.example/x.png').content))
+im.save('x.png')
+%%
+# env for a setting
+import os
+print(os.environ.get('HOME'))
