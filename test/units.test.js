@@ -103,12 +103,15 @@ test('ChatGPT and Claude exports are understood', () => {
 });
 
 test('every step has an audit, in the same order as Setup', () => {
-  assert.deepEqual(Object.keys(TESTS), ['live', 'brain', 'you', 'hello', 'phone', 'history', 'people', 'mornings', 'job', 'mirror']);
+  // The Mirror right after your history and your people, while you are at it. The job last: it needs all of it.
+  const order = ['live', 'brain', 'you', 'hello', 'phone', 'history', 'people', 'mirror', 'mornings', 'job']; assert.deepEqual(Object.keys(TESTS), order);
+  const inFile = (f, re) => [...readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').matchAll(re)].map((m) => m[1]).filter((k) => order.includes(k));
+  assert.deepEqual(inFile('server/setup.js', /\{ key: '(\w+)', title:/g), order); assert.deepEqual(inFile('server/builder.js', /^  (\w+) {2,}(?=\S)/gm), order, 'the guide your builder reads'); assert.deepEqual(inFile('public/pages/setup.js', /^  (?:async )?(\w+)\(el, c\) \{/gm), order, 'the pages themselves');
   for (const [step, tests] of Object.entries(TESTS)) {
     assert.ok(tests.length >= 2 && LOOK[step].length >= 1, step);
     tests.forEach((t, i) => { if (t.needs) assert.ok(tests.slice(0, i).some((x) => x.key === t.needs), `${step}.${t.key} waits for a test that comes before it`); });
   }
-  assert.equal(stepKey('5'), 'phone'); assert.equal(stepKey('Step 10'), 'mirror'); assert.equal(stepKey('job'), 'job'); assert.throws(() => stepKey('11'));
+  assert.equal(stepKey('5'), 'phone'); assert.equal(stepKey('Step 8'), 'mirror'); assert.equal(stepKey('9'), 'mornings'); assert.equal(stepKey('10'), 'job'); assert.equal(stepKey('job'), 'job'); assert.throws(() => stepKey('11'));
   assert.ok(ASK.phone && ASK.mirror);
 });
 

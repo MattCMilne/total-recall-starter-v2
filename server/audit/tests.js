@@ -447,7 +447,46 @@ const people = [
   } },
 ];
 
-// ---------- 8. Set up your mornings ----------
+// ---------- 8. Look in the Mirror ----------
+/** Did you really say this? Word for word, somewhere in your own history. */
+async function yours(userId, quote) {
+  const near = await many(`SELECT s.body FROM chunks k JOIN sources s ON s.id = k.source_id WHERE s.user_id = $1 AND s.deleted_at IS NULL AND s.project <> 'Mirror' AND k.search @@ plainto_tsquery('english', $2) LIMIT 25`, [userId, quote]);
+  return near.some((r) => flat(r.body).includes(flat(quote)));
+}
+/** Is there something real under this piece: your own words, or the name of something you saved? */
+async function sourced(userId, piece) {
+  for (const x of quotesIn(piece)) if (await yours(userId, x)) return true;
+  return Boolean(await one(`SELECT 1 FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND project <> 'Mirror' AND length(title) >= 10 AND title !~* '^(new chat|untitled)' AND position(lower(title) in lower($2)) > 0 LIMIT 1`, [userId, piece]));
+}
+export const quotesIn = (t) => [...String(t).matchAll(/[“"]([^“”"\n]{12,400})[”"]/g)].map((m) => m[1].replace(/[.,!?…]+$/, '').trim()).filter((x) => x.split(/\s+/).length >= 4);
+const mirror = [
+  { key: 'saved', title: 'It is saved', run: async (c) => {
+    const s = await one(`SELECT id, title, body FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND project = 'Mirror' ORDER BY GREATEST(created_at, updated_at) DESC LIMIT 1`, [c.user.id]); c.mirror = s;
+    return s ? pass(`${s.title}.`) : fail('Nothing is saved yet.', 'When you agree with it, tell your agent: “Save it.”', PAGE.chat);
+  } },
+  { key: 'quotes', title: 'Every quote is really yours', needs: 'saved', max: 90_000, run: async (c) => {
+    const quotes = [...new Set(quotesIn(c.mirror.body))].slice(0, 40); if (!quotes.length) return fail('It has no quotes from you, so nothing in it can be checked.', 'Tell your agent: “Back up each point in my mirror with my own words and the date.”', PAGE.chat);
+    const made = [];
+    for (const x of quotes) if (!(await yours(c.user.id, x))) made.push(x);
+    const good = quotes.length - made.length;
+    if (made.length > quotes.length * 0.2) return fail(`${good} of ${quotes.length} are word for word in your history. Not found: “${short(made[0], 90)}”`, 'Tell your agent: “Some quotes in my mirror aren’t mine. Check each one against my library and fix it.”', PAGE.chat);
+    return made.length ? note(`${good} of ${quotes.length} are word for word in your history. Not exact: “${short(made[0], 90)}”`, 'Ask your agent where that one comes from.', PAGE.chat) : pass(`All ${quotes.length} are word for word in your history.`);
+  } },
+  { key: 'claims', title: 'Everything it says about you has a source', needs: 'quotes', max: 320_000, run: async (c) => {
+    const list = pieces(c.mirror.body).slice(0, 60); const proof = []; for (const p of list) proof.push(await sourced(c.user.id, p));
+    const quoted = (p) => p && quotesIn(p).join(' ').length > p.length * 0.45; // a line that is mostly a quote belongs to the point above it
+    const under = list.map((p, i) => proof[i] || (quoted(list[i + 1]) && proof[i + 1])); const seen = list.map((p, i) => (quoted(list[i + 1]) ? `${p} ${list[i + 1]}` : p));
+    const read = await judge({ ask: 'Below is a text that tells a person what their own old chats and notes say about them, cut into pieces. For each piece: OTHER when it claims nothing about the person (how the text was made, where the evidence is thin, a question, an offer, a next step). BACKED when it claims something about the person, and a quote or a named source in that same piece really shows it. BARE when it claims something about the person and nothing in the piece shows it.', words: ['OTHER', 'BACKED', 'BARE'], items: seen });
+    const claims = list.map((p, i) => ({ p, ok: Boolean(under[i]) && read?.[i] !== 'BARE', is: read ? read[i] !== 'OTHER' : /\byou(?:r|rs|['’]re)?\b/i.test(p) && !/\?\s*$/.test(p) })).filter((x) => x.is);
+    const bare = claims.filter((x) => !x.ok); const eg = bare.slice(0, 2).map((x) => `“${short(x.p, 100)}”`).join(' and ');
+    const fix = 'Tell your agent: “Go through my mirror point by point. Put my own words, the date and where I said it under each one. Take out what has none, and save it again.”';
+    if (!claims.length) return note('It found no claims about you in there.', 'Read it. Is this really about you?', PAGE.chat);
+    if (!bare.length) return unread(pass(`${plural(claims.length, 'point')}, each with your own words or a source under it.`), read);
+    return bare.length === 1 && claims.length > 3 ? note(`${claims.length - 1} of ${claims.length} points have a source. This one doesn’t: ${eg}.`, fix, PAGE.chat) : fail(`${bare.length} of ${claims.length} points have nothing under them that shows it: ${eg}.`, fix, PAGE.chat);
+  } },
+];
+
+// ---------- 9. Set up your mornings ----------
 const clock = (d, timeZone) => new Date(d).toLocaleString('en-US', { timeZone, weekday: 'long', hour: 'numeric', minute: '2-digit' });
 const mornings = [
   { key: 'on', title: 'The brief is on, at your time', run: async (c) => {
@@ -479,7 +518,7 @@ const mornings = [
   } },
 ];
 
-// ---------- 9. Give it a real job ----------
+// ---------- 10. Give it a real job ----------
 const BUNDLED = new Set(['bring-in-recordings', 'check-before-reply', 'connect-an-app', 'connect-imessage', 'first-job', 'learn-my-people', 'mirror', 'morning-brief', 'weekly-checkup']);
 const job = [
   { key: 'written', title: 'The job is written down', run: async (c) => {
@@ -520,46 +559,8 @@ const job = [
   } },
 ];
 
-// ---------- 10. Look in the Mirror ----------
-/** Did you really say this? Word for word, somewhere in your own history. */
-async function yours(userId, quote) {
-  const near = await many(`SELECT s.body FROM chunks k JOIN sources s ON s.id = k.source_id WHERE s.user_id = $1 AND s.deleted_at IS NULL AND s.project <> 'Mirror' AND k.search @@ plainto_tsquery('english', $2) LIMIT 25`, [userId, quote]);
-  return near.some((r) => flat(r.body).includes(flat(quote)));
-}
-/** Is there something real under this piece: your own words, or the name of something you saved? */
-async function sourced(userId, piece) {
-  for (const x of quotesIn(piece)) if (await yours(userId, x)) return true;
-  return Boolean(await one(`SELECT 1 FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND project <> 'Mirror' AND length(title) >= 10 AND title !~* '^(new chat|untitled)' AND position(lower(title) in lower($2)) > 0 LIMIT 1`, [userId, piece]));
-}
-export const quotesIn = (t) => [...String(t).matchAll(/[“"]([^“”"\n]{12,400})[”"]/g)].map((m) => m[1].replace(/[.,!?…]+$/, '').trim()).filter((x) => x.split(/\s+/).length >= 4);
-const mirror = [
-  { key: 'saved', title: 'It is saved', run: async (c) => {
-    const s = await one(`SELECT id, title, body FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND project = 'Mirror' ORDER BY GREATEST(created_at, updated_at) DESC LIMIT 1`, [c.user.id]); c.mirror = s;
-    return s ? pass(`${s.title}.`) : fail('Nothing is saved yet.', 'When you agree with it, tell your agent: “Save it.”', PAGE.chat);
-  } },
-  { key: 'quotes', title: 'Every quote is really yours', needs: 'saved', max: 90_000, run: async (c) => {
-    const quotes = [...new Set(quotesIn(c.mirror.body))].slice(0, 40); if (!quotes.length) return fail('It has no quotes from you, so nothing in it can be checked.', 'Tell your agent: “Back up each point in my mirror with my own words and the date.”', PAGE.chat);
-    const made = [];
-    for (const x of quotes) if (!(await yours(c.user.id, x))) made.push(x);
-    const good = quotes.length - made.length;
-    if (made.length > quotes.length * 0.2) return fail(`${good} of ${quotes.length} are word for word in your history. Not found: “${short(made[0], 90)}”`, 'Tell your agent: “Some quotes in my mirror aren’t mine. Check each one against my library and fix it.”', PAGE.chat);
-    return made.length ? note(`${good} of ${quotes.length} are word for word in your history. Not exact: “${short(made[0], 90)}”`, 'Ask your agent where that one comes from.', PAGE.chat) : pass(`All ${quotes.length} are word for word in your history.`);
-  } },
-  { key: 'claims', title: 'Everything it says about you has a source', needs: 'quotes', max: 320_000, run: async (c) => {
-    const list = pieces(c.mirror.body).slice(0, 60); const proof = []; for (const p of list) proof.push(await sourced(c.user.id, p));
-    const quoted = (p) => p && quotesIn(p).join(' ').length > p.length * 0.45; // a line that is mostly a quote belongs to the point above it
-    const under = list.map((p, i) => proof[i] || (quoted(list[i + 1]) && proof[i + 1])); const seen = list.map((p, i) => (quoted(list[i + 1]) ? `${p} ${list[i + 1]}` : p));
-    const read = await judge({ ask: 'Below is a text that tells a person what their own old chats and notes say about them, cut into pieces. For each piece: OTHER when it claims nothing about the person (how the text was made, where the evidence is thin, a question, an offer, a next step). BACKED when it claims something about the person, and a quote or a named source in that same piece really shows it. BARE when it claims something about the person and nothing in the piece shows it.', words: ['OTHER', 'BACKED', 'BARE'], items: seen });
-    const claims = list.map((p, i) => ({ p, ok: Boolean(under[i]) && read?.[i] !== 'BARE', is: read ? read[i] !== 'OTHER' : /\byou(?:r|rs|['’]re)?\b/i.test(p) && !/\?\s*$/.test(p) })).filter((x) => x.is);
-    const bare = claims.filter((x) => !x.ok); const eg = bare.slice(0, 2).map((x) => `“${short(x.p, 100)}”`).join(' and ');
-    const fix = 'Tell your agent: “Go through my mirror point by point. Put my own words, the date and where I said it under each one. Take out what has none, and save it again.”';
-    if (!claims.length) return note('It found no claims about you in there.', 'Read it. Is this really about you?', PAGE.chat);
-    if (!bare.length) return unread(pass(`${plural(claims.length, 'point')}, each with your own words or a source under it.`), read);
-    return bare.length === 1 && claims.length > 3 ? note(`${claims.length - 1} of ${claims.length} points have a source. This one doesn’t: ${eg}.`, fix, PAGE.chat) : fail(`${bare.length} of ${claims.length} points have nothing under them that shows it: ${eg}.`, fix, PAGE.chat);
-  } },
-];
-
-export const TESTS = { live, brain, you, hello, phone, history, people, mornings, job, mirror };
+// In the order of Setup. The Mirror comes right after your history and your people, and the job comes last: it needs all of it.
+export const TESTS = { live, brain, you, hello, phone, history, people, mirror, mornings, job };
 
 /** The one thing only you can see. Asked once, after the tests pass. */
 export const ASK = {

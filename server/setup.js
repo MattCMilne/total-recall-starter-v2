@@ -49,9 +49,9 @@ export async function setupStatus(user, { fresh = false } = {}) {
     { key: 'phone', title: 'Put it on your phone', done: Boolean(s.phone?.state === 'connected' && m.phone_tested), now: s.phone ? (s.phone.state === 'connected' ? (m.phone_tested ? `${s.phone.name} works.` : `${s.phone.name} is connected. Send the test message.`) : `${s.phone.name} is not connected yet.`) : 'Text it like you text anyone else.' },
     { key: 'history', title: 'Bring your history', done: (facts.imports > 0 || saved >= 20) && !files.serious, now: files.serious ? `${saved.toLocaleString('en-US')} things saved, but not everything in your files came in. The audit says what to do.` : saved ? `${saved.toLocaleString('en-US')} things saved.${search.on && search.waiting > 50 ? ` Search by meaning is ${Math.round((1 - search.waiting / search.total) * 100)}% ready.` : ''}` : facts.practice ? 'Only Sam’s practice files so far. They don’t count here.' : 'Your ChatGPT and Claude history, and any documents.' },
     { key: 'people', title: 'Tell it about your people', done: facts.people >= 3, now: facts.people ? `${facts.people} ${facts.people === 1 ? 'person' : 'people'}.${facts.people < 3 ? ' Add at least three.' : ''}` : 'The ten people you talk to most.' },
+    { key: 'mirror', title: 'Look in the Mirror', done: facts.mirror || Boolean(m.mirror), now: facts.mirror || m.mirror ? 'Your first mirror is saved.' : 'What your own history says about you.' },
     { key: 'mornings', title: 'Set up your mornings', done: Boolean(brief?.on), now: brief?.on ? `Morning brief: ${brief.when.replace(/^W/, 'w').replace(/^E/, 'e')}.` : 'A short brief on your phone before the day starts.' },
     { key: 'job', title: 'Give it a real job', done: own.length > 0 || Boolean(m.job), now: own.length ? own.map((j) => j.name).slice(0, 3).join(', ') : m.job?.note || (plan?.firstJob ? `From your blueprint: ${plan.firstJob.title || plan.firstJob.oneJob}` : 'One thing you never want to do again.') },
-    { key: 'mirror', title: 'Look in the Mirror', done: facts.mirror || Boolean(m.mirror), now: facts.mirror || m.mirror ? 'Your first mirror is saved.' : 'What your own history says about you.' },
   ].map(({ key, title, done: works, now }, i) => {
     // "Works" is what the app can see from here. "Done" takes the audit: the same thing, tested for real.
     const a = audits[key]; const passed = stands(a, key === 'brain' ? s.model?.model : key === 'phone' ? s.phone?.id : null);
@@ -78,7 +78,7 @@ export async function skipStep(userId, step, skip = true) {
   await setKv(userId, 'setup_marks', m);
 }
 
-// ---------- step 2: the brain ----------
+// ---------- the brain ----------
 const ACCOUNTS = {
   anthropic: { env: 'ANTHROPIC_API_KEY', name: 'Claude', looks: /^sk-ant-/ },
   openrouter: { env: 'OPENROUTER_API_KEY', name: 'OpenRouter', looks: /^sk-or-/ },
@@ -158,7 +158,7 @@ export async function setBackupBrain(userId, provider, model) {
   return { backup: provider ? { provider, model } : null };
 }
 
-// ---------- step 5: the phone ----------
+// ---------- the phone ----------
 const botName = async (userId) => `${(await getSettings(userId)).brand.agentName}`.slice(0, 40);
 
 async function finishPhone(userId, platform, ownerId) {
@@ -222,7 +222,7 @@ export async function testPhone(userId) {
   return { ok: true, sent: text, to: phone.name };
 }
 
-// ---------- step 8: mornings ----------
+// ---------- mornings ----------
 export async function setMornings(userId, { brief, weekly } = {}) {
   if (brief) {
     if (brief.on === false) await removeJob(BRIEF);

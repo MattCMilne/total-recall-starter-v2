@@ -52,7 +52,7 @@ test('two strange chats among hundreds are named, and don’t lock you out of th
 
 test('chats that go missing after the audit take the check mark away again', opts, async () => {
   await clean(); await drop(file('conversations.json', Array.from({ length: 6 }, (_, i) => gpt(`t${i}`, `Something about job number ${i}, the one with the cedar.`))));
-  const step = async () => (await t.api('GET', '/api/setup?fresh=1')).json.steps[5]; await t.audit('history'); assert.equal((await step()).works, true);
+  const step = async () => (await t.api('GET', '/api/setup?fresh=1')).json.steps.find((x) => x.key === 'history'); await t.audit('history'); assert.equal((await step()).works, true);
   await drop(file('conversations.json', Array.from({ length: 4 }, (_, i) => gpt(`u${i}`, '', { content_type: 'rich_v9', nodes: [] })))); const now = await step(); assert.equal(now.works, false); assert.equal(now.done, false); assert.match(now.now, /not everything in your files came in/);
 });
 

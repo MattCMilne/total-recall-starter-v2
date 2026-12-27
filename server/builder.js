@@ -127,7 +127,7 @@ export function mountBuilder(app, { publicUrl, wrap, requireBuilder }) {
   // Which apps the owner connected. Signing in to one happens in the app, never through you.
   on('get', '/apps', async (req) => { const { appsOn, listApps } = await import('./apps.js'); return { on: await appsOn(req.user.id), apps: (await appsOn(req.user.id)) ? await listApps(req.user.id) : [], connect_at: `${publicUrl(req)}/connections` }; });
 
-  // A skill is a short page that teaches the agent one job. This is how step 9 ends.
+  // A skill is a short page that teaches the agent one job. This is how “Give it a real job” ends.
   on('get', '/skills', async () => ({ skills: (await agent.listSkills()).filter((s) => s.enabled !== false).map((s) => ({ name: s.name, description: s.description })) }));
   on('get', '/skills/:name', async (req) => ({ content: await agent.readSkill(req.params.name) }));
   on('put', '/skills/:name', async (req) => {
@@ -195,18 +195,19 @@ HOW TO HELP
   history   ChatGPT and Claude send their export by email, sometimes a day later. The page shows where to ask for it. Have them ask now, go on,
             and come back to drop the files on the page. Dropping the same file twice is harmless. A big ChatGPT download that dies halfway:
             Firefox, a private window, sign in to ChatGPT there, open the newest link there, press Retry when it stalls.
+            Waiting for it? “Load Sam’s files” in ${base}/library is made-up practice. Never proof: an audit waits until “Take it all out”.
   people    Ask for the people they talk to most: who they are to them, how they write to them, one thing worth remembering. At least three.
             POST /builder/people. Two people with the same name get two files.
+  mirror    They ask their agent: "Show me my mirror." It reads their history and tells them what it sees. Best after "history".
   mornings  Ask what time they get up. POST /builder/mornings.
   job       Confirm the target app, the first job from their plan, its limits and owner approvals. Ask for any missing details.
             Build one skill with PUT /builder/skills/<name>. Include the trigger, steps, a good example, prohibitions and approvals.
-            Guide the owner through Start with my agent on the Step 9 page. Test the skill with two different real cases they may use.
+            Guide the owner through Start with my agent on that step’s page. Test the skill with two different real cases they may use.
             After reviewing each result, have them say “Write this run down” in the same operator chat. The agent uses job_run_save.
             Fix the skill from their feedback and retest on a fresh case until the latest needs no changes. Never invent a run.
             Run POST /builder/audit/job and verify the evidence with the owner. Only schedule a job if separately requested and approved.
             For an approved schedule use POST /builder/jobs. A job that runs by itself prepares things. It cannot send them.
             If a lookup needs a key in an address, its first run asks the owner in the app whether this job may use this site.
-  mirror    They ask their agent: "Show me my mirror." It reads their history and tells them what it sees. Best after "history".
 
 4. THE AUDIT, AFTER EVERY STEP
   POST ${base}/builder/audit/<name>       runs the real tests: it searches, asks, deletes, sends. Up to 90 seconds; still running? GET the same address.

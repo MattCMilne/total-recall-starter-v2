@@ -1,4 +1,4 @@
-// The jobs your agent did on a real case, written down when you had seen the result. The audit of step 9 counts these.
+// The jobs your agent did on a real case, written down when you had seen the result. The audit of “Give it a real job” counts these.
 // Saying "done twice" is easy. So a run only counts when there was a talk around it: you asked for the job, saw the result,
 // and only then it was written down. The case has to come up in that chat, two in the same breath are one, and the same case
 // twice is one. Next to its question the audit shows you the chats, because only you know if it was real.

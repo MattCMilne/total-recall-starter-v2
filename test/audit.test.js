@@ -55,7 +55,7 @@ test('step 7: “ready” is not knowing somebody', opts, async () => {
 
 const PAGE = `# Quotes\n\nStarts when Sam asks for a quote or a customer writes for a price.\n\n1. Look the customer up in the library.\n2. Take the size, the wood and the date from what they wrote.\n3. Write a draft of at most eight lines.\n4. Show it to Sam and wait.\n\nA good one looks like this: “Dana, the 12 by 14 cedar pergola is $14,200, and March 3 works. Want it?”\n\nNever send it yourself. Never leave out the date. Sam has to say OK first.`;
 const good = (q) => all('YES')(q);
-test('step 9: a page full of nothing and a job nobody did don’t pass, two real cases do', opts, async () => {
+test('the first job: a page full of nothing and a job nobody did don’t pass, two real cases do', opts, async () => {
   brain('ok', YES_MAN); t.skills = { purple: 'Bananas are purple on alternate moons and the llama sings softly to the toaster in the garden behind the station while seven grey umbrellas discuss the price of silence with a very tired accountant from Lisbon who has forgotten his hat again and would like some soup now please.' };
   let a = await t.audit('job'); assert.equal(a.passed, false); assert.equal(a.of('clear').state, 'bad', 'also when the second reader says yes to everything'); assert.equal(a.of('twice').state, 'bad'); assert.match(a.of('twice').seen, /No real case/);
   t.skills = { quotes: PAGE }; brain('ok', good); a = await t.audit('job'); assert.equal(a.of('clear').state, 'ok', a.of('clear').seen); assert.equal(a.passed, false, 'a good page is not a job done');
@@ -75,7 +75,7 @@ test('step 9: a page full of nothing and a job nobody did don’t pass, two real
   brain('ok', NO_USE); a = await t.audit('job'); assert.equal(a.of('clear').state, 'warn', 'nobody could judge the page'); assert.match(a.of('clear').seen, /Nobody could check this/);
 });
 
-test('step 9: a case that never came up in the chat is not written down', opts, async () => {
+test('the first job: a case that never came up in the chat is not written down', opts, async () => {
   const chat = (await t.api('POST', '/api/conversations', {})).json.id; const [{ hermes_session_id: session }] = await t.sql('SELECT hermes_session_id FROM conversations WHERE id = $1', [chat]); brain('ok', YES_MAN);
   const save = (about) => t.tool('job_run_save', { job: 'invoices', about, made: 'two invoices, ready to send', chat: { session } });
   await t.say(chat, 'What is the weather like'); await t.say(chat, 'Thanks, that is all');
@@ -89,9 +89,9 @@ test('step 9: a case that never came up in the chat is not written down', opts, 
 });
 
 const mirror = (text) => t.tool('library_save', { title: `Mirror ${Math.random()}`, project: 'Mirror', text });
-test('step 10: one real quote doesn’t carry three inventions', opts, async () => {
+test('the mirror: one real quote doesn’t carry three inventions', opts, async () => {
   await t.sql('DELETE FROM sources'); await t.tool('library_save', { title: 'Pergola for Dana', text: 'Me: tell Dana the cedar pergola is fourteen two, no discounts, last time I regretted it.\n\nMe: every friday I end up doing the invoices at nine in the evening.' });
-  const step = async () => (await t.api('GET', '/api/setup?fresh=1')).json.steps[9];
+  const step = async () => (await t.api('GET', '/api/setup?fresh=1')).json.steps.find((x) => x.key === 'mirror');
   brain('ok', YES_MAN); assert.equal((await t.audit('mirror')).of('saved').state, 'bad');
   await mirror('You wrote “no discounts, last time I regretted it”.\n\nYou are secretly afraid of success and hide it behind work.\n\nYou have always wanted to move to the mountains and leave this town.\n\nYou never finish the books that people give you for your birthday.');
   for (const read of [YES_MAN, NO_USE]) { brain('ok', read); const a = await t.audit('mirror'); assert.equal(a.passed, false, 'three of these were made up'); assert.equal(a.of('quotes').state, 'ok'); assert.equal(a.of('claims').state, 'bad', a.of('claims').seen); assert.match(a.of('claims').seen, /3 of 4 points/); }

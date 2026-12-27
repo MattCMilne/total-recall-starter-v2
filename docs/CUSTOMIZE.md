@@ -2,7 +2,7 @@
 
 ## Without touching code
 
-- **Name, color, letters on the icon, time zone, the order of the menu:** Settings.
+- **Name, letters, color, time zone, the order of the menu:** Settings. The letters follow the name until you choose your own. Both are on top of the menu, where you sign in, and on the icon.
 - **How it talks and your rules:** Setup, step 3. Every version is kept, so you can go back.
 - **A page of your own in the menu:** Settings, Add a page. A note, or a link.
 - **Cards on Home:** ask your agent. "Put a card on my home screen with this week's open quotes, and update it every morning."

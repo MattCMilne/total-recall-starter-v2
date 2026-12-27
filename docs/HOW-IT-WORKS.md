@@ -9,7 +9,7 @@ Three pieces, one project, one login.
           └── database (Postgres) chats, library, people, tasks
 ```
 
-**The app** (`server/`, `public/`) is what you see. It is plain Node and plain JavaScript. There is no build step: change a file, restart, done.
+**The app** (`server/`, `public/`) is what you see. Plain Node and plain JavaScript, no build step: change a file, restart, done.
 
 **The agent** (`agent/`) is the official Hermes image plus the settings and skills in that folder. Its own memory lives on a disk at `/opt/data`.
 
@@ -17,14 +17,18 @@ Three pieces, one project, one login.
 
 ## What happens when you send a message
 
-1. The app saves your message first, then hands it to your agent. If your phone locks or the app restarts, the answer still arrives and is still there when you come back.
-2. Your agent reads its personality (`SOUL.md`) and your rules (`HERMES.md`). Both are written by step 3 of Setup, kept under 7,000 characters, and reread before every answer. That is why they stay short.
+1. The app saves your message first, then hands it to your agent. If your phone locks or the app restarts, the answer is still there when you come back.
+2. Your agent reads its personality (`SOUL.md`) and your rules (`HERMES.md`). Both are written by step 3 of Setup, kept under 7,000 characters, and reread before every answer.
 3. It looks things up in your library through one door, `/mcp`. The same door can be opened for Claude, ChatGPT and Codex.
 4. If it wants to do something that can't be undone, it stops and asks you. A command waits for you in the app or on your phone. Something in a connected app always waits in the app, and your phone gets a link to it.
 
 ## Finding things
 
-A search looks for meaning first ("who does my books" finds "Priya starts the bookkeeping job Monday"), then gives extra weight to rare words like names and numbers. Dated facts come back on their own and beat older notes. The search model is small, free and runs inside the app, so your history never goes to a search company.
+A search looks for meaning first ("who does my books" finds "Priya starts the bookkeeping job Monday"), then gives extra weight to rare words, like names and numbers. Dated facts come back on their own and beat older notes. The search model is small, free and runs inside the app, so your history never goes to a search company.
+
+Everything carries its day, in your time zone. A file without a day gets the one it came in, and says so until you put it right.
+
+Library can load the practice files of Sam, who doesn’t exist. No audit counts them, and one press takes them out. Your own imports come out the same way. An older copy asks before it brings back what you removed.
 
 ## Connected apps
 
@@ -46,14 +50,15 @@ Where the guards end: commands run with the same rights as your agent. A program
 | Folder or file | What it does |
 |---|---|
 | `server/setup.js` | The ten steps, and what each one can see from here |
-| `server/audit/` | The audit of every step: `tests.js` holds the real tests, `index.js` runs them and lets Claude or Codex sign off |
+| `server/audit/` | The audit of every step: `tests.js` holds the tests, `index.js` runs them and lets Claude or Codex sign off |
 | `agent/plugins/ask-first/` | Asks before a command deletes or sends, and puts lost files back |
 | `server/health.js` | System check |
-| `server/chat.js`, `hermes.js` | Sending, following and stopping answers, OK requests |
+| `server/chat.js`, `hermes.js` | Sending, following and stopping answers |
 | `server/library/` | Saving, cutting, searching, importing |
+| `server/practice.js`, `bringback.js` | Taking things out, and back |
 | `server/mcp.js`, `oauth.js` | The door for your agent and your other AIs |
 | `server/apps.js`, `oks.js` | Connected apps, and the OK that only you can give |
-| `server/when.js` | Turns "tomorrow at 9am" into a schedule, or says why it can't |
+| `server/when.js`, `day.js` | Turns "tomorrow at 9am" into a schedule, or says why it can't |
 | `server/room.js`, `undo.js` | Is there room left, and did anything have to be put back |
 | `server/builder.js` | The door for the AI that helps you build |
 | `server/plan.js` | Turns your answers into `SOUL.md` and `HERMES.md` |

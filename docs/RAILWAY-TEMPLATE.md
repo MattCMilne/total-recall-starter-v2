@@ -23,4 +23,4 @@ For whoever maintains this. Students never see this page.
 
 - A merge to `main` shows up as an available update for everyone who deployed. Merge finished, tested things only.
 - Changed a service, a disk or a variable? Change `.railway/railway.ts` and the template. Existing projects don't get new variables by themselves, so the app must keep working without them.
-- New Hermes version: change the first line of `agent/Dockerfile`, run the tests, then go through steps 2, 5 and 8 of Setup on a test project before you merge. Those lean on Hermes the most.
+- New Hermes version: change the first line of `agent/Dockerfile`, run the tests, then go through “Give it a brain”, “Put it on your phone” and “Set up your mornings” (steps 2, 5 and 9) on a test project before you merge. Those lean on Hermes the most.

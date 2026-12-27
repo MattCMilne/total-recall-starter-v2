@@ -13,9 +13,9 @@ const WHY = {
   phone: 'Text it like you text anyone. It texts you back, and your morning brief lands there too.',
   history: 'Everything you ever asked ChatGPT or Claude becomes something your agent can look up. Passwords and card numbers are taken out before anything is saved.',
   people: 'Your agent reads someone’s page before it writes to them. Start with the people you talk to most.',
+  mirror: 'It reads your whole history and tells you what it sees. Every point comes with your own words and the date.',
   mornings: 'One short text before your day starts, and one health check a week so problems never sit quietly.',
   job: 'Choose one builder, Codex or Claude Code, to build and test this job with you. Your operator does the work. You review each result and decide what happens next.',
-  mirror: 'It reads your whole history and tells you what it sees. Every point comes with your own words and the date.',
 };
 const AI = {
   you: 'the name, the voice and the rules', people: 'your people', job: 'your first real job', mirror: 'the Mirror', history: 'your history', phone: 'your phone', brain: 'the AI account', hello: 'your first chat', mornings: 'your mornings', live: 'the connection',
@@ -58,7 +58,7 @@ function withAi(step) {
   const what = `step ${step.n} (${AI[step.key]})`; const read = `Read ${location.origin}/builder/help first and pair with my app.`;
   const box = (title, text, line) => h('div.ai-line', h('strong', title), h('p', text), h('div.copybox', h('code', line), h('button', { onclick: () => copy(line, 'Copied. Paste it into Claude Code or Codex') }, icon('copy'), 'Copy')));
   if (step.key === 'job') {
-    const prompt = `Build and test my first job with me in Step 9. ${read} Confirm the app and job from my plan, then agree on the rules and what needs my OK. Save one skill. Guide me through two different real cases in my operator chat. Wait for my review after each. Have me record each run there. Fix the skill and retest until the latest result needs no changes. Run the Step 9 audit with me. No sending, scheduling or deployment.`;
+    const prompt = `Build and test my first job with me in Step ${step.n}, “${step.title}”. ${read} Confirm the app and job from my plan, then agree on the rules and what needs my OK. Save one skill. Guide me through two different real cases in my operator chat. Wait for my review after each. Have me record each run there. Fix the skill and retest until the latest result needs no changes. Run its audit with me. No sending, scheduling or deployment.`;
     return h('details.withai', { open: true }, h('summary', 'First, hand the job to your builder'),
       box('Copy this into your chosen builder', 'Use one builder throughout. Open its pairing link, check the app address, permissions and matching code, then press Allow only if you started the request.', prompt),
       h('p.note', 'Already paired? Continue in that same builder conversation. Keep passwords and keys out of chat.'),
@@ -70,11 +70,14 @@ function withAi(step) {
     box('Audit what I did', 'A second pair of eyes. It runs the same tests, looks at what a test can’t see, and signs the step off.', `Audit ${what} of my Total Recall. ${read} Run the audit, then check yourself what the tests can’t see. Tell me in plain words what passed and what didn’t. Ask me before you change anything. Sign it off only if it is right.`));
 }
 
+/** A step by its name. The numbers are only there to count along, and they can move. */
+const at = (c, key) => c.s.steps.find((x) => x.key === key);
+
 const STEPS = {
   // ---------- 1 ----------
   live(el, c) {
-    fill(el, h('ul.checks', [['Your app', true, 'You are looking at it.'], ['Your agent', c.s.steps[0].works, c.s.steps[0].works ? 'Awake and answering.' : c.s.steps[0].now], ['Your memory', true, 'Your own database, with search built in.']].map(([a, ok, b]) => h('li', h(`i.dot.${ok ? 'ok' : 'warn'}`), h('span', h('strong', a), h('small', b))))),
-      c.s.steps[0].works ? null : h('div.row', doing('button.primary', 'Check again', c.refresh, 'Checking…')),
+    fill(el, h('ul.checks', [['Your app', true, 'You are looking at it.'], ['Your agent', at(c, 'live').works, at(c, 'live').works ? 'Awake and answering.' : at(c, 'live').now], ['Your memory', true, 'Your own database, with search built in.']].map(([a, ok, b]) => h('li', h(`i.dot.${ok ? 'ok' : 'warn'}`), h('span', h('strong', a), h('small', b))))),
+      at(c, 'live').works ? null : h('div.row', doing('button.primary', 'Check again', c.refresh, 'Checking…')),
       h('p.note', 'Put this address in your bookmarks: ', h('strong', location.host)));
   },
 
@@ -202,7 +205,7 @@ const STEPS = {
       stop();
       if (p.state !== 'connected') timer = setInterval(async () => { await c.refresh(); if (el.isConnected && c.s.phone?.state === 'connected') connected(); }, 4000);
       fill(el, h('div.result', h(`i.dot.${p.state === 'connected' ? 'ok' : 'warn'}`), h('div.grow', h('strong', p.name), h('small', p.state === 'connected' ? 'Connected.' : p.error || 'Connecting. This can take a minute.')),
-        doing(`button${c.s.steps[4].works ? '' : '.primary'}`, 'Send me a test message', async () => { const r = await api('/api/setup/phone/test', { method: 'POST' }); toast(`Sent to ${r.to}. Look at your phone.`, { ms: 6000 }); await c.refresh(); connected(); }, 'Sending… up to a minute')),
+        doing(`button${at(c, 'phone').works ? '' : '.primary'}`, 'Send me a test message', async () => { const r = await api('/api/setup/phone/test', { method: 'POST' }); toast(`Sent to ${r.to}. Look at your phone.`, { ms: 6000 }); await c.refresh(); connected(); }, 'Sending… up to a minute')),
       h('h2', 'Put the app on your phone too'), h('ol.how', h('li', 'Open ', h('strong', location.host), ' in your phone’s browser and sign in.'), h('li', 'iPhone: tap Share, then Add to Home Screen. Android: tap the three dots, then Add to Home screen.')),
       h('h2', 'Email, if you want it'), h('p', c.s.email.on ? `It also answers email at ${c.s.email.address}.` : 'It can have its own email address, so you can forward things to it.'), h('a.button', { href: '/connections' }, c.s.email.on ? 'Email settings' : 'Give it an email address'),
       h('details', h('summary', 'Use a different phone app'), choices()));
@@ -268,6 +271,16 @@ const STEPS = {
   },
 
   // ---------- 8 ----------
+  mirror(el, c) {
+    const enough = at(c, 'history').works;
+    fill(el, enough ? null : h('p.note', 'This works from your history, so do “Bring your history” first. The more it can read, the truer it gets.'),
+      h('ol.how', h('li', 'It reads widely, old and new, before it says anything.'), h('li', 'It tells you what it sees, each time with your own words and the date.'), h('li', 'You say what is wrong. It fixes it.'), h('li', 'You decide whether it is saved.')),
+      h('div.row', h('a.button.primary.big', { href: `/chat?say=${encodeURIComponent('Show me my mirror. Use the mirror skill, start with the first pass.')}` }, 'Show me my mirror')),
+      h('p.note', 'There are four passes: your portrait, your patterns, the story under them, and the one thing that keeps you stuck. Do one per sitting. If something heavy comes up, talk to someone you trust.'),
+      at(c, 'mirror').works ? null : h('p.note', h('button.link', { onclick: async () => { await api('/api/setup/mark', { body: { step: 'mirror', done: true } }).catch(oops); await c.refresh(); } }, 'I have seen mine')));
+  },
+
+  // ---------- 9 ----------
   mornings(el, c) {
     const job = (n) => c.s.jobs.find((j) => j.name === n);
     const card = (name, title, text, dayDefault, timeDefault, key) => {
@@ -287,7 +300,7 @@ const STEPS = {
     draw();
   },
 
-  // ---------- 9 ----------
+  // ---------- 10 ----------
   job(el, c) {
     const f = c.s.plan?.firstJob;
     const mine = c.s.jobs.filter((j) => !j.done && !['Morning brief', 'Weekly checkup'].includes(j.name));
@@ -298,17 +311,7 @@ const STEPS = {
       h('p', 'Have your builder fix any mistakes. Try a different real case and record it too. Keep testing until the last case needs no changes, then run the audit with your builder.'),
       h('div.row', h('a.button.primary.big', { href: `/chat?say=${encodeURIComponent(say)}` }, 'Start with my agent')),
       mine.length ? [h('h2', 'On its schedule'), h('div.rows', mine.map((j) => h('div.item', h(`i.dot.${j.lastError ? 'bad' : j.on ? 'ok' : ''}`), h('span.grow', h('strong', j.name), h('small', j.lastError || j.when)))))] : null,
-      c.s.steps[8].works ? null : h('p.note', 'For an on-demand job, confirm it here after testing with your builder. ', h('button.link', { onclick: async () => { await api('/api/setup/mark', { body: { step: 'job', done: true, note: f?.title || 'Your first job is working' } }).catch(oops); await c.refresh(); } }, 'my first job works')));
-  },
-
-  // ---------- 10 ----------
-  mirror(el, c) {
-    const enough = c.s.steps[5].works;
-    fill(el, enough ? null : h('p.note', 'This works from your history, so do step 6 first. The more it can read, the truer it gets.'),
-      h('ol.how', h('li', 'It reads widely, old and new, before it says anything.'), h('li', 'It tells you what it sees, each time with your own words and the date.'), h('li', 'You say what is wrong. It fixes it.'), h('li', 'You decide whether it is saved.')),
-      h('div.row', h('a.button.primary.big', { href: `/chat?say=${encodeURIComponent('Show me my mirror. Use the mirror skill, start with the first pass.')}` }, 'Show me my mirror')),
-      h('p.note', 'There are four passes: your portrait, your patterns, the story under them, and the one thing that keeps you stuck. Do one per sitting. If something heavy comes up, talk to someone you trust.'),
-      c.s.steps[9].works ? null : h('p.note', h('button.link', { onclick: async () => { await api('/api/setup/mark', { body: { step: 'mirror', done: true } }).catch(oops); await c.refresh(); } }, 'I have seen mine')));
+      at(c, 'job').works ? null : h('p.note', 'For an on-demand job, confirm it here after testing with your builder. ', h('button.link', { onclick: async () => { await api('/api/setup/mark', { body: { step: 'job', done: true, note: f?.title || 'Your first job is working' } }).catch(oops); await c.refresh(); } }, 'my first job works')));
   },
 };
 

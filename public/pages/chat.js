@@ -166,7 +166,7 @@ function newChat(main, params) {
       ['What’s on my list?', 'What’s on my list right now, and what would you do first?'],
       app.setup?.steps.find((s) => s.key === 'history')?.works ? ['What have I been going around in circles on?', 'Look through my library. What have I been going around in circles on lately?'] : ['Interview me', 'Interview me so you know me better. Ten short questions, one at a time. Save what matters.'],
       !app.setup?.steps.find((s) => s.key === 'job')?.done
-        ? [`Prepare “${plan?.firstJob?.title || 'my first job'}”`, `Help me describe my first job${plan?.firstJob?.oneJob ? ' — ' + plan.firstJob.oneJob : ''}. Ask what needs my approval, then direct me to Step 9 to build and test it with one builder, Codex or Claude Code.`]
+        ? [`Prepare “${plan?.firstJob?.title || 'my first job'}”`, `Help me describe my first job${plan?.firstJob?.oneJob ? ' — ' + plan.firstJob.oneJob : ''}. Ask what needs my approval, then send me to “Give it a real job” in Setup, to build and test it with one builder, Codex or Claude Code.`]
         : ['Take something off my plate', 'Help me plan the next job for my builder. Ask what I need and what must wait for my approval.'],
     ];
     fill(ideasBox, ideas.map(([label, text]) => h('button', { onclick: () => write.write(text) }, label)));
