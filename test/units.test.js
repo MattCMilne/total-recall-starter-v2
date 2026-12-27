@@ -107,6 +107,7 @@ test('every step has an audit, in the same order as Setup', () => {
   const order = ['live', 'brain', 'you', 'hello', 'phone', 'history', 'people', 'mirror', 'mornings', 'job']; assert.deepEqual(Object.keys(TESTS), order);
   const inFile = (f, re) => [...readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').matchAll(re)].map((m) => m[1]).filter((k) => order.includes(k));
   assert.deepEqual(inFile('server/setup.js', /\{ key: '(\w+)', title:/g), order); assert.deepEqual(inFile('server/builder.js', /^  (\w+) {2,}(?=\S)/gm), order, 'the guide your builder reads'); assert.deepEqual(inFile('public/pages/setup.js', /^  (?:async )?(\w+)\(el, c\) \{/gm), order, 'the pages themselves');
+  assert.doesNotMatch(readFileSync(new URL('../agent/skills/mirror/SKILL.md', import.meta.url), 'utf8'), /last step/, 'it isn’t the last one any more');
   for (const [step, tests] of Object.entries(TESTS)) {
     assert.ok(tests.length >= 2 && LOOK[step].length >= 1, step);
     tests.forEach((t, i) => { if (t.needs) assert.ok(tests.slice(0, i).some((x) => x.key === t.needs), `${step}.${t.key} waits for a test that comes before it`); });

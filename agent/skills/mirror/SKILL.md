@@ -29,4 +29,4 @@ Read only the file for the pass you are on.
 This is one of the few times a long answer is right. Use short headings.
 
 ## Finish
-Ask what you got wrong. Restate what they correct. Then ask if they want it saved. Only on a yes: `library_save` with kind "note", project "Mirror" and the title given in the pass file. That also ticks off the last step in Setup.
+Ask what you got wrong. Restate what they correct. Then ask if they want it saved. Only on a yes: `library_save` with kind "note", project "Mirror" and the title given in the pass file. That also ticks off the Mirror in Setup.

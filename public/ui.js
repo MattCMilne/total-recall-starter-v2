@@ -91,6 +91,7 @@ export function dialog(title, content, { wide } = {}) {
   const box = h('div.veil', { onclick: (e) => { if (e.target === box) close(); } },
     h(`div.dialog${wide ? '.wide' : ''}`, { role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('div.dialog-head', h('h2', title), h('button.ghost.round', { onclick: close, 'aria-label': 'Close' }, icon('x'))), typeof content === 'function' ? content(close) : content));
   document.addEventListener('keydown', key);
+  for (const t of layer().querySelectorAll('.toast:not(.stay)')) if (!t.querySelector('button')) t.remove(); // on a phone it would lie on top of this
   layer().append(box);
   box.querySelector('input, textarea, button.primary')?.focus();
   return close;
