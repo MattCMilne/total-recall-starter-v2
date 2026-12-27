@@ -47,7 +47,7 @@ export async function show(main) {
       h('div.row.end', t.id ? h('button.bad', { type: 'button', onclick: () => save({ status: 'dropped' }).catch(oops) }, 'Drop it') : null, h('button.primary', { type: 'submit' }, 'Save'))));
   }
   await draw();
-  api('/api/health').then((x) => { trouble = x.problems; setProblems(trouble.length); draw(); }).catch(() => {});
+  api('/api/health').then((x) => { trouble = x.problems; setProblems(trouble.length); return draw(); }).catch(() => {});
   const off = onLive((ev) => { if (['home', 'approval', 'setup-loaded', 'back'].includes(ev.type)) draw().catch(() => {}); });
   return { leave: off };
 }

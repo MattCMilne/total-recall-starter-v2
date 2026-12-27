@@ -37,7 +37,7 @@ export class Node {
 class Words extends Node { constructor(v) { super('#words'); this.v = String(v); } get textContent() { return this.v; } get seen() { return this.v; } }
 
 /** One browser window on the test app. `t` is what startApp gave you, already signed in through t.api. */
-export function screen(t, { zone = 'America/New_York', phone = false } = {}) {
+export function screen(t, { zone = 'America/New_York', phone = false, cookie = t.api.cookie } = {}) {
   const body = new Node('body'); const app = new Node('div'); app.setAttribute('id', 'app'); const layer = new Node('div'); layer.setAttribute('id', 'layer'); body.append(app, layer); const root = new Node('html'); root.append(body);
   const g = globalThis; const outside = g.realFetch ||= g.fetch; const place = new URL(t.base);
   const set = (k, v) => Object.defineProperty(g, k, { value: v, configurable: true, writable: true });
@@ -47,7 +47,7 @@ export function screen(t, { zone = 'America/New_York', phone = false } = {}) {
   set('history', { pushState: (_s, _t, to) => { place.href = new URL(to, place).href; }, replaceState: (_s, _t, to) => { place.href = new URL(to, place).href; } });
   set('localStorage', { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }); set('matchMedia', (q) => ({ matches: phone ? /max-width|hover: none/.test(q) : /min-width|hover: hover/.test(q), addEventListener() {} }));
   set('addEventListener', (k, fn) => (windowHeard[k] ||= []).push(fn)); set('removeEventListener', () => {}); set('innerHeight', 800); set('innerWidth', phone ? 390 : 1280); set('requestAnimationFrame', (fn) => setTimeout(fn, 0)); set('EventSource', class { close() {} });
-  set('fetch', (path, o = {}) => (String(path).startsWith('/') ? outside(t.base + path, { ...o, headers: { ...o.headers, origin: t.base, cookie: t.api.cookie() } }) : outside(path, o)));
+  set('fetch', (path, o = {}) => (String(path).startsWith('/') ? outside(t.base + path, { ...o, headers: { ...o.headers, origin: t.base, cookie: cookie() } }) : outside(path, o)));
   g.realZone ||= Intl.DateTimeFormat.prototype.resolvedOptions; Intl.DateTimeFormat.prototype.resolvedOptions = function here() { return { ...g.realZone.call(this), timeZone: zone }; }; // where this person sits
   const read = () => body.seen.replace(/[ \t]+/g, ' ').replace(/ *\n[ \n]*/g, '\n').trim();
   const s = {
