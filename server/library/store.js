@@ -41,7 +41,7 @@ export async function saveSources(userId, items, { importId = null } = {}) {
       result.removed += clean.removed;
       if (at) { if (!result.oldest || at < result.oldest) result.oldest = at; if (!result.newest || at > result.newest) result.newest = at; }
       ready.push({ kind, externalId: String(it.externalId || hash(`${title}\n${body}`)).slice(0, 300), title, url: /^https?:\/\//.test(it.url || '') ? String(it.url).slice(0, 2000) : null, project: String(it.project || '').slice(0, 200), at, from: at && ['file', 'today'].includes(it.dateFrom) ? it.dateFrom : '', body, removed: clean.removed, hash: hash(`${title}\n${body}`) });
-    } catch (err) { result.failed++; if (result.problems.length < 20) result.problems.push(`${String(it.title || it.externalId || 'item').slice(0, 80)}: ${err.message}`); }
+    } catch (err) { result.failed++; if (result.problems.length < 20) result.problems.push(`“${String(it.title || it.externalId || 'item').slice(0, 80)}”: ${err.message}`); }
   }
   if (!ready.length) return result;
   const known = new Map((await many(

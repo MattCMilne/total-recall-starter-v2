@@ -68,8 +68,8 @@ export async function bringIn(files, onStep, { practice } = {}) {
   const useful = jobs.filter((j) => isChats(j) || j.is || /\.jsonl$/i.test(j.name) || (!j.inZip && DOC.test(j.name) && !forReading(j)));
   if (!useful.length && !closed.length) throw new Error(jobs.length ? 'There were no chats or documents in there. Drop the zip as ChatGPT or Claude gave it to you, or the folder it became.' : 'Nothing to read.');
   show({ total: useful.reduce((a, j) => a + (j.size || 0), 0) });
-  for (const f of closed) { const kind = await whoseZip(f); tell(await importFor(kind, f.name), 'broken', `${f.name} is not a complete zip. Download it again.`); parts.set(`|${nameOf(f.name)}`, { name: nameOf(f.name), from: '', kind, label: f.name, torn: true }); }
-  for (const j of maybe) tell(await importFor('other', j.inZip || j.name), 'guessed', `${j.name} was left alone. It may hold messages, in a form this app does not know.`);
+  for (const f of closed) { const kind = await whoseZip(f); tell(await importFor(kind, f.name), 'broken', `“${f.name}” is not a complete zip. Download it again.`); parts.set(`|${nameOf(f.name)}`, { name: nameOf(f.name), from: '', kind, label: f.name, torn: true }); }
+  for (const j of maybe) tell(await importFor('other', j.inZip || j.name), 'guessed', `“${j.name}” was left alone. It may hold messages, in a form this app does not know.`);
 
   // 2. Read and send.
   let batch = []; let size = 0; let batchKind = null; let batchLabel = '';
@@ -135,12 +135,12 @@ export async function bringIn(files, onStep, { practice } = {}) {
         if (!n && j.size > 20) throw new Error('there are no chats in it'); // "[]" is somebody who never chatted. More than that is a list this app missed.
       }
       else if (j.is === 'projects') { for await (const p of things(j, text)) for (const it of claudeProject(p)) await put('claude', it, label); }
-      else if (j.is === 'memories') { for await (const m of things(j, text)) { const it = claudeMemory(m); if (it) await put('claude', it, label); else if (JSON.stringify(m).length > 200) tell(await importFor('claude', label), 'guessed', `${j.name} was left alone. What Claude remembers about you is in there, in a form this app does not know.`); } }
+      else if (j.is === 'memories') { for await (const m of things(j, text)) { const it = claudeMemory(m); if (it) await put('claude', it, label); else if (JSON.stringify(m).length > 200) tell(await importFor('claude', label), 'guessed', `“${j.name}” was left alone. What Claude remembers about you is in there, in a form this app does not know.`); } }
       else if (/\.jsonl$/i.test(j.name)) await chat({ title: j.name, ...(await codingSession(textLines(text()), j.name)) }, 'Coding sessions');
       else {
         const row = await importFor('document', 'Documents'); const n = (row.docs ||= { found: 0, added: 0, updated: 0, skipped: 0, failed: 0 }); n.found++; state.found++; state.docs++;
         const blob = await j.blob();
-        try { const r = await api('/api/library/document', { raw: true, body: blob, headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(j.name), 'X-File-Date': new Date(blob.lastModified || Date.now()).toISOString(), 'X-Import-Id': row.id } }); n.added += r.added; n.updated += r.updated; n.skipped += r.skipped; state.added += r.added; state.updated += r.updated; state.skipped += r.skipped; state.removed += r.removed; if (r.added && r.dateFrom === 'today') state.undated.push(j.name); } catch (err) { if (!err.status || err.status === 401) throw err; n.failed++; state.failed++; for (const list of [row.problems, state.problems]) list.push(`${j.name}: ${err.message}`); }
+        try { const r = await api('/api/library/document', { raw: true, body: blob, headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(j.name), 'X-File-Date': new Date(blob.lastModified || Date.now()).toISOString(), 'X-Import-Id': row.id } }); n.added += r.added; n.updated += r.updated; n.skipped += r.skipped; state.added += r.added; state.updated += r.updated; state.skipped += r.skipped; state.removed += r.removed; if (r.added && r.dateFrom === 'today') state.undated.push(j.name); } catch (err) { if (!err.status || err.status === 401) throw err; n.failed++; state.failed++; for (const list of [row.problems, state.problems]) list.push(`“${j.name}”: ${err.message}`); }
         state.done += j.size;
       }
       show();
@@ -148,7 +148,7 @@ export async function bringIn(files, onStep, { practice } = {}) {
       if (err.status || err.offline || err.message === 'stopped') { await finish({ failed: true, problems: [err.message] }).catch(() => {}); throw err; }
       const part = isChats(j) ? partOf(j) : null; const lost = part || /\.jsonl$/i.test(j.name); const why = err instanceof SyntaxError ? 'it is damaged' : err.message;
       if (part) { part.torn = true; part.kind ||= whoseText(await head(j).catch(() => '')); }
-      tell(await importFor(lost ? part?.kind || 'other' : 'claude', label), lost ? 'broken' : 'guessed', `${j.name} could not be read to the end: ${why}.`);
+      tell(await importFor(lost ? part?.kind || 'other' : 'claude', label), lost ? 'broken' : 'guessed', `“${j.name}” could not be read to the end: ${why}.`);
     }
   }
   await flush();

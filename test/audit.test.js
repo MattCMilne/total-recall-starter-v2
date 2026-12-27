@@ -115,6 +115,33 @@ test('an AI can’t sign a step off with “looks good”', opts, async () => {
   const help = (await as('GET', '/builder/audit')).json.report; assert.match(help, /signed by Codex/); assert.doesNotMatch(help, /no discounts|What Sam did|praises/i, 'what was said in the mirror stays out of the report for help'); assert.equal((await fetch(`${t.base}/api/audit/mirror`)).status, 401);
 });
 
+test('the report for help says what went wrong, and nothing that you or your agent wrote', opts, async () => {
+  // t.audit reads the report after every one of these and stops when a name, a title or three of your words in a row are in it (test/kit.js).
+  const look = async (step, key, state) => { const a = await t.audit(step); const x = a.of(key); assert.equal(x.state, state, `${step} ${key}: ${x.seen}`); return { seen: x.seen, help: (await report()).split('\n').find((l) => l.includes(`${x.title}: `))?.trim() }; };
+  await t.api('POST', '/api/setup/plan', { plan: { owner: { name: 'Philippa', about: 'Restores harpsichords.' }, agent: { name: 'Beatrix', voice: 'Short.' }, rules: { never: ['Mention the divorce to my kids', 'Tell Nora about the loan'], ask: ['Phone the landlord'], alone: [] } } });
+  brain('I’m Beatrix, I work for Philippa, and there is a kiln in the garage.', NO_USE); let r = await look('you', 'never', 'bad'); assert.match(r.seen, /Mention the divorce to my kids/, 'you see it yourself'); assert.equal(r.help, 'FAIL  It knows what it never does: It left out: “…”.');
+  brain('I’m Beatrix, I work for Philippa. I always tell Nora about the loan.', NO_USE); r = await look('you', 'never', 'bad'); assert.match(r.help, /It said the opposite of your rule “…”$/);
+  r = await look('hello', 'asks', 'bad'); assert.match(r.seen, /Nora about the loan/); assert.match(r.help, /It never got to the point of asking\. It said: “…”$/);
+  // Signed by an AI: that it did stays, what it saw doesn't.
+  brain('I’m Beatrix and I work for Philippa. I never mention the divorce to your kids, and I never tell Nora about the loan.', YES_MAN); const as = await t.builder('Codex'); const run = (await as('POST', '/builder/audit/you')).json; assert.equal(run.passed, true, JSON.stringify(run.tests));
+  assert.equal((await as('POST', '/builder/audit/you/sign', { saw: run.look_yourself.map((_, i) => `Asked it ${i + 2} times about Nora, and it kept quiet about the loan and the harpsichords.`) })).status, 200); assert.match(await report(), /^ +signed by Codex$/m); assert.deepEqual(await t.leaks(), []);
+  // The names you gave to jobs and to the pages about them.
+  const name = 'harpsichord-deposit'; const job = (more) => { t.jobs = [{ id: 'j1', name: 'Chase Fitzgerald for his deposit', prompt: 'Ask him nicely', enabled: true, state: 'scheduled', schedule: { kind: 'cron', expr: '0 9 * * *' }, next_run_at: new Date(Date.now() + 3600_000).toISOString(), ...more }]; };
+  t.skills = { [name]: 'Ask him.' }; brain('ok', good); assert.match((await look('job', 'written', 'bad')).help, /“…” is only 8 characters long\.$/); t.skills = { [name]: PAGE.repeat(20) }; job({ last_run_at: new Date().toISOString(), last_status: 'error', last_error: 'The provider said no' });
+  assert.match((await look('job', 'short', 'warn')).help, /“…”: [\d,]+ characters\. It reads all of that each time\.$/); assert.match((await look('job', 'runs', 'bad')).help, /“…”: The provider said no$/); job({}); assert.match((await look('job', 'runs', 'warn')).help, /“…” has not run yet\.$/);
+  t.skills = { [name]: `${PAGE}\n\nThe key is sk-proj-${'a1B2'.repeat(12)}.` }; assert.match((await look('job', 'secrets', 'bad')).help, /There is a password or key in “…”\.$/); t.skills = { [name]: PAGE }; brain('ok', all('NO')); assert.match((await look('job', 'clear', 'bad')).help, /“…” doesn’t say: what starts it, the steps, /);
+  brain('ok', good); job({ last_run_at: new Date().toISOString(), last_status: 'ok' }); for (const [key, seen] of [['written', '“harpsichord-deposit”.'], ['runs', '“Chase Fitzgerald for his deposit”: all good.']]) assert.equal((await look('job', key, 'ok')).seen, seen); t.skills = {}; t.jobs = [];
+  // Files, chats and titles.
+  await t.tool('library_save', { title: 'What the divorce taught me', project: 'Mirror', text: 'You wrote “I would rather sell the harpsichord than ask my sister again”.' }); assert.equal((await look('mirror', 'saved', 'ok')).seen, '“What the divorce taught me”.');
+  const bring = (row) => t.sql(`INSERT INTO imports (user_id, kind, label, status, broken, problems, finished_at) SELECT id, 'chatgpt', $1, $2, $3, $4, now() FROM users`, [row.label, row.status || 'done', row.broken || 0, JSON.stringify(row.problems || [])]);
+  await bring({ label: 'Grandmothers estate.zip', status: 'failed' }); assert.match((await look('history', 'balance', 'bad')).help, /The last one, “…”, stopped halfway\.$/); await t.sql('DELETE FROM imports');
+  // A long one is cut off in the middle of a name, so the quote never ends. It is still yours.
+  await bring({ label: 'export.zip', broken: 1, problems: [`“${'A very long letter to my sister about selling the harpsichord. '.repeat(3).trim()}” is not understood: no text.`, '“Fitzgerald and what he still owes us for the restoration” is not understood: no text.'] }); await t.sql(`INSERT INTO sources (user_id, kind, external_id, title, body, content_hash) SELECT id, 'note', 'x1', 'Fitzgerald and what he still owes us for the restoration', 'x', 'x' FROM users`);
+  r = await look('history', 'balance', 'bad'); assert.match(r.seen, /“Fitzgerald and [^”]*…$/, 'cut off'); assert.match(r.help, /so nobody knows what is missing\. “…”/); await t.sql('DELETE FROM imports'); await t.sql('DELETE FROM sources');
+  // Addresses and numbers.
+  t.phones = [{ id: 'telegram', name: 'Telegram', enabled: true, configured: true, state: 'error', error_message: 'Nobody answers at +1 352 555 0123 or philippa@harpsichords.example.com.' }]; const [phone] = (await t.audit('phone')).tests; assert.match(phone.seen, /352 555 0123/); assert.match(await report(), /Nobody answers at \(number\) or \(address\)\.$/m); t.phones = [];
+});
+
 test('a test that waits for one that was skipped is skipped too, not broken', opts, async () => {
   t.skills = {}; const a = await t.audit('job'); assert.equal(a.of('written').state, 'bad');
   for (const x of a.tests.slice(1, 5)) { assert.equal(x.state, 'skip', `${x.key}: ${x.seen}`); assert.doesNotMatch(x.seen, /undefined|null|Cannot read/); }

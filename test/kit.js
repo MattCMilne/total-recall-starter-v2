@@ -5,6 +5,7 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
@@ -20,10 +21,15 @@ const json = (res, status, o) => { res.writeHead(status, { 'content-type': 'appl
 
 /** A piece of the app by itself, on the tables of `t`. One that waits for itself is stopped after twenty seconds. */
 export const inside = (t, code) => execFileSync(process.execPath, ['--input-type=module', '-e', `${code}; process.exit(0);`], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, DATABASE_URL: DB, DATABASE_SCHEMA: t.schema }, timeout: 20_000, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+const words = (s) => String(s ?? '').toLowerCase().match(/[\p{L}\p{N}@]+/gu) || [];
+const row = (w, n) => w.slice(n - 1).map((_, i) => w.slice(i, i + n).join(' ')); // every n words in a row
+const texts = (o) => (typeof o === 'string' ? [o] : o && typeof o === 'object' ? Object.values(o).flatMap(texts) : []);
+let ours; // every one, two and three words in a row that the app says by itself
+
 /** think(text, run) is the agent's brain: it returns what it says. `run` holds session_id and instructions. */
 export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admin = false } = {}) {
   const schema = `tr_test_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-  const t = { log: '', heard: [], checked: [], left: [], jobs: [], phones: [], letIn: [], skills: {}, files: {}, sessions: {}, logs: [], config: {}, env: {}, restarts: 0, restartTakes: 0, awayUntil: 0, disk: {}, schema, think }; let n = 0; const runs = new Map();
+  const t = { log: '', heard: [], told: [], checked: [], left: [], jobs: [], phones: [], letIn: [], skills: {}, files: {}, sessions: {}, logs: [], config: {}, env: {}, restarts: 0, restartTakes: 0, awayUntil: 0, disk: {}, schema, think }; let n = 0; const runs = new Map();
 
   // The agent: takes a message, thinks, answers.
   const agent = await listen(async (req, res) => {
@@ -31,7 +37,7 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     if (u.pathname === '/v1/capabilities') return json(res, 200, { features: { run_submission: true, run_events_sse: true, run_approval_response: true, run_unknown_resolution: true } });
     if (u.pathname === '/v1/runs' && req.method === 'POST') {
       const b = JSON.parse(await read(req)); const id = `run_${++n}`; const said = typeof b.input === 'string' ? b.input : b.input.filter((x) => x.type === 'text' || x.type === 'input_text').map((x) => x.text).join('\n') || JSON.stringify(b.input);
-      t.heard.push(said); runs.set(id, Promise.resolve(t.think(said, b)).then(String)); return json(res, 202, { run_id: id, status: 'started' });
+      t.heard.push(said); runs.set(id, Promise.resolve(t.think(said, b)).then((x) => { t.told.push(String(x)); return String(x); })); return json(res, 202, { run_id: id, status: 'started' });
     }
     // Your answer to a question. The real one asks the app back before it believes a yes, and so does this one.
     if (/^\/v1\/runs\/[^/]+\/approval$/.test(u.pathname)) { const { request_id } = JSON.parse(await read(req)); t.checked.push(await (await fetch(`${t.base}/agent/yes/${request_id}`, { headers: { authorization: `Bearer ${AGENT_KEY}` } })).json()); return json(res, 200, { status: 'resolved' }); }
@@ -144,7 +150,19 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     return async (method, path, body) => { const r = await fetch(t.base + path, { method, headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); return { status: r.status, json: await r.json() }; };
   };
   // Twelve audits a minute is the most from one place. A test run needs more, so each one comes from a place of its own.
-  t.audit = async (step) => { const r = await t.api('POST', `/api/audit/${step}`, {}, { 'x-forwarded-for': `198.51.100.${++n % 250}` }); if (r.status !== 202) throw new Error(JSON.stringify(r.json)); for (let i = 0; i < 200; i++) { const a = (await t.api('GET', `/api/audit/${step}`)).json; if (!a.running) return Object.assign(a, { of: (key) => a.tests.find((x) => x.key === key) }); await sleep(120); } throw new Error('the audit never ended'); };
+  // And after every one of them, the report for help holds nothing of the owner's.
+  t.audit = async (step) => { const a = await run(step); const out = await t.leaks(); if (out.length) throw new Error(`After “${step}”, the report for help gives away: ${out.slice(0, 12).join(' | ')}`); return a; };
+  const run = async (step) => { const r = await t.api('POST', `/api/audit/${step}`, {}, { 'x-forwarded-for': `198.51.100.${++n % 250}` }); if (r.status !== 202) throw new Error(JSON.stringify(r.json)); for (let i = 0; i < 200; i++) { const a = (await t.api('GET', `/api/audit/${step}`)).json; if (!a.running) return Object.assign(a, { of: (key) => a.tests.find((x) => x.key === key) }); await sleep(120); } throw new Error('the audit never ended'); };
+  /** What the report for help says that also stands in this app: a whole name or title, or three words in a row of anything longer. Has to be nothing. */
+  t.leaks = async () => {
+    ours ||= new Set([1, 2, 3].flatMap((n) => row(words(readdirSync(new URL('../server', import.meta.url), { recursive: true }).filter((f) => /\.js$/.test(f)).map((f) => readFileSync(new URL(`../server/${f}`, import.meta.url), 'utf8')).join('\n')), n)));
+    const mine = new Set(); const add = (s) => { const w = words(s); for (const x of w.length < 3 ? [w.join(' ')] : row(w, 3)) mine.add(x); };
+    for (const table of ['users', 'projects', 'conversations', 'messages', 'job_runs', 'dashboard_cards', 'files', 'tasks', 'people', 'facts', 'app_requests', 'set_aside', 'sources']) for (const r of await t.sql(`SELECT to_jsonb(x) - 'password_hash' AS r FROM ${table} x LIMIT 400`)) texts(r.r).forEach(add);
+    for (const r of await t.sql(`SELECT label, missing FROM imports`)) texts(r).forEach(add); for (const r of await t.sql(`SELECT data FROM kv WHERE key = 'plan'`)) texts(r).forEach(add); for (const r of await t.sql(`SELECT data FROM kv WHERE key = 'audits'`)) Object.values(r.data || {}).forEach((a) => add(a?.signed?.saw));
+    texts([Object.keys(t.skills), t.skills, t.jobs.map((j) => [j.name, j.prompt]), t.box, t.told]).forEach(add);
+    const said = words(await (await fetch(`${t.base}/api/audit/report`, { headers: { cookie: t.api.cookie() } })).text());
+    return [...new Set([1, 2, 3].flatMap((n) => row(said, n)))].filter((x) => /\p{L}{4}/u.test(x) && mine.has(x) && !ours.has(x));
+  };
   t.settled = async (chat) => { for (let i = 0; i < 100; i++) { const m = (await t.api('GET', `/api/conversations/${chat}`)).json.messages.at(-1); if (m && m.role === 'assistant' && ['done', 'failed', 'stopped'].includes(m.status)) return m; await sleep(80); } throw new Error('no answer'); };
   t.say = async (chat, text) => { const r = await t.api('POST', `/api/conversations/${chat}/messages`, { text }); if (r.status !== 202) throw new Error(JSON.stringify(r.json)); return t.settled(chat); };
   t.sql = async (text, params) => { const c = new pg.Client({ connectionString: DB, ssl: process.env.TEST_DATABASE_SSL === 'on' ? { rejectUnauthorized: false } : false, options: `-c search_path=${schema},public` }); await c.connect(); try { return (await c.query(text, params)).rows; } finally { await c.end(); } };
