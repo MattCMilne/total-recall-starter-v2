@@ -65,7 +65,8 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--accent);
 ::placeholder { color: color-mix(in oklab, var(--soft-ink) 75%, transparent); }
 .field { display: grid; gap: 6px; margin-bottom: 16px; }
 .field > span { font-weight: 600; }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; } .pair .field { align-content: start; }
+.hint { display: grid; gap: 10px; justify-items: start; margin: 10px 0 4px; padding: 11px 15px; border-left: 3px solid var(--warn); background: color-mix(in oklab, var(--warn) 9%, var(--sheet)); font-size: 0.97rem; }
 .tickrow { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .row.end { justify-content: flex-end; margin-top: 18px; }
@@ -193,7 +194,7 @@ main.on-chat, main.on-texts { display: flex; flex-direction: column; overflow: h
 .signed { display: flex; gap: 11px; align-items: flex-start; } .signed .icon { color: var(--ok); flex: none; }
 .copybox { display: flex; align-items: flex-start; gap: 10px; padding: 11px 11px 11px 15px; border-radius: 10px; background: var(--well); } .copybox code { flex: 1; min-width: 0; font: 0.92rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; align-self: center; }
 .checks { list-style: none; padding: 0; display: grid; } .checks li { display: flex; align-items: flex-start; gap: 13px; padding: 12px 0; border-bottom: 1px solid var(--rule); } .checks li > span { flex: 1; } .checks .dot { margin-top: 7px; } .checks strong, .checks small { display: block; } .checks strong { font-weight: 600; } .checks .fix { color: var(--ink); margin-top: 3px; }
-.dropzone { display: grid; justify-items: center; gap: 7px; padding: 38px 22px; border: 2px dashed var(--rule); border-radius: 16px; background: var(--sheet); text-align: center; cursor: pointer; } .dropzone > .icon { width: 30px; height: 30px; color: var(--accent); } .dropzone > span { color: var(--soft-ink); } .dropzone.over { border-color: var(--accent); background: var(--tint); } .dropzone.busy { cursor: default; border-style: solid; } .dropzone progress { max-width: 340px; margin: 6px 0; } .dropzone ul { text-align: left; }
+.bring + * { margin-top: 20px; } .dropzone { display: grid; justify-items: center; gap: 7px; padding: 38px 22px; border: 2px dashed var(--rule); border-radius: 16px; background: var(--sheet); text-align: center; cursor: pointer; } .dropzone > .icon { width: 30px; height: 30px; color: var(--accent); } .dropzone > span { color: var(--soft-ink); } .dropzone.over { border-color: var(--accent); background: var(--tint); } .dropzone.busy { cursor: default; border-style: solid; } .dropzone progress { max-width: 340px; margin: 6px 0; } .dropzone ul { text-align: left; }
 .code { font: 700 1.1rem ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.06em; } .code.huge { font-size: 2.3rem; padding: 18px 0; } .qr { display: block; width: 220px; height: 220px; margin: 16px auto; border-radius: 12px; background: #fff; }
 .paper { font: 0.92rem/1.55 ui-monospace, SFMono-Regular, Menlo, monospace !important; } pre.paper { white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px 16px; border-radius: 10px; background: var(--well); margin: 6px 0 18px; } .paper-card { padding: 17px 20px; border-left: 4px solid var(--accent); background: var(--sheet); display: grid; gap: 8px; } .paper-card ol { padding-left: 1.3em; }
 .form h2 { margin-top: 24px; } .form h2:first-child { margin-top: 0; }

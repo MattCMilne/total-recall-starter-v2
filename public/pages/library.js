@@ -17,23 +17,28 @@ export async function show(main, id, params) {
   const drop = h('div.wrap', h('div.title-row', h('h1', 'Library'), h('div.row', h('button', { onclick: note }, icon('pencil'), 'Write a note'), h('button.primary', { onclick: bring }, icon('upload'), 'Bring things in'))), h('div.search-row', icon('search'), q, kind), out);
   fill(main, drop);
   let timer = null; let turn = 0;
+  let first = null; // the box of the very first import. It keeps its report while the library fills in underneath.
 
-  async function search() {
-    const text = q.value.trim(); const mine = ++turn;
+  async function search(tries = 0) {
+    const text = q.value.trim(); const mine = ++turn; clearTimeout(timer);
     history.replaceState({}, '', text ? `/library?q=${encodeURIComponent(text)}` : '/library');
     if (!text) return overview();
     const r = await api(`/api/library/search?q=${encodeURIComponent(text)}${kind.value ? `&kind=${kind.value}` : ''}`).catch((err) => { oops(err); return null; });
     if (!r || mine !== turn) return;
+    // Search by meaning sleeps when nobody needs it. While it wakes up only the exact words count, so "nothing" isn't true yet.
+    const waking = Boolean(r.waking) && tries < 15; if (waking) timer = setTimeout(() => search(tries + 1), 1000);
+    if (waking && !r.results.length && !r.facts.length) return fill(out, h('p.loading', h('i.dot.live'), 'Search is waking up. That takes a few seconds.'));
     fill(out, r.facts.length ? h('div.facts', r.facts.map((f) => h('div.fact', h('strong', f.subject), h('span', f.statement), h('small', `true since ${day(f.as_of)}`)))) : null,
       r.results.length ? h('div.rows', r.results.map((x) => h('button.item.hit', { onclick: () => open(x.id, text, again) }, h('span.grow', h('strong', x.title), h('span.snip', x.snippet.replace(/\s+/g, ' ')), h('small', [kindName(x.kind), x.project, dayOf(x)].filter(Boolean).join(', ')))))) : empty('Nothing found', `Try other words, or ask ${agentName()}: it searches several ways at once.`, h('button', { onclick: () => go(`/chat?say=${encodeURIComponent(`Look in my library: ${text}`)}`) }, `Ask ${agentName()}`)),
+      waking ? h('p.note', h('i.dot.live'), 'So far by exact words. Search by meaning is waking up.') : r.waking ? h('p.note', 'Only exact words were searched this time. Search by meaning did not wake up. Try again in a few minutes.') : null,
       h('p.note', `${plural(r.results.length, 'result')} in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} seconds`}`));
   }
   async function overview() {
     const [s, recent, facts] = await Promise.all([api('/api/library'), api(`/api/library/recent${kind.value ? `?kind=${kind.value}` : ''}`), api('/api/facts')]);
 
     if (kind.options.length === 1) for (const k of s.kinds) kind.append(h('option', { value: k.kind }, `${kindName(k.kind)} (${num(k.n)})`));
-    if (!s.sources && !facts.length) return fill(out, bringPanel({ after: overview }));
-    fill(out, h('p.lead', `${plural(s.sources, 'thing')} saved, from ${date(s.oldest)} to ${date(s.newest)}.`), s.meaning.on && s.meaning.waiting > 50 ? h('p.note', h('i.dot.live'), `Getting ${num(s.meaning.waiting)} pieces ready for search by meaning. You can already search by words.`) : null,
+    if (!s.sources && !facts.length) return fill(out, first ||= bringPanel({ after: overview }));
+    fill(out, first, h('p.lead', `${plural(s.sources, 'thing')} saved, from ${date(s.oldest)} to ${date(s.newest)}.`), s.meaning.on && s.meaning.waiting > 50 ? h('p.note', h('i.dot.live'), `Getting ${num(s.meaning.waiting)} pieces ready for search by meaning. You can already search by words.`) : null,
       s.feeds.length ? h('section', h('h2', 'Feeds'), h('div.rows', s.feeds.map((f) => h('div.item', h(`i.dot.${f.quiet ? 'warn' : 'ok'}`), h('span.grow', h('strong', f.title), h('small', f.last_error || `Last heard from ${when(f.last_run_at) || 'never'}`)))))) : null,
       facts.length ? h('section', h('h2', 'True right now', h('button.ghost.round', { 'aria-label': 'Add a fact', onclick: () => fact(overview) }, icon('plus'))), h('div.rows', facts.slice(0, 12).map((f) => h('div.item', h('span.grow', h('strong', f.subject), h('small', f.statement)), h('small', day(f.as_of)), h('button.ghost.round', { 'aria-label': 'Remove', onclick: async () => { if (await confirmBox('Remove this fact?', `${f.subject}: ${f.statement}`, 'Remove')) { await api(`/api/facts/${f.id}`, { method: 'DELETE' }).catch(oops); overview(); } } }, icon('x')))))) : null,
       h('section', h('h2', 'Lately'), h('div.rows', recent.map((x) => h('button.item', { onclick: () => open(x.id, '', again) }, h('span.grow', h('strong', x.title || 'Untitled'), h('small', [kindName(x.kind), x.project].filter(Boolean).join(', '))), h('small', dayOf(x)))))),
@@ -45,7 +50,7 @@ export async function show(main, id, params) {
   }
   function bring() { dialog('Bring things in', bringPanel({ after: overview }), { wide: true }); }
 
-  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 280); });
+  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => search().catch(oops), 280); });
   kind.addEventListener('change', () => search().catch(oops));
   drop.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files') && !document.querySelector('.veil')) { e.preventDefault(); bring(); } });
   await (q.value ? search() : overview());
@@ -65,19 +70,20 @@ async function open(id, words, after) {
   const save = async (what) => { Object.assign(s, await api(`/api/library/${id}`, { method: 'PATCH', body: what })); const h2 = head.closest('.dialog')?.querySelector('h2'); if (h2) h2.textContent = s.title; about(); toast('Saved'); after?.(); };
   function about() {
     fill(head, h('p.note', [kindName(s.kind), s.project, dayOf(s), s.removedSecrets ? `${s.removedSecrets} passwords or numbers taken out` : ''].filter(Boolean).join(', ')),
-      s.dateFrom ? h('div.hint', h('p', s.dateFrom === 'today' ? 'It doesn’t say which day it is from, so it carries the day it came in. Your agent takes that for a guess.' : 'That is only the day on the file. Is it the day this happened?'), h('div.row', h('button', { onclick: () => save({ date: s.day }).catch(oops) }, 'That is right'), h('button', { onclick: change }, 'Change it'))) : null);
+      s.dateFrom ? h('div.hint', h('p', s.dateFrom === 'today' ? 'It doesn’t say which day it is from, so it carries the day it came in, and your agent takes that for a guess. Is it from another day? Press Change.' : 'That is only the day on the file. Did this happen on another day? Press Change.'), h('button', { onclick: () => save({ date: s.day }).catch(oops) }, 'This day is right')) : null);
+    foot.hidden = false;
   }
   /** Its title, its day and its project. What you put right here stays right, also when the same export comes in again. */
   async function change() {
     const title = h('input', { value: s.title || '', maxlength: 300, required: true }); const on = h('input', { type: 'date', value: s.day || '', max: today() });
     const project = h('input', { value: s.project || '', maxlength: 200, placeholder: 'None', list: 'projects' }); const names = h('datalist', { id: 'projects' });
-    fill(head, h('form.change', { onsubmit: (e) => { e.preventDefault(); save({ title: title.value, project: project.value, ...(on.value ? { date: on.value } : {}) }).catch(oops); } }, field('Title', title), h('div.pair', field('Day', on, 'The day it happened, or was written.'), field('Project', project)), names, h('div.row.end', h('button', { type: 'button', onclick: about }, 'Cancel'), h('button.primary', 'Save'))));
-    title.focus(); fill(names, (await api('/api/library/projects').catch(() => [])).map((x) => h('option', { value: x })));
+    fill(head, h('form.change', { onsubmit: (e) => { e.preventDefault(); save({ title: title.value, project: project.value, ...(on.value && on.value !== s.day ? { date: on.value } : {}) }).catch(oops); } }, field('Title', title), h('div.pair', field('Day', on, 'The day it happened, or was written.'), field('Project', project)), names, h('div.row.end', h('button', { type: 'button', onclick: about }, 'Cancel'), h('button.primary', 'Save'))));
+    foot.hidden = true; title.focus(); fill(names, (await api('/api/library/projects').catch(() => [])).map((x) => h('option', { value: x })));
   }
+  const foot = h('div.row.end', s.url ? h('a.button', { href: s.url, target: '_blank', rel: 'noopener' }, icon('link'), 'Open the original') : null, h('button', { onclick: change }, icon('pencil'), 'Change'),
+      h('button', { onclick: async () => { if (await confirmBox('Remove this from your library?', 'Your agent will not find it any more, even if you bring the same export in again.', 'Remove', { danger: true })) { await api(`/api/library/${id}`, { method: 'DELETE' }).catch(oops); shut(); toast('Removed'); after?.(); } } }, icon('trash'), 'Remove'));
   about();
-  const shut = dialog(s.title || 'Untitled', h('div', head, text, s.next ? more : null,
-    h('div.row.end', s.url ? h('a.button', { href: s.url, target: '_blank', rel: 'noopener' }, icon('link'), 'Open the original') : null, h('button', { onclick: change }, icon('pencil'), 'Change'),
-      h('button', { onclick: async () => { if (await confirmBox('Remove this from your library?', 'Your agent will not find it any more, even if you bring the same export in again.', 'Remove', { danger: true })) { await api(`/api/library/${id}`, { method: 'DELETE' }).catch(oops); shut(); toast('Removed'); after?.(); } } }, icon('trash'), 'Remove'))), { wide: true });
+  const shut = dialog(s.title || 'Untitled', h('div', head, text, s.next ? more : null, foot), { wide: true });
   if (words) { const w = words.toLowerCase().split(/\s+/).filter((x) => x.length > 3); const hit = [...text.querySelectorAll('p, li')].find((p) => w.some((x) => p.textContent.toLowerCase().includes(x))); hit?.scrollIntoView({ block: 'center' }); hit?.classList.add('hitline'); }
 }
 /** Shows a saved chat as a chat. */
@@ -111,7 +117,7 @@ export function bringPanel({ after } = {}) {
         : gone ? [`${gone === 1 ? 'One part' : `${gone} parts`} of your export ${gone === 1 ? 'is' : 'are'} not here yet`, `Download ${r.absent.slice(0, 4).map((n) => `“${n}”`).join(', ')} too and drop ${gone === 1 ? 'it' : 'them'} here.`] : [`${plural(r.added, 'new thing')} in your library`];
       fill(box, icon(lost ? 'x' : 'check'), h('strong', head),
         h('span', lost ? `${plural(r.added, 'new thing')} ${gone ? 'came in' : 'did'}.${list ? ` ${list}.` : ''} ${todo} Nothing lands twice.` : list || 'All of it was new.'),
-        r.problems.length ? h('details', { open: Boolean(lost), onclick: (e) => e.stopPropagation() }, h('summary', lost ? 'What did not come in, and why' : 'Worth a look'), h('ul', r.problems.slice(0, 12).map((p) => h('li', p)), r.problems.length > 12 ? h('li', `And ${r.problems.length - 12} more. Library, “What you brought in”, has them.`) : null)) : null, h('small', 'You can search what came in now. Search by meaning gets ready in the background.'));
+        r.problems.length ? h('details', { open: Boolean(lost || r.undated.length), onclick: (e) => e.stopPropagation() }, h('summary', lost ? 'What did not come in, and why' : 'Worth a look'), h('ul', r.problems.slice(0, 12).map((p) => h('li', p)), r.problems.length > 12 ? h('li', `And ${r.problems.length - 12} more. Library, “What you brought in”, has them.`) : null)) : null, h('small', 'You can search what came in now. Search by meaning gets ready in the background.'));
       after?.();
     } catch (err) { fill(box, icon('x'), h('strong', 'That stopped halfway'), h('span', err.message), h('small', 'Drop the same files again to continue. Nothing is added twice.')); } finally { busy = false; box.classList.remove('busy'); removeEventListener('beforeunload', warn); }
   }

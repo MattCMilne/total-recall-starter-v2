@@ -16,7 +16,8 @@ let worker = null;
 let starting = null;
 let idle = null;
 let seq = 0;
-let broken = 0;
+let broken = 0; let brokenAt = 0; // five failures in a row and it rests for ten minutes. Words still find things meanwhile, and System check says so.
+const failed = (err) => { broken++; brokenAt = Date.now(); console.error('[library] search by meaning:', err.message); };
 const waiting = new Map();
 
 function startWorker() {
@@ -58,7 +59,7 @@ async function embed(texts) {
   return new Promise((resolve, reject) => { const id = ++seq; waiting.set(id, { resolve, reject }); w.postMessage({ id, texts }); });
 }
 
-export const meaningOn = () => MODE !== 'off' && db.vector && broken < 5;
+export const meaningOn = () => MODE !== 'off' && db.vector && (broken < 5 || Date.now() - brokenAt > 600_000);
 
 // Somebody who searches goes first. The backlog waits for them, and never the other way around.
 let looking = 0; let looked = 0;
@@ -70,7 +71,7 @@ async function soon(work, ms) {
 
 export async function embedQuery(text, patience = 4000) {
   if (!meaningOn()) return null;
-  return soon(embed([(MODE === 'local' ? QUERY_HINT : '') + text.slice(0, 1000)]).then((v) => v[0]), patience);
+  return soon(embed([(MODE === 'local' ? QUERY_HINT : '') + text.slice(0, 1000)]).then((v) => { broken = 0; return v[0]; }, failed), patience);
 }
 
 /** Gives these pieces their meaning, and keeps it. */
@@ -100,10 +101,7 @@ export async function embedBacklog() {
       ready += rows.length;
       await new Promise((r) => setTimeout(r, 5)); // let people use the app in between
     }
-  } catch (err) {
-    broken++;
-    console.error('[library] search by meaning paused:', err.message);
-  } finally { running = false; if (ready > 100) await countWords(); }
+  } catch (err) { failed(err); } finally { running = false; if (ready > 100) await countWords(); }
 }
 export async function embedStatus() {
   if (!meaningOn()) return { on: false, waiting: 0, total: 0 };

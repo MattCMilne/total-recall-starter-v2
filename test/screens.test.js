@@ -1,0 +1,37 @@
+// What somebody really sees. The screens' own code, on the real app, in a stand-in browser (screen.js).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { startApp, opts as needs, sleep, DB } from './kit.js';
+import { screen, canShow } from './screen.js';
+
+const opts = canShow ? needs : { skip: 'this one needs Node 22.15 or newer' };
+let t; before(async () => { if (DB && canShow) { t = await startApp({ admin: true }); await t.api.login(); } }); after(() => t?.stop());
+const gpt = (id, text) => ({ id, title: `Chat ${id}`, create_time: 1746000000, current_node: 'b', mapping: { a: { id: 'a', parent: null, message: { author: { role: 'user' }, content: { content_type: 'text', parts: [text] }, create_time: 1746000000 } }, b: { id: 'b', parent: 'a', message: { author: { role: 'assistant' }, content: { content_type: 'text', parts: ['Noted.'] }, create_time: 1746000010 } } } });
+const file = (name, data, lastModified = Date.now()) => new File([typeof data === 'string' ? data : JSON.stringify(data)], name, { lastModified });
+/** Drops files on the box that is on the screen right now. */
+const drop = (s, ...files) => { const p = s.all('input[type=file]').at(-1); p.files = files; p.fire('change'); };
+const empty = () => t.sql('DELETE FROM sources; DELETE FROM imports; DELETE FROM facts; DELETE FROM conversations');
+
+test('the app’s script has one name, or it runs twice', () => {
+  const page = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8'); assert.equal(/<script type="module" src="([^"]+)"/.exec(page)[1], '/app.js', 'the pages import "../app.js", which is /app.js');
+});
+test('the report of the very first import stays on the screen, with the library underneath', opts, async () => {
+  await empty(); const s = screen(t); await s.open('/library'); await s.until((x) => /Drop your files here/.test(x), 'the box');
+  drop(s, file('conversations.json', [gpt('a', 'How long do cedar decks last?'), gpt('b', 'Dana wants eight wheels')]), file('scan0042.txt', 'The kiln repair costs 380 dollars.'));
+  await s.until((x) => /3 new things in your library/.test(x), 'the report'); await sleep(1500); const now = s.text();
+  assert.match(now, /3 new things in your library/, 'still there'); assert.match(now, /3 things saved, from/, 'and the library is there too'); assert.match(now, /One file has no day in it, so it carries today’s: “scan0042\.txt”/); assert.doesNotMatch(now, /Drop your files here/);
+  // The next file goes into the same box, and the report is about that one.
+  drop(s, file('conversations.json', [gpt('a', 'How long do cedar decks last?'), gpt('c', 'One more')])); await s.until((x) => /1 new thing in your library/.test(x), 'the second report'); await s.until((x) => /4 things saved/.test(x));
+});
+test('a wrong day is put right in the window of the item itself', opts, async () => {
+  const s = screen(t); await s.open('/library'); await s.until((x) => /came in/.test(x), 'the file without a day'); s.all('button.item').find((b) => /scan0042/.test(b.textContent)).click();
+  await s.until((x) => /doesn’t say which day it is from/.test(x)); s.press('Change'); s.type('Title', 'Kiln repair, first quote'); s.type('Day', '2026-05-04'); s.type('Project', 'Juniper Studio'); s.press('Save');
+  await s.until((x) => /Document, Juniper Studio, May 4, 2026/.test(x), 'the new day'); assert.doesNotMatch(s.text(), /doesn’t say which day/); assert.match(s.one('.dialog h2').textContent, /^Kiln repair, first quote$/); await s.until(() => s.all('main .item').some((b) => /Kiln repair, first quote.*May 4, 2026/s.test(b.textContent)), 'the list behind it, changed too');
+  const [row] = await t.sql(`SELECT title, date_from, fixed FROM sources WHERE title LIKE 'Kiln%'`); assert.equal(row.date_from, ''); assert.deepEqual([...row.fixed].sort(), ['date', 'project', 'title']);
+});
+test('a new title alone doesn’t turn a guessed day into a sure one', opts, async () => {
+  const s = screen(t); await s.open('/library'); await s.until((x) => /things saved/.test(x)); s.press('Bring things in'); drop(s, file('receipt.txt', 'Paid 412 dollars for 1,250 brochures.')); await s.until((x) => /1 new thing/.test(x)); s.press('Close');
+  await s.until(() => s.all('button.item').some((b) => /receipt/.test(b.textContent))); s.all('button.item').find((b) => /receipt/.test(b.textContent)).click(); await s.until((x) => /doesn’t say which day/.test(x)); s.press('Change'); s.type('Title', 'Brochures, receipt'); s.press('Save'); await s.until(() => s.one('.dialog h2').textContent === 'Brochures, receipt');
+  assert.match(s.text(), /doesn’t say which day/); s.press('This day is right'); await s.until((x) => !/doesn’t say which day/.test(x)); assert.equal((await t.sql(`SELECT date_from FROM sources WHERE title LIKE 'Brochures%'`))[0].date_from, '');
+});
