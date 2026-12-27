@@ -35,6 +35,10 @@ async function nightly() {
   if (Number(t.hour) % 24 < 3 || last?.day === today) return;
   await setKv(me.id, 'nightly', { day: today });
   await runBackup(me.id);
+  await tidy();
+}
+/** What has had its time goes for good: old sign-ins, old log lines, and what you removed more than nine days ago. */
+export async function tidy() {
   await pruneFiles();
   await q(`DELETE FROM sessions WHERE expires_at < now()`);
   await q(`DELETE FROM webhook_events WHERE received_at < now() - interval '60 days'`);
