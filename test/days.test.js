@@ -93,3 +93,17 @@ test('the first browser says where you live, and your agent’s clock follows it
   await t.api('PUT', '/api/settings', { brand: { timeZone: 'America/Los_Angeles' } }); await sleep(400); assert.equal(t.restarts, 1, 'told once is enough');
   assert.equal((await t.tool('tasks_list', {})).today, dayOf(Date.now(), 'America/Los_Angeles'));
 });
+
+test('a call transcript reads like a conversation, and not a word of it is lost', async () => {
+  const { asTalk } = await import('../server/library/talk.js');
+  const zoom = 'WEBVTT\r\n\r\n1\r\n00:00:27.500 --> 00:00:31.000\r\nDana Whitfield: Two weeks.\r\n\r\n2\r\n00:00:31.100 --> 00:00:38.000\r\nDana Whitfield: The seventeenth instead.\r\n\r\n3\r\n01:02:03.000 --> 01:02:05.000\r\nSam Rivera: Okay.\r\n';
+  assert.equal(asTalk(zoom), '0:27 Dana Whitfield: Two weeks. The seventeenth instead.\n\n1:02:03 Sam Rivera: Okay.', 'one turn for who goes on talking, with the time to find it in the recording');
+  assert.equal(asTalk('WEBVTT\nKind: captions\nLanguage: en\n\n00:01.000 --> 00:03.000 align:start\n<v Dana>We push it</v>\n\n00:03.000 --> 00:05.000\n<v Dana>two weeks &amp; a day.</v>'), '0:01 Dana: We push it two weeks & a day.');
+  assert.equal(asTalk('1\n00:00:01,000 --> 00:00:03,000\nso the first thing\n\n2\n00:00:03,000 --> 00:00:05,000\nis the kiln.\n\n3\n00:00:06,000 --> 00:00:09,000\nIt is late.'), '0:01 so the first thing is the kiln.\n\n0:06 It is late.', 'nobody named: a sentence stays in one piece');
+  for (const text of ['Sam: call me at 4:02 PM --> maybe later', 'A plain note\n\nwith two lines', '']) assert.equal(asTalk(text), text, 'what isn’t a transcript stays as it is');
+});
+test('the transcript you drop in is saved that way, under its own day', opts, async () => {
+  const { id } = await drop('Call with Dana Whitfield May 12, 2026.vtt', 'WEBVTT\n\n00:00:27.500 --> 00:00:38.000\nDana Whitfield: Two weeks. The seventeenth instead.\n\n00:00:38.500 --> 00:00:46.000\nSam Rivera: Then the pictures can move too.');
+  const { text } = await t.tool('library_open', { id }); assert.match(text, /^0:27 Dana Whitfield: Two weeks\. The seventeenth instead\.\s+0:38 Sam Rivera: Then the pictures/); assert.doesNotMatch(text, /-->|WEBVTT/);
+  assert.equal((await t.sql('SELECT occurred_at FROM sources WHERE id = $1', [id]))[0].occurred_at.toISOString().slice(0, 10), '2026-05-12');
+});

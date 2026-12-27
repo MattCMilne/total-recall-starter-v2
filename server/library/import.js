@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { many, one, q } from '../db.js';
 import { saveSources } from './store.js';
 import { countWords } from './words.js';
+import { asTalk } from './talk.js';
 import { dayOfFile, madeOn } from './dates.js';
 import { zoneOf } from '../settings.js';
 import { needRoom } from '../room.js';
@@ -106,6 +107,6 @@ export async function readDocument(userId, { name, mime, buffer, date, importId 
   }
   if (!text.trim()) throw Object.assign(new Error('There was no text in that file.'), { status: 422 });
   const day = dayOfFile({ name, text, file: date, made: await madeOn({ ext, buffer, pdf }), zone: await zoneOf(userId) });
-  const r = await saveSources(userId, [{ kind: 'document', externalId: createHash('sha256').update(buffer).digest('hex'), title: name.replace(/\.[a-z0-9]+$/i, ''), occurredAt: day.at, dateFrom: day.from, body: text }], { importId });
+  const r = await saveSources(userId, [{ kind: 'document', externalId: createHash('sha256').update(buffer).digest('hex'), title: name.replace(/\.[a-z0-9]+$/i, ''), occurredAt: day.at, dateFrom: day.from, body: /^(vtt|srt)$/.test(ext) ? asTalk(text) : text }], { importId });
   return { id: r.ids[0], title: name, added: r.added, updated: r.updated, skipped: r.skipped, removed: r.removed, date: day.at, dateFrom: day.from };
 }
