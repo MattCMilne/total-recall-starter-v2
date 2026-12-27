@@ -120,8 +120,9 @@ export const getConfig = () => admin('GET', '/api/config');
 /** Changes only what you pass. Everything else in the agent's settings stays as it is. */
 export const patchConfig = (config, unset = []) => admin('PUT', '/api/config', { config, unset });
 
-/** Your agent's clock follows the time zone in Settings. */
-export const setAgentTimeZone = (zone) => { if (adminConfigured()) patchConfig({ timezone: zone }).catch((err) => console.error('[agent] time zone not passed on:', err.message)); };
+/** The clock your agent goes by: the day it thinks it is, and what \`date\` tells it. It takes both. The first counts from its next start. */
+export const agentZone = async () => { const c = await getConfig(); return (c.config || c).timezone || ''; };
+export const setAgentZone = async (zone) => { await setEnv('TZ', zone); await patchConfig({ timezone: zone }); };
 
 // ---------- phone and other channels ----------
 export const platforms = async () => {

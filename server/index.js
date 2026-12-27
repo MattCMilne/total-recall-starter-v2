@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { pool, migrate, one, many, q, audit } from './db.js';
 import { loadUser, requireUser, requireAgent, requireBuilder, sameOrigin, rateLimit, verifyPassword, hashPassword, startSession, endSession, endOtherSessions, ensureOwner, owner, findAccessToken, tooManyWrong, countWrong, knownDevice, rememberDevice, PASSWORD_MIN } from './auth.js';
-import { getSettings, sanitizeSettings, saveSettings, BUILT_IN_PAGES } from './settings.js';
+import { getSettings, sanitizeSettings, saveSettings, chosenZone, zoneOf, BUILT_IN_PAGES } from './settings.js';
+import { dayOf } from './day.js';
 import { sendMessage, readChat, decideApproval, ownerSaidYes, stopReply, resumeOpenRuns } from './chat.js';
 import { saveFile, sendFile, MAX_FILE } from './files.js';
 import { openLive, closeLive, publish, BUILD } from './live.js';
@@ -13,21 +14,20 @@ import { appsOn, connectApps, disconnectApps, listApps, startLink, runAppTool } 
 import { decide, oneOk, waitingOks, settleOks } from './oks.js';
 import { JOB_SITES, maySites, allowSites, jobSites, takeBack } from './jobsites.js';
 import { searchLibrary, openSource, libraryStats } from './library/search.js';
-import { saveNote, removeSource } from './library/store.js';
+import { saveNote, changeSource, removeSource } from './library/store.js';
 import { listFacts, saveFact, removeFact } from './facts.js';
-import { embedStatus } from './library/embed.js';
-import { startImport, importBatch, finishImport, listImports, readDocument } from './library/import.js';
+import { embedStatus, warmUp } from './library/embed.js';
+import { startImport, importBatch, finishImport, listImports, readDocument, importOf } from './library/import.js';
 import { listPeople, savePerson, archivePerson } from './people.js';
 import { listTasks, saveTask } from './tasks.js';
 import { listCards, removeCard } from './cards.js';
 import { handleMcp, handleApps } from './mcp.js';
-import { setAgentTimeZone } from './agent-admin.js';
 import { mountOauth } from './oauth.js';
 import { mountSetup, restart } from './setup.js';
 import { mountBuilder } from './builder.js';
 import { mountAudit } from './audit/index.js';
 import { mountEmail, mountEmailSettings } from './email.js';
-import { startJobs, stopJobs } from './jobs.js';
+import { startJobs, stopJobs, agentClock } from './jobs.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -146,14 +146,14 @@ app.post('/api/password', requireUser, rateLimit({ windowMs: 60_000, max: 5 }), 
 // ---------- me + settings ----------
 app.get('/api/me', wrap(async (req, res) => {
   if (!req.user) return res.status(401).json({ error: 'Please sign in.' });
-  res.json({ user: req.user, settings: await getSettings(req.user.id), builtIns: BUILT_IN_PAGES, build: BUILD });
+  res.json({ user: req.user, settings: await getSettings(req.user.id), zoneChosen: Boolean(await chosenZone(req.user.id)), builtIns: BUILT_IN_PAGES, build: BUILD });
 }));
 
 app.put('/api/settings', requireUser, wrap(async (req, res) => {
   const current = await getSettings(req.user.id);
   const next = sanitizeSettings(req.body || {}, current);
   await saveSettings(req.user.id, next);
-  if (next.brand.timeZone !== current.brand.timeZone) setAgentTimeZone(next.brand.timeZone);
+  if (req.body?.brand?.timeZone) agentClock().catch((err) => console.error('[agent] clock:', err.message));
   res.json({ settings: next });
 }));
 
@@ -344,12 +344,14 @@ app.post('/api/texts', requireUser, rateLimit({ windowMs: 60_000, max: 20 }), wr
 
 // ---------- library ----------
 app.get('/api/library', requireUser, wrap(async (req, res) => {
+  warmUp();
   const [stats, imports, meaning] = await Promise.all([libraryStats(req.user.id), listImports(req.user.id), embedStatus()]);
   res.json({ ...stats, imports, meaning });
 }));
 app.get('/api/library/recent', requireUser, wrap(async (req, res) => res.json(await many(
-  `SELECT id, kind, title, project, occurred_at AS date FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND kind <> 'fact' AND ($2::text IS NULL OR kind = $2) ORDER BY occurred_at DESC NULLS LAST LIMIT 50`,
+  `SELECT id, kind, title, project, occurred_at AS date, date_from AS "dateFrom" FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND kind <> 'fact' AND ($2::text IS NULL OR kind = $2) ORDER BY occurred_at DESC NULLS LAST LIMIT 50`,
   [req.user.id, req.query.kind || null]))));
+app.get('/api/library/projects', requireUser, wrap(async (req, res) => res.json((await many(`SELECT project FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND project <> '' GROUP BY project ORDER BY count(*) DESC LIMIT 200`, [req.user.id])).map((x) => x.project))));
 app.get('/api/library/search', requireUser, rateLimit({ windowMs: 60_000, max: 60 }), wrap(async (req, res) => {
   const t0 = Date.now();
   const r = await searchLibrary(req.user.id, req.query.q, { limit: 20, kind: req.query.kind || null });
@@ -360,12 +362,19 @@ app.post('/api/facts', requireUser, wrap(async (req, res) => res.status(201).jso
 app.delete('/api/facts/:id', requireUser, wrap(async (req, res) => { if (isUuid(req.params.id)) await removeFact(req.user.id, req.params.id); res.json({ ok: true }); }));
 app.get('/api/library/:id', requireUser, wrap(async (req, res) => {
   const s = isUuid(req.params.id) ? await openSource(req.user.id, req.params.id, { from: Number(req.query.from) || 0, size: 40000 }) : null;
-  s ? res.json(s) : res.status(404).json({ error: 'Not found.' });
+  s ? res.json({ ...s, day: s.date ? dayOf(s.date, await zoneOf(req.user.id)) : null }) : res.status(404).json({ error: 'Not found.' });
 }));
 app.post('/api/library/note', requireUser, wrap(async (req, res) => {
   const { title, text } = req.body || {};
   if (!String(text || '').trim()) return res.status(400).json({ error: 'Write something first.' });
   res.status(201).json(await saveNote(req.user.id, { title: title || String(text).slice(0, 60), body: text }));
+}));
+app.patch('/api/library/:id', requireUser, wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  const { title, date, project } = req.body || {};
+  const out = await changeSource(req.user.id, req.params.id, { title, date, project });
+  await audit(req.user.id, 'library.change', req.params.id);
+  res.json({ ...out, day: out.date ? dayOf(out.date, await zoneOf(req.user.id)) : null });
 }));
 app.delete('/api/library/:id', requireUser, wrap(async (req, res) => {
   const ok = isUuid(req.params.id) && await removeSource(req.user.id, req.params.id);
@@ -374,7 +383,7 @@ app.delete('/api/library/:id', requireUser, wrap(async (req, res) => {
 }));
 app.post('/api/library/document', requireUser, express.raw({ type: () => true, limit: MAX_FILE + 1024 }), wrap(async (req, res) => {
   const name = decodeURIComponent(String(req.get('x-file-name') || 'document'));
-  res.status(201).json(await readDocument(req.user.id, { name, mime: req.get('content-type') || '', buffer: req.body, date: req.get('x-file-date') }));
+  res.status(201).json(await readDocument(req.user.id, { name, mime: req.get('content-type') || '', buffer: req.body, date: req.get('x-file-date'), importId: await importOf(req.user.id, req.get('x-import-id')) }));
 }));
 app.post('/api/import/start', requireUser, wrap(async (req, res) => res.json(await startImport(req.user.id, req.body || {}))));
 app.post('/api/import/batch', requireUser, express.json({ limit: '24mb' }), wrap(async (req, res) => res.json(await importBatch(req.user.id, req.body || {}))));

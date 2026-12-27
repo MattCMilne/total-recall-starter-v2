@@ -1,5 +1,5 @@
 // Starts the app: who is signed in, which page to show, the menu, and the live line to the server.
-import { h, fill, icon, api, toast, whenSignedOut, menu } from './ui.js';
+import { h, fill, icon, api, toast, whenSignedOut, menu, useZone } from './ui.js';
 
 export const app = { me: null, settings: null, builtIns: [], setup: null, chats: [], page: null, working: new Set(), online: true };
 const root = document.getElementById('app');
@@ -14,6 +14,7 @@ export const agentName = (start) => { const n = app.settings?.brand.agentName; r
 // ---------- look ----------
 export function applyLook(brand) {
   if (!brand) return;
+  useZone(brand.timeZone);
   const r = document.documentElement;
   r.style.setProperty('--accent', brand.accent);
   const [R, G, B] = brand.accent.slice(1).match(/../g).map((x) => parseInt(x, 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
@@ -183,6 +184,9 @@ async function start() {
   const r = await api('/api/me', { quiet: true });
   Object.assign(app, { me: r.user, settings: r.settings, builtIns: r.builtIns });
   applyLook(r.settings.brand);
+  // Nobody said yet where you live. This screen knows, and your agent's clock follows it. Settings has it when you move.
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!r.zoneChosen && here) api('/api/settings', { method: 'PUT', body: { brand: { timeZone: here } } }).then((x) => { app.settings = x.settings; applyLook(x.settings.brand); }).catch(() => {});
   connect();
   loadChats(); refreshSetup(); refreshNeeds();
   setTimeout(() => api('/api/health', { quiet: true }).then((x) => setProblems(x.problems.length)).catch(() => {}), 1500);

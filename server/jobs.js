@@ -2,14 +2,14 @@
 // and making sure your agent and your library found each other.
 import { q, many, getKv, setKv } from './db.js';
 import { owner } from './auth.js';
-import { getSettings } from './settings.js';
+import { getSettings, chosenZone } from './settings.js';
 import { embedBacklog } from './library/embed.js';
 import { indexConversation } from './library/chats.js';
 import { syncPhoneChats } from './sync.js';
 import { runBackup } from './backup.js';
 import { pruneFiles } from './files.js';
 import { pruneOks } from './oks.js';
-import { adminConfigured, agentStatus, restartAgent } from './agent-admin.js';
+import { adminConfigured, agentStatus, restartAgent, agentZone, setAgentZone } from './agent-admin.js';
 import { memoryDoor, toolsMark } from './mcp.js';
 
 const timers = [];
@@ -63,6 +63,21 @@ async function reconnect() {
   await restartAgent();
 }
 
+/**
+ * Your agent's clock shows your time. A new server keeps London time, so from eight in the evening in New York
+ * your agent thought it was tomorrow already. Told once, and restarted once, when it is not in the middle of something.
+ */
+let clock = null;
+export async function agentClock() {
+  const me = await owner();
+  const zone = me && adminConfigured() ? await chosenZone(me.id) : null;
+  const s = zone && await agentStatus().catch(() => null);
+  if (!s?.running || s.state !== 'running') return;
+  const now = `${zone} ${s.memory?.boot_id || ''}`; // a new start can be a new disk, so then it looks again
+  if (clock === now || s.busy) return; // busy: the next minute will do
+  if ((await agentZone()) !== zone) { await setAgentZone(zone); await restartAgent(); } else clock = now;
+}
+
 async function catchUpChats() {
   const me = await owner();
   if (!me) return;
@@ -76,5 +91,6 @@ export function startJobs() {
   every(5 * 60_000, 'app chats', catchUpChats, 90_000);
   every(15 * 60_000, 'nightly', nightly, 120_000);
   every(60_000, 'agent connection', reconnect, 60_000);
+  every(60_000, 'agent clock', agentClock, 30_000);
 }
 export function stopJobs() { for (const t of timers) { clearTimeout(t); clearInterval(t); } }

@@ -35,6 +35,15 @@ function startWorker() {
   return starting;
 }
 
+// Give the memory back after ten quiet minutes. It costs money while it sits there.
+function restLater() {
+  clearTimeout(idle);
+  idle = setTimeout(() => { if (!waiting.size && worker) { worker.removeAllListeners('exit'); worker.terminate(); worker = null; } }, 600_000);
+  idle.unref?.();
+}
+/** Somebody opened the library, so a search is next. Waking the model up takes a few seconds, and this gets a head start. */
+export const warmUp = () => { if (MODE === 'local' && meaningOn() && !worker) startWorker().then(restLater, () => {}); };
+
 async function embed(texts) {
   if (MODE === 'openai') {
     const res = await fetch('https://api.openai.com/v1/embeddings', {
@@ -45,11 +54,7 @@ async function embed(texts) {
     if (!res.ok) throw new Error(`OpenAI embeddings answered HTTP ${res.status}`);
     return (await res.json()).data.map((d) => d.embedding);
   }
-  const w = await startWorker();
-  clearTimeout(idle);
-  // Give the memory back after ten quiet minutes. It costs money while it sits there.
-  idle = setTimeout(() => { if (!waiting.size && worker) { worker.removeAllListeners('exit'); worker.terminate(); worker = null; } }, 600_000);
-  idle.unref?.();
+  const w = await startWorker(); restLater();
   return new Promise((resolve, reject) => { const id = ++seq; waiting.set(id, { resolve, reject }); w.postMessage({ id, texts }); });
 }
 
@@ -63,9 +68,9 @@ async function soon(work, ms) {
   try { return await Promise.race([work, new Promise((r) => setTimeout(() => r(null), ms))]); } catch { return null; } finally { looking--; looked = Date.now(); }
 }
 
-export async function embedQuery(text) {
+export async function embedQuery(text, patience = 4000) {
   if (!meaningOn()) return null;
-  return soon(embed([(MODE === 'local' ? QUERY_HINT : '') + text.slice(0, 1000)]).then((v) => v[0]), 4000);
+  return soon(embed([(MODE === 'local' ? QUERY_HINT : '') + text.slice(0, 1000)]).then((v) => v[0]), patience);
 }
 
 /** Gives these pieces their meaning, and keeps it. */

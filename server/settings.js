@@ -50,6 +50,10 @@ function merge(saved) {
   };
 }
 export const getSettings = async (userId) => merge((await one('SELECT data FROM settings WHERE user_id = $1', [userId]))?.data);
+/** The clock on the owner's wall. Every day this app says out loud is a day over there (server/day.js). */
+export const zoneOf = async (userId) => (await getSettings(userId)).brand.timeZone;
+/** The time zone somebody really chose, or nothing. Until then the app goes by New York, and takes it from the first browser that signs in. */
+export const chosenZone = async (userId) => (await one(`SELECT data->'brand'->>'timeZone' AS z FROM settings WHERE user_id = $1`, [userId]))?.z || (process.env.TZ && process.env.TZ !== 'UTC' ? process.env.TZ : null);
 
 /** Checks a change before it is saved. Anything unknown is dropped. */
 export function sanitizeSettings(input, current) {

@@ -5,6 +5,8 @@
 import { audit as log, getKv } from '../db.js';
 import { publish } from '../live.js';
 import { rateLimit } from '../auth.js';
+import { zoneOf } from '../settings.js';
+import { dayOf, told } from '../day.js';
 import { agentState, forgetState } from '../state.js';
 import { waitForAgent, adminConfigured } from '../agent-admin.js';
 import { getPlan } from '../plan.js';
@@ -114,9 +116,9 @@ export async function auditOf(user, step) {
 const MARK = { ok: 'ok   ', warn: 'note ', bad: 'FAIL ', skip: 'wait ', next: '-    ', now: '...  ' };
 /** One text to send to whoever helps you. No keys, no passwords. */
 export async function report(user) {
-  const [all, s] = await Promise.all([getAudits(user.id), setupStatus(user)]);
-  const lines = s.steps.flatMap((x) => { const a = all[x.key]; return [`${x.n}. ${x.title}: ${a ? (a.ok ? (x.done ? 'passed' : 'passed before, and something changed since') : a.passed ? 'passed, waiting for the owner’s answer' : 'not passed') : 'not audited'}${a?.at ? ` (${a.at.slice(0, 16).replace('T', ' ')} UTC, ${a.by})` : ''}`, ...(a?.tests || []).filter((t) => a && !a.ok ? true : t.state !== 'ok').map((t) => `   ${MARK[t.state] || ''} ${t.title}: ${t.seen || ''}`), ...(a?.signed ? [`   signed by ${a.signed.by}: ${a.signed.saw}`] : [])]; });
-  return redact(`Total Recall audit, ${new Date().toISOString().slice(0, 10)}. ${s.done} of ${s.of} steps passed.\n\n${lines.join('\n')}`).text;
+  const [all, s, zone] = await Promise.all([getAudits(user.id), setupStatus(user), zoneOf(user.id)]);
+  const lines = s.steps.flatMap((x) => { const a = all[x.key]; return [`${x.n}. ${x.title}: ${a ? (a.ok ? (x.done ? 'passed' : 'passed before, and something changed since') : a.passed ? 'passed, waiting for the owner’s answer' : 'not passed') : 'not audited'}${a?.at ? ` (${told(new Date(a.at), zone)}, ${a.by})` : ''}`, ...(a?.tests || []).filter((t) => a && !a.ok ? true : t.state !== 'ok').map((t) => `   ${MARK[t.state] || ''} ${t.title}: ${t.seen || ''}`), ...(a?.signed ? [`   signed by ${a.signed.by}: ${a.signed.saw}`] : [])]; });
+  return redact(`Total Recall audit, ${dayOf(Date.now(), zone)}. ${s.done} of ${s.of} steps passed.\n\n${lines.join('\n')}`).text;
 }
 
 const through = (req) => (req.secure || req.get('x-forwarded-proto') === 'https' ? req.get('x-forwarded-host') || req.get('host') : null);

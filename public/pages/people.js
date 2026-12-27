@@ -1,5 +1,5 @@
 // The people your agent should know before it writes to them.
-import { h, fill, icon, api, toast, oops, field, dialog, confirmBox, date, plural, empty } from '../ui.js';
+import { h, fill, icon, api, toast, oops, field, dialog, confirmBox, day, today, plural, empty } from '../ui.js';
 import { agentName } from '../app.js';
 
 export async function show(main, id) {
@@ -28,8 +28,8 @@ export function personForm(p, after) {
   f.how.value = p.how_to_talk || ''; f.notes.value = p.notes || '';
   let facts = [...(p.facts || [])];
   const factBox = h('div.rows'); const add = h('input', { placeholder: 'Daughter Emma starts college in August' });
-  const drawFacts = () => fill(factBox, facts.map((x) => h('div.item', h('span.grow', x.text), h('small', date(`${x.date}T12:00`)), h('button.ghost.round', { type: 'button', 'aria-label': 'Remove', onclick: () => { facts = facts.filter((y) => y !== x); drawFacts(); } }, icon('x')))));
-  const push = () => { const t = add.value.trim(); if (t) { facts.push({ text: t, date: new Date().toLocaleDateString('en-CA') }); add.value = ''; drawFacts(); } };
+  const drawFacts = () => fill(factBox, facts.map((x) => h('div.item', h('span.grow', x.text), h('small', day(x.date)), h('button.ghost.round', { type: 'button', 'aria-label': 'Remove', onclick: () => { facts = facts.filter((y) => y !== x); drawFacts(); } }, icon('x')))));
+  const push = () => { const t = add.value.trim(); if (t) { facts.push({ text: t, date: today() }); add.value = ''; drawFacts(); } };
   add.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); push(); } });
   drawFacts();
   const shut = dialog(p.id ? p.name : 'Add someone', h('form', { onsubmit: async (e) => {

@@ -11,12 +11,13 @@ import * as agent from './agent-admin.js';
 import { savePlan, getPlan, fetchBlueprint, writeAgentText, LIMITS } from './plan.js';
 import { askOnce } from './hermes.js';
 import { listPeople, savePerson, findPeople } from './people.js';
-import { saveNote } from './library/store.js';
-import { searchLibrary } from './library/search.js';
+import { saveNote, changeSource } from './library/store.js';
+import { searchLibrary, listSources } from './library/search.js';
 import { redact } from './library/redact.js';
 import { listTasks, saveTask } from './tasks.js';
 import { jobs, saveJob, removeJob, runJobNow } from './schedule.js';
-import { getSettings, sanitizeSettings, saveSettings } from './settings.js';
+import { getSettings, sanitizeSettings, saveSettings, zoneOf } from './settings.js';
+import { inOwnTime } from './day.js';
 import { publish } from './live.js';
 import { forgetState } from './state.js';
 import { builderAudit } from './audit/index.js';
@@ -103,7 +104,17 @@ export function mountBuilder(app, { publicUrl, wrap, requireBuilder }) {
   on('get', '/people', async (req) => ({ people: req.query.who ? await findPeople(req.user.id, req.query.who) : await listPeople(req.user.id) }));
   on('post', '/people', async (req) => { const list = Array.isArray(req.body?.people) ? req.body.people.slice(0, 50) : [req.body || {}]; const saved = []; for (const p of list) saved.push(await savePerson(req.user.id, p, req.via)); changed(req); return { saved: saved.map((p) => ({ id: p.id, name: p.name })) }; });
   on('post', '/notes', async (req) => saveNote(req.user.id, { title: req.body?.title || 'Note', body: req.body?.text, kind: ['note', 'document', 'meeting'].includes(req.body?.kind) ? req.body.kind : 'note', occurredAt: req.body?.date, project: req.body?.project }));
-  on('get', '/search', async (req) => searchLibrary(req.user.id, req.query.q, { limit: Math.min(Number(req.query.limit) || 10, 20) }));
+  const ownTime = async (req, out) => JSON.parse(inOwnTime(out, await zoneOf(req.user.id))); // days as the owner sees them, so what you read out is what they see
+  on('get', '/search', async (req) => ownTime(req, await searchLibrary(req.user.id, req.query.q, { limit: Math.min(Number(req.query.limit) || 10, 20), patience: 20_000 })));
+  // Titles, days and projects. Never the texts.
+  on('get', '/library', async (req) => ownTime(req, await listSources(req.user.id, { kind: req.query.kind || null, project: req.query.project === 'none' ? '' : req.query.project, from: req.query.from, limit: req.query.limit })));
+  on('patch', '/library', async (req) => {
+    const list = Array.isArray(req.body?.items) ? req.body.items : []; if (!list.length || list.length > 200) throw bad('Send { "items": [{ "id", "title", "date", "project" }] }, 200 at most. Leave out what stays as it is.');
+    const done = []; const problems = [];
+    for (const x of list) { try { done.push(await changeSource(req.user.id, String(x?.id || ''), { title: x.title, date: x.date, project: x.project })); } catch (err) { problems.push({ id: x?.id || null, problem: err.code === '22P02' ? 'That id is not valid.' : err.message }); } }
+    await audit(req.user.id, 'library.change', `${done.length} (${req.via})`);
+    return ownTime(req, { changed: done.length, items: done, problems });
+  });
   on('get', '/tasks', async (req) => ({ tasks: await listTasks(req.user.id, 'open') }));
   on('post', '/tasks', async (req) => { const t = await saveTask(req.user.id, req.body || {}, req.via); publish(req.user.id, { type: 'home' }); return t; });
 
@@ -218,6 +229,8 @@ HOW TO HELP
              Each ask is a new chat. To go on in the same one, send the "chat" from the last answer along.
   Knows      GET  /builder/people?who=    POST /builder/people {"people":[{"name","relationship","how_to_talk","facts":[],"emails":[],"phones":[]}]}
              GET  /builder/search?q=      POST /builder/notes {"title","text","date","project"}
+             GET  /builder/library?project=none&kind=&from=     what is saved, by title and day, 200 at a time. "none" is everything without a project.
+             PATCH /builder/library {"items":[{"id","title","date":"YYYY-MM-DD","project"}]}     puts those right, after the owner said so. Never guess a day or a project.
              GET  /builder/tasks          POST /builder/tasks {"title","due_on":"YYYY-MM-DD","person"}
              GET  /builder/apps           which apps are connected. They connect them at ${base}/connections
   Does       POST /builder/mornings {"brief":{"on":true,"when":"weekdays at 7:30"},"weekly":{"on":true}}

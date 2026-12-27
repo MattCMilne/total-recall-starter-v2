@@ -24,7 +24,7 @@ async function* things(j, text) {
 
 /** onStep({ label, done, total, chats, added, … }) is called as it goes. */
 export async function bringIn(files, onStep) {
-  const state = { label: 'Opening', done: 0, total: 0, chats: 0, found: 0, added: 0, updated: 0, skipped: 0, failed: 0, removed: 0, docs: 0, empty: 0, odd: 0, guessed: 0, broken: 0, absent: [], problems: [], stopped: false };
+  const state = { label: 'Opening', done: 0, total: 0, chats: 0, found: 0, added: 0, updated: 0, skipped: 0, failed: 0, removed: 0, docs: 0, empty: 0, odd: 0, guessed: 0, broken: 0, absent: [], undated: [], problems: [], stopped: false };
   const show = (x = {}) => { Object.assign(state, x); onStep({ ...state }); };
   const imports = new Map(); // one per kind: its number, and what happened to what it held
   const jobs = [];
@@ -138,9 +138,9 @@ export async function bringIn(files, onStep) {
       else if (j.is === 'memories') { for await (const m of things(j, text)) { const it = claudeMemory(m); if (it) await put('claude', it, label); else if (JSON.stringify(m).length > 200) tell(await importFor('claude', label), 'guessed', `${j.name} was left alone. What Claude remembers about you is in there, in a form this app does not know.`); } }
       else if (/\.jsonl$/i.test(j.name)) await chat({ title: j.name, ...(await codingSession(textLines(text()), j.name)) }, 'Coding sessions');
       else {
-        const row = await importFor('document', 'Documents'); const n = (row.docs ||= { found: 0, added: 0, skipped: 0, failed: 0 }); n.found++; state.found++; state.docs++;
+        const row = await importFor('document', 'Documents'); const n = (row.docs ||= { found: 0, added: 0, updated: 0, skipped: 0, failed: 0 }); n.found++; state.found++; state.docs++;
         const blob = await j.blob();
-        try { const r = await api('/api/library/document', { raw: true, body: blob, headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(j.name), 'X-File-Date': new Date(blob.lastModified || Date.now()).toISOString() } }); n.added += r.added; n.skipped += r.skipped; state.added += r.added; state.skipped += r.skipped; state.removed += r.removed; } catch (err) { if (!err.status || err.status === 401) throw err; n.failed++; state.failed++; for (const list of [row.problems, state.problems]) list.push(`${j.name}: ${err.message}`); }
+        try { const r = await api('/api/library/document', { raw: true, body: blob, headers: { 'Content-Type': blob.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(j.name), 'X-File-Date': new Date(blob.lastModified || Date.now()).toISOString(), 'X-Import-Id': row.id } }); n.added += r.added; n.updated += r.updated; n.skipped += r.skipped; state.added += r.added; state.updated += r.updated; state.skipped += r.skipped; state.removed += r.removed; if (r.added && r.dateFrom === 'today') state.undated.push(j.name); } catch (err) { if (!err.status || err.status === 401) throw err; n.failed++; state.failed++; for (const list of [row.problems, state.problems]) list.push(`${j.name}: ${err.message}`); }
         state.done += j.size;
       }
       show();
@@ -152,6 +152,8 @@ export async function bringIn(files, onStep) {
     }
   }
   await flush();
+  // A file with no day in it carries today's. Say so now, while you still know which one it was.
+  if (state.undated.length) { const n = state.undated.length; const t = `${n === 1 ? 'One file has' : `${n} files have`} no day in ${n === 1 ? 'it' : 'them'}, so ${n === 1 ? 'it carries' : 'they carry'} today’s: ${state.undated.slice(0, 5).map((x) => `“${x}”`).join(', ')}${n > 5 ? ' and more' : ''}. Not from today? Open ${n === 1 ? 'it' : 'one'} in Library and press Change.`; state.problems.push(t); (await importFor('document', 'Documents')).problems.push(t); }
   await finish();
   show({ label: 'Done', done: state.total });
   return state;

@@ -11,7 +11,8 @@ import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 import { pool, one, many, q } from './db.js';
 import { AGENT_HOME, adminConfigured, startAgentBackup, actionStatus, downloadBackup, writeAgentStream, removeAgentFile, listAgentFiles } from './agent-admin.js';
-import { chunkText } from './library/chunk.js';
+import { cutUp } from './library/store.js';
+import { zoneOf } from './settings.js';
 import { databaseRoom, tightness } from './room.js';
 
 // What belongs to you. Left out on purpose: sign-ins, one-time codes, and search data that is rebuilt from the text.
@@ -112,13 +113,11 @@ export async function restoreApp(userId, stream) {
 
 /** Makes every saved item findable again. Used after a restore. */
 export async function rebuildSearch(userId) {
+  const zone = await zoneOf(userId);
   for (;;) {
     const rows = await many(`SELECT id, kind, title, project, occurred_at, body FROM sources s WHERE user_id = $1 AND deleted_at IS NULL AND body <> '' AND NOT EXISTS (SELECT 1 FROM chunks c WHERE c.source_id = s.id) LIMIT 100`, [userId]);
     if (!rows.length) return;
-    for (const s of rows) {
-      const pieces = chunkText({ kind: s.kind, title: s.title, project: s.project, occurredAt: s.occurred_at, body: s.body });
-      await q(`INSERT INTO chunks (user_id, source_id, position, content) SELECT $1, $2, ord, c FROM unnest($3::text[]) WITH ORDINALITY AS u(c, ord)`, [userId, s.id, pieces.length ? pieces : [s.title || '-']]);
-    }
+    for (const s of rows) await cutUp({ q }, userId, s, zone);
   }
 }
 

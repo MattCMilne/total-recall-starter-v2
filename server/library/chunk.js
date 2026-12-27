@@ -21,9 +21,9 @@ function splitLong(s) {
   return out;
 }
 
-export function chunkText({ kind, title, project, occurredAt, body }) {
-  const day = occurredAt ? new Date(occurredAt).toISOString().slice(0, 10) : 'no date';
-  const head = `[${[kindName(kind), project, title, day].filter(Boolean).join(' · ').slice(0, 220)}]`;
+/** `day` is a day on the owner's own calendar. */
+export function chunkText({ kind, title, project, day, body }) {
+  const head = `[${[kindName(kind), project, title, day || 'no date'].filter(Boolean).join(' · ').slice(0, 220)}]`;
   const parts = String(body || '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).flatMap(splitLong);
   const chunks = [];
   let cur = [];

@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { many, one, q } from '../db.js';
 import { saveSources } from './store.js';
 import { countWords } from './words.js';
+import { dayOfFile, madeOn } from './dates.js';
+import { zoneOf } from '../settings.js';
 import { needRoom } from '../room.js';
 import { PART, nameOf } from '../../public/import/parts.js';
 
@@ -30,6 +32,9 @@ export async function importBatch(userId, { importId, items }) {
   return { found: r.found, added: r.added, updated: r.updated, skipped: r.skipped, failed: r.failed, removed: r.removed };
 }
 
+/** The import a document says it belongs to. Its own number, or none. */
+export const importOf = async (userId, id) => (/^[0-9a-f-]{36}$/i.test(id || '') ? (await one(`SELECT id FROM imports WHERE id = $1 AND user_id = $2 AND status = 'running'`, [id, userId]))?.id || null : null);
+
 const count = (v) => Math.max(0, Math.min(1e7, Math.round(Number(v) || 0)));
 /** Closes an import. `empty`, `odd`, `guessed` and `broken` are what the browser saw in the file and did not send,
  *  `missing` is [number, title] of each chat that did not come in, `docs` counts documents sent one by one,
@@ -40,9 +45,9 @@ export async function finishImport(userId, { importId, problems = [], failed = f
   const files = { read: failed ? [] : names(parts?.read), torn: names(parts?.torn), absent: names(parts?.absent), first: String(parts?.first || '').slice(0, 200) };
   const row = await one(
     `UPDATE imports SET status = $3, finished_at = now(), problems = problems || $4::jsonb, empty = $5, odd = $6, guessed = $7, broken = $8, missing = $9::jsonb,
-       found = found + $10, added = added + $11, skipped = skipped + $12, failed = failed + $13, parts = $14::jsonb WHERE id = $1 AND user_id = $2 RETURNING *`,
+       found = found + $10, added = added + $11, updated = updated + $12, skipped = skipped + $13, failed = failed + $14, parts = $15::jsonb WHERE id = $1 AND user_id = $2 RETURNING *`,
     [importId, userId, failed ? 'failed' : 'done', JSON.stringify((Array.isArray(problems) ? problems : []).slice(0, 40).map((p) => String(p).slice(0, 300))),
-      count(empty), count(odd), count(guessed), count(broken), JSON.stringify(lost), count(docs?.found), count(docs?.added), count(docs?.skipped), count(docs?.failed), JSON.stringify(files)]);
+      count(empty), count(odd), count(guessed), count(broken), JSON.stringify(lost), count(docs?.found), count(docs?.added), count(docs?.updated), count(docs?.skipped), count(docs?.failed), JSON.stringify(files)]);
   if (!row) throw Object.assign(new Error('Import not found.'), { status: 404 });
   if (row.added > 50) await countWords();
   const { missing: _, parts: __, ...rest } = row; const now = (await accountFor(userId)).list.find((x) => x.id === importId);
@@ -79,15 +84,15 @@ export async function accountFor(userId) {
   };
 }
 
-/** One document: PDF, Word, or anything that is plain text. */
-export async function readDocument(userId, { name, mime, buffer, date }) {
+/** One document: PDF, Word, or anything that is plain text. `date` is the day on the file, which is often only the day it was downloaded. */
+export async function readDocument(userId, { name, mime, buffer, date, importId = null }) {
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw Object.assign(new Error('That file is empty.'), { status: 400 });
   await needRoom(name);
   const ext = (name.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase();
-  let text = '';
+  let text = ''; let pdf = null;
   if (ext === 'pdf' || mime === 'application/pdf') {
     const { extractText, getDocumentProxy } = await import('unpdf');
-    const pdf = await getDocumentProxy(new Uint8Array(buffer));
+    pdf = await getDocumentProxy(new Uint8Array(buffer));
     text = (await extractText(pdf, { mergePages: false })).text.join('\n\n');
     if (text.replace(/\s/g, '').length < 20) throw Object.assign(new Error('This PDF is a scan, so there is no text in it to save. Send it to your agent in a chat and ask it to read it.'), { status: 422 });
   } else if (ext === 'docx') {
@@ -100,6 +105,7 @@ export async function readDocument(userId, { name, mime, buffer, date }) {
     throw Object.assign(new Error('Save it as PDF, Word or text first.'), { status: 415 });
   }
   if (!text.trim()) throw Object.assign(new Error('There was no text in that file.'), { status: 422 });
-  const r = await saveSources(userId, [{ kind: 'document', externalId: createHash('sha256').update(buffer).digest('hex'), title: name.replace(/\.[a-z0-9]+$/i, ''), occurredAt: date || new Date(), body: text }]);
-  return { id: r.ids[0], title: name, added: r.added, skipped: r.skipped, removed: r.removed };
+  const day = dayOfFile({ name, text, file: date, made: await madeOn({ ext, buffer, pdf }), zone: await zoneOf(userId) });
+  const r = await saveSources(userId, [{ kind: 'document', externalId: createHash('sha256').update(buffer).digest('hex'), title: name.replace(/\.[a-z0-9]+$/i, ''), occurredAt: day.at, dateFrom: day.from, body: text }], { importId });
+  return { id: r.ids[0], title: name, added: r.added, updated: r.updated, skipped: r.skipped, removed: r.removed, date: day.at, dateFrom: day.from };
 }

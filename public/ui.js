@@ -146,12 +146,18 @@ export function when(d) {
   if (s < 6 * 86400) return t.toLocaleDateString([], { weekday: 'short' });
   return t.toLocaleDateString([], { month: 'short', day: 'numeric', year: t.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
 }
-export const date = (d) => (d ? new Date(d).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '');
-export function due(day) {
-  if (!day) return { text: '', late: false };
-  const [y, m, d] = day.split('-').map(Number);
-  const n = Math.round((new Date(y, m - 1, d) - new Date(new Date().toDateString())) / DAY);
-  return { late: n < 0, today: n === 0, text: n < -1 ? `${-n} days late` : n === -1 ? 'Yesterday' : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n < 7 ? new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'long' }) : date(new Date(y, m - 1, d)) };
+// Days are the days of the time zone in Settings, the same ones your agent sees. Also when you look from somewhere else.
+let zone;
+export const useZone = (z) => { try { new Date().toLocaleDateString([], { timeZone: z }); zone = z; } catch { zone = undefined; } }; // an old browser may not know a new name
+export const date = (d) => (d ? new Date(d).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric', timeZone: zone }) : '');
+/** A day that is only a day: "2026-05-12". */
+export const day = (v) => { const [y, m, d] = String(v || '').slice(0, 10).split('-').map(Number); return d ? new Date(y, m - 1, d).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
+export const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: zone });
+export function due(on) {
+  if (!on) return { text: '', late: false };
+  const [y, m, d] = on.split('-').map(Number);
+  const [ty, tm, td] = today().split('-').map(Number); const n = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(ty, tm - 1, td)) / DAY);
+  return { late: n < 0, today: n === 0, text: n < -1 ? `${-n} days late` : n === -1 ? 'Yesterday' : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n < 7 ? new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'long' }) : day(on) };
 }
 export const num = (n) => Number(n || 0).toLocaleString();
 export const plural = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;

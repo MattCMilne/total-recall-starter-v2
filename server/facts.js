@@ -1,6 +1,8 @@
 // Dated facts: one true thing, with the day it became true. When it changes, the new one takes its place
 // and the old one is kept for the record but never comes back in a search.
 import { one, many, q } from './db.js';
+import { zoneOf } from './settings.js';
+import { dayOf, readDay } from './day.js';
 import { redact } from './library/redact.js';
 import { saveSources, removeSource } from './library/store.js';
 
@@ -10,7 +12,7 @@ export async function saveFact(userId, { subject, statement, as_of, replaces }) 
   if (!s || !t) throw Object.assign(new Error('A fact needs a subject and a statement.'), { status: 400 });
   const same = await one(`SELECT ${COLS} FROM facts WHERE user_id = $1 AND replaced_by IS NULL AND lower(subject) = lower($2) AND lower(statement) = lower($3)`, [userId, s, t]);
   if (same) return same;
-  const f = await one(`INSERT INTO facts (user_id, subject, statement, as_of) VALUES ($1, $2, $3, COALESCE($4::date, CURRENT_DATE)) RETURNING ${COLS}`, [userId, s, t, /^\d{4}-\d{2}-\d{2}$/.test(as_of || '') ? as_of : null]);
+  const f = await one(`INSERT INTO facts (user_id, subject, statement, as_of) VALUES ($1, $2, $3, $4) RETURNING ${COLS}`, [userId, s, t, readDay(as_of) ? as_of.trim() : dayOf(Date.now(), await zoneOf(userId))]);
   if (replaces) await retire(userId, replaces, f.id);
   // Also kept as a small library item, so it can be found by meaning and not only by its exact words.
   await saveSources(userId, [{ kind: 'fact', externalId: f.id, title: s, occurredAt: f.as_of, body: `${s}: ${t}` }]);

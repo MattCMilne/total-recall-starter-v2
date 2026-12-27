@@ -36,7 +36,7 @@ export async function show(main) {
   }
   drawColors(); drawMenu();
   fill(main, h('div.wrap', h('h1', 'Settings'),
-    h('section', h('h2', 'Look'), field('Name of your app', name), h('div.field', h('span', 'Color'), swatches), field('Light or dark', theme), field('Time zone', zone, 'Used for your mornings and due dates.')),
+    h('section', h('h2', 'Look'), field('Name of your app', name), h('div.field', h('span', 'Color'), swatches), field('Light or dark', theme), field('Time zone', zone, 'Your mornings, your due dates, and what your agent calls today.')),
     h('section', h('h2', agentName(true)), h('p', 'Its name, voice and rules live in Setup.'), h('a.button', { href: '/setup/you' }, 'Change who it is')),
     h('section', h('h2', 'Menu', h('button', { onclick: () => change({}) }, icon('plus'), 'Add a page')), items),
     h('section', h('h2', 'You'), h('p', app.me.email), h('div.row', h('button', { onclick: password }, 'Change password'), doing('button', 'Sign out', signOut, 'Signing out…')))));

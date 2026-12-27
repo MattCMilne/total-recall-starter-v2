@@ -1,5 +1,7 @@
 // Person files: who someone is, how you talk to them, and dated facts. Your agent reads the file before it writes to them.
 import { many, one, q } from './db.js';
+import { zoneOf } from './settings.js';
+import { dayOf } from './day.js';
 
 const digits = (v) => String(v || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
 const list = (v, max = 12) => [...new Set((Array.isArray(v) ? v : String(v || '').split(/[,;\n]/)).map((x) => String(x).trim()).filter(Boolean))].slice(0, max);
@@ -33,7 +35,7 @@ export async function findPeople(userId, who) {
 
 /** Creates a person or adds to one. Facts are dated and added; nothing you wrote before is lost. */
 export async function savePerson(userId, input, by = 'owner') {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dayOf(Date.now(), await zoneOf(userId));
   let p = input.id ? await one(`SELECT ${COLUMNS} FROM people WHERE id = $1 AND user_id = $2`, [input.id, userId]) : null;
   if (!p && !input.id) {
     for (const key of [...list(input.emails), ...list(input.phones)]) { const m = await findPeople(userId, key); if (m.length === 1) { p = m[0]; break; } }

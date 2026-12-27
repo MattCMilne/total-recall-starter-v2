@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS sources (
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (user_id, kind, external_id)
 );
+-- How sure the day is. '' it was written down somewhere, 'file' it is only the day on the file, 'today' it is only the day it came in.
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS date_from text NOT NULL DEFAULT '';
+-- What the owner put right by hand: title, date, project. The same export, brought in again, leaves those alone.
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS fixed text[] NOT NULL DEFAULT '{}';
 CREATE INDEX IF NOT EXISTS sources_recent ON sources (user_id, occurred_at DESC NULLS LAST) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS sources_kind ON sources (user_id, kind) WHERE deleted_at IS NULL;
 

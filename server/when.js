@@ -1,6 +1,8 @@
 // Turns "weekdays at 7:30" or "tomorrow at 9am" into what your agent's scheduler takes, and back into words.
 // One rule: every word counts. A phrase with a word this can't use is refused, with a way to say it
 // that does work. A question costs a second. A reminder on the wrong day costs trust.
+import { wall, moment, real } from './day.js';
+
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAY = '(?:sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?)';
@@ -20,20 +22,8 @@ const clock = (h, m) => `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 
 const pad = (n) => String(n).padStart(2, '0');
 
 // ---------- dates in your own time zone ----------
-/** The date and time on your wall right now, in your time zone. */
-function wall(at, zone) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(at).map((x) => [x.type, Number(x.value)]));
-  return { y: p.year, mo: p.month, d: p.day, h: p.hour, mi: p.minute, s: p.second };
-}
-/** The moment a clock in your time zone shows this. */
-function moment({ y, mo, d, h, mi }, zone) {
-  const want = Date.UTC(y, mo - 1, d, h, mi); let at = want;
-  for (let i = 0; i < 2; i++) { const w = wall(new Date(at), zone); at += want - Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi); }
-  return new Date(at);
-}
 const plusDays = ({ y, mo, d }, n) => { const t = new Date(Date.UTC(y, mo - 1, d) + n * DAY_MS); return { y: t.getUTCFullYear(), mo: t.getUTCMonth() + 1, d: t.getUTCDate() }; };
 const weekday = ({ y, mo, d }) => new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
-const real = ({ y, mo, d }) => { const t = new Date(Date.UTC(y, mo - 1, d)); return t.getUTCMonth() === mo - 1 && t.getUTCDate() === d; };
 const sayDate = (x, year = false) => `${MONTHS[x.mo - 1]} ${x.d}${year ? `, ${x.y}` : ''}`;
 
 /** One time only. Refuses what is already over. */
