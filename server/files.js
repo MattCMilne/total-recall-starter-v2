@@ -92,8 +92,9 @@ export async function sendFile(req, res) {
   res.end(f.data);
 }
 
-/** Uploads that were never sent are removed after two days. Anything a message shows is kept. */
+/** Uploads that were never sent are removed after two days. Anything a message shows is kept, also a message that is only set aside (aside.js). */
 export const pruneFiles = () => q(
   `DELETE FROM files f WHERE f.created_at < now() - interval '2 days'
    AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.attachments @> jsonb_build_array(jsonb_build_object('id', f.id::text)))
-   AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.content LIKE '%/files/' || f.id::text || '%')`);
+   AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.content LIKE '%/files/' || f.id::text || '%')
+   AND NOT EXISTS (SELECT 1 FROM set_aside a WHERE a.rows::text LIKE '%' || f.id::text || '%')`);

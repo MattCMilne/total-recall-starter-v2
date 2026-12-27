@@ -4,7 +4,8 @@
 //   TEST_DATABASE_URL=postgres://postgres:test@localhost:5433/postgres npm test
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
 export const DB = process.env.TEST_DATABASE_URL;
@@ -17,6 +18,8 @@ const at = (s) => `http://127.0.0.1:${s.address().port}`;
 const read = async (req) => { const b = []; for await (const c of req) b.push(c); return Buffer.concat(b); };
 const json = (res, status, o) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
 
+/** A piece of the app by itself, on the tables of `t`. One that waits for itself is stopped after twenty seconds. */
+export const inside = (t, code) => execFileSync(process.execPath, ['--input-type=module', '-e', `${code}; process.exit(0);`], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, DATABASE_URL: DB, DATABASE_SCHEMA: t.schema }, timeout: 20_000, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
 /** think(text, run) is the agent's brain: it returns what it says. `run` holds session_id and instructions. */
 export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admin = false } = {}) {
   const schema = `tr_test_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;

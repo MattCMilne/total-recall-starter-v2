@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { startApp, opts as needs, sleep, DB } from './kit.js';
+import { startApp, opts as needs, sleep, inside, DB } from './kit.js';
 import { screen, canShow } from './screen.js';
 
 const opts = canShow ? needs : { skip: 'this one needs Node 22.15 or newer' };
@@ -89,6 +89,15 @@ test('an old copy doesn’t bring Sam back where he was taken out. In a new app 
   const s = screen(t); await s.open('/library'); await s.until((x) => /things saved/.test(x)); s.press('Bring things in'); await load(s, 1); await t.api('POST', '/api/library/note', { title: 'Gutters', text: 'The gutters need a man with a ladder.' });
   const copy = await copyOf(t); await t.api('POST', '/api/practice/out', {}); const before = await count('sources'); const r = await loadIn(t, copy); assert.equal(r.ok, true, JSON.stringify(r)); assert.deepEqual([(await state()).on, await count('imports', 'practice > 0'), await count('sources')], [false, 0, before], 'the screen said that what you took out stays out');
   const other = await startApp({ admin: true }); try { await other.api.login(); assert.equal((await loadIn(other, copy)).ok, true); const p = (await other.api('GET', '/api/practice')).json; assert.deepEqual([p.on, p.items], [true, 25], 'nobody took him out there'); } finally { await other.stop(); }
+});
+test('a chat that is ticked by mistake comes back with its photo, also after a night', opts, async () => {
+  const s = screen(t); await s.open('/library'); await s.until((x) => /things saved/.test(x)); s.press('Bring things in'); await load(s, 1); const cookie = { cookie: t.api.cookie(), origin: t.base };
+  const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'); const up = await (await fetch(`${t.base}/api/files`, { method: 'POST', headers: { ...cookie, 'content-type': 'image/png', 'x-file-name': 'gate.png' }, body: photo })).json(); assert.ok(up.id, JSON.stringify(up));
+  t.think = () => 'The hinge is bent.'; const chat = (await t.api('POST', '/api/conversations', {})).json.id; assert.equal((await t.api('POST', `/api/conversations/${chat}/messages`, { text: 'What is wrong with this gate?', files: [up.id] })).status, 202); await t.settled(chat);
+  await t.sql(`UPDATE files SET created_at = now() - interval '3 days'`); await t.api('POST', '/api/practice/out', { also: (await state()).made.filter((x) => x.type === 'chat') }); assert.equal(await count('conversations'), 0); const night = () => inside(t, `const { tidy } = await import('./server/jobs.js'); await tidy()`); night();
+  const item = (await t.api('GET', '/api/backup/removed')).json.items.find((x) => x.id === chat); assert.deepEqual((await t.api('POST', '/api/backup/bring-back', { items: [item] })).json, { back: 1 }); assert.equal((await t.api('GET', `/api/conversations/${chat}`)).json.messages[0].attachments[0].id, up.id);
+  const seen = await fetch(`${t.base}/files/${up.id}`, { headers: cookie }); assert.equal(seen.status, 200); assert.deepEqual(Buffer.from(await seen.arrayBuffer()), photo);
+  await t.sql('DELETE FROM conversations'); night(); assert.equal(await count('files'), 0, 'and once nothing shows it, it goes');
 });
 test('left in for a day, System check says so', opts, async () => {
   const s = screen(t); await s.open('/library'); await s.until((x) => /things saved/.test(x)); s.press('Bring things in'); await load(s, 1); const seen = async () => (await t.api('GET', '/api/health?fresh=1')).json.problems.find((p) => p.key === 'practice'); assert.equal(await seen(), undefined);
