@@ -1,7 +1,7 @@
 // Starts the app: who is signed in, which page to show, the menu, and the live line to the server.
 import { h, fill, icon, api, toast, whenSignedOut, menu, useZone } from './ui.js';
 
-export const app = { me: null, settings: null, builtIns: [], setup: null, chats: [], page: null, working: new Set(), online: true };
+export const app = { me: null, settings: null, builtIns: [], setup: null, chats: [], page: null, working: new Map(), online: true }; // working: which answer, in which chat. Two in one chat are two.
 const root = document.getElementById('app');
 const PAGES = {
   home: () => import('./pages/home.js'), chat: () => import('./pages/chat.js'), library: () => import('./pages/library.js'), people: () => import('./pages/people.js'),
@@ -100,7 +100,7 @@ export function drawFrame() {
     h('a.who', { href: '/chat', title: `Talk to ${agentName()}` }, h('span.mark', { class: presence().cls }, h('i')), h('span.who-text', h('strong', brand.agentName), h('small', presence().words))),
     h('nav', { 'aria-label': 'Main' }, shown.map((m) => link(m))),
     h('div.side-head', h('span', 'Chats'), h('button.ghost.round', { onclick: () => go('/chat'), 'aria-label': 'New chat', title: 'New chat' }, icon('plus'))),
-    h('div.side-chats', app.chats.slice(0, 60).map((c) => h('a', { href: `/chat/${c.id}`, 'aria-current': c.id === current ? 'page' : null, title: c.title }, c.starred ? icon('star', 'on') : null, h('span', c.title), app.working.has(c.id) ? h('i.dot.live') : null))),
+    h('div.side-chats', app.chats.slice(0, 60).map((c) => h('a', { href: `/chat/${c.id}`, 'aria-current': c.id === current ? 'page' : null, title: c.title }, c.starred ? icon('star', 'on') : null, h('span', c.title), [...app.working.values()].includes(c.id) ? h('i.dot.live') : null))),
     h('div.side-foot',
       s && s.done < s.of ? h('a.steps', { href: `/setup${s.next ? `/${s.next}` : ''}` }, h('span', `Setup, ${s.done} of ${s.of}`), h('progress', { max: s.of, value: s.done })) : null,
       h('a', { href: '/check', 'aria-current': at === 'check' ? 'page' : null }, icon('pulse'), h('span', 'System check'), app.problems ? h('b.count.amber', String(app.problems)) : null),
@@ -118,7 +118,7 @@ export function presence() {
   if (app.setup?.waking) return { cls: 'busy', words: 'Back in a moment' };
   if (app.setup && !app.setup.steps[0].works) return { cls: 'off', words: 'Away right now' };
   if (app.working.size) return { cls: 'busy', words: app.doing || 'Working on it' };
-  return { cls: 'on', words: 'At the desk' };
+  return { cls: 'on', words: app.needs ? 'Waiting for your OK' : 'At the desk' };
 }
 
 // ---------- the live line ----------
@@ -135,7 +135,7 @@ function connect() {
   line.onmessage = (e) => {
     const ev = JSON.parse(e.data);
     if (ev.type === 'hello') { if (build && build !== ev.build) newVersion(); build = ev.build; return; }
-    if (ev.type === 'message' && ev.message.role === 'assistant') { if (['running', 'queued', 'waiting'].includes(ev.message.status)) app.working.add(ev.chat); else { app.working.delete(ev.chat); app.doing = ''; loadChats(); } drawFrame(); }
+    if (ev.type === 'message' && ev.message.role === 'assistant') { if (['running', 'queued', 'waiting'].includes(ev.message.status)) app.working.set(ev.message.id, ev.chat); else { app.working.delete(ev.message.id); app.doing = ''; loadChats(); } drawFrame(); }
     if (ev.type === 'progress') { app.doing = ev.progress || ''; drawFrame(); }
     if (ev.type === 'status') { if (ev.status === 'waiting') { app.doing = 'Waiting for your OK'; } drawFrame(); }
     if (ev.type === 'title') { const c = app.chats.find((x) => x.id === ev.chat); if (c) { c.title = ev.title; drawFrame(); } }

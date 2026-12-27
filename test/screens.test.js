@@ -60,3 +60,14 @@ test('the first fact can be written down: the place for it is there before there
   await s.until((x) => /True right now/.test(x), 'the place for facts'); s.press('Add the first one'); await s.until(() => s.one('.dialog'), 'the window'); s.type('About', 'Juniper Studio opening'); s.type('What is true', 'Wednesday, June 17'); s.type('Since', '2026-05-12'); s.press('Save');
   await s.until((x) => /Juniper Studio opening/.test(x) && /May 12, 2026/.test(x), 'the fact in the list'); assert.doesNotMatch(s.text(), /Add the first one/); const { facts, results } = (await t.api('GET', '/api/library/search?q=when+does+the+room+open')).json; assert.equal(facts[0]?.statement, 'Wednesday, June 17'); assert.ok(results.length, 'and June 3 is still under it');
 });
+test('the menu says what your agent is doing: two questions in a row keep it busy until the last answer, and something that waits for your OK says so', opts, async () => {
+  const chat = (await t.api('POST', '/api/conversations', {})).json.id; const s = screen(t, { live: true }); const doing = () => s.one('.side .who-text small').textContent;
+  t.think = async (q) => { await sleep(/first/.test(q) ? 500 : 2500); return 'Done.'; }; const answered = async (n) => (await t.sql(`SELECT count(*)::int AS n FROM messages WHERE conversation_id = '${chat}' AND role = 'assistant' AND status = 'done'`))[0].n === n;
+  try {
+    await s.open('/people'); await s.until(() => doing() === 'At the desk', 'a quiet start'); for (const text of ['the first one', 'the second one']) await t.api('POST', `/api/conversations/${chat}/messages`, { text });
+    await s.until(() => doing() !== 'At the desk', 'it is busy'); for (let i = 0; i < 100 && !(await answered(1)); i++) await sleep(50); await sleep(400); assert.equal(await answered(1), true, 'the second one is still to come'); assert.notEqual(doing(), 'At the desk');
+    await s.until(() => doing() === 'At the desk', 'both are answered'); assert.equal(await answered(2), true);
+    await t.tool('app_use', { tool: 'GMAIL_SEND_EMAIL', input: { recipient_email: 'dana@example.com', body: 'March 3 works.' } }, '/mcp/apps'); await s.until(() => doing() === 'Waiting for your OK', 'the menu says that it waits');
+    const [row] = (await t.api('GET', '/api/home')).json.oks; await t.api('POST', `/api/ok/${row.id}`, { yes: false }); await s.until(() => doing() === 'At the desk', 'and not a moment longer');
+  } finally { s.close(); t.think = (text) => `You said: ${text}`; }
+});
