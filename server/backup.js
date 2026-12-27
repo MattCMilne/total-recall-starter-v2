@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
+import { Readable } from 'node:stream';
 import { pool, one, many, q } from './db.js';
 import { AGENT_HOME, adminConfigured, startAgentBackup, actionStatus, downloadBackup, writeAgentStream, removeAgentFile, listAgentFiles } from './agent-admin.js';
 import { cutUp } from './library/store.js';
@@ -71,15 +72,22 @@ export async function exportApp(userId) {
   return { path, name: path.split('/').pop(), size: (await stat(path)).size, counts, cleanUp: () => rm(dir, { recursive: true, force: true }) };
 }
 
-/** The rows of a copy, one by one, so a big one never sits in memory. A copy that is damaged or breaks off is an error. */
-export async function* rowsOf(stream) {
+/** Unpacks a copy that still is packed. Safari on a Mac unpacks what it downloads, so the copy somebody kept can be plain text already. */
+async function unpacked(stream) {
+  const first = await new Promise((done, no) => { stream.once('error', no); stream.once('end', () => done(null)); stream.once('readable', () => done(stream.read())); });
+  if (!first) return Readable.from([]);
+  stream.unshift(first); if (first[0] !== 0x1f || first[1] !== 0x8b) return stream;
+  const zip = createGunzip(); stream.on('error', (err) => zip.destroy(err)); return stream.pipe(zip);
+}
+/** The rows of a copy, one by one, so a big one never sits in memory. A copy that is damaged or breaks off is an error. `head` hears when it was made. */
+export async function* rowsOf(stream, { head } = {}) {
   const no = (message) => Object.assign(new Error(message), { status: 400 });
-  let checked = false; let ended = false; const unzipped = createGunzip(); stream.on('error', (err) => unzipped.destroy(err)); stream.pipe(unzipped);
+  let checked = false; let ended = false;
   try {
-    for await (const line of createInterface({ input: unzipped, crlfDelay: Infinity })) {
+    for await (const line of createInterface({ input: await unpacked(stream), crlfDelay: Infinity })) {
       if (!line) continue;
       const o = JSON.parse(line);
-      if (!checked) { if (!o.total_recall_backup) throw no('This is not a Total Recall backup.'); checked = true; continue; }
+      if (!checked) { if (!o.total_recall_backup) throw no('This is not a Total Recall backup.'); checked = true; head?.(o); continue; }
       if (o.end) { ended = true; continue; }
       yield o;
     }

@@ -49,8 +49,9 @@ Where the guards end: commands run with the same rights as your agent. A program
 
 | Folder or file | What it does |
 |---|---|
-| `server/setup.js` | The ten steps, and what each one can see from here |
-| `server/audit/` | The audit of every step: `tests.js` holds the tests, `index.js` runs them and lets Claude or Codex sign off |
+| `server/setup.js` | The ten steps |
+| `server/audit/` | The audits: `tests.js` for the steps, `extra.js` for your copies, your mail and its address. `index.js` runs them |
+| `server/secondapp.js` | An empty app that tries out your copy, then goes |
 | `agent/plugins/ask-first/` | Asks before a command deletes or sends, and puts lost files back |
 | `server/health.js` | System check |
 | `server/chat.js`, `hermes.js` | Sending, following and stopping answers |
@@ -58,8 +59,8 @@ Where the guards end: commands run with the same rights as your agent. A program
 | `server/practice.js`, `bringback.js` | Taking things out, and back |
 | `server/mcp.js`, `oauth.js` | The door for your agent and your other AIs |
 | `server/apps.js`, `oks.js` | Connected apps, and the OK that only you can give |
-| `server/when.js`, `day.js` | Turns "tomorrow at 9am" into a schedule, or says why it can't |
-| `server/room.js`, `undo.js` | Is there room left, and did anything have to be put back |
+| `server/when.js`, `day.js` | Turns "tomorrow at 9am" into a schedule |
+| `server/room.js`, `undo.js` | Room left, and what had to be put back |
 | `server/builder.js` | The door for the AI that helps you build |
 | `server/plan.js` | Turns your answers into `SOUL.md` and `HERMES.md` |
 | `server/jobs.js`, `backup.js` | Quiet work and nightly copies |

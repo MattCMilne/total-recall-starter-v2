@@ -65,7 +65,7 @@ test('the program page sees which steps are done, and nothing else', opts, async
   const as = (path) => fetch(t.base + path, { headers: { authorization: `Bearer ${key}`, origin: 'https://app.aicommandcenter.io' } });
   const seen = await as('/builder/progress');
   assert.equal(seen.headers.get('access-control-allow-origin'), '*');
-  assert.deepEqual(Object.keys(await seen.json()).sort(), ['agent', 'done', 'next', 'of']);
+  const says = await seen.json(); assert.deepEqual(Object.keys(says).sort(), ['agent', 'done', 'extra', 'next', 'of']); assert.deepEqual([...says.done, ...says.extra].filter((x) => !/^[a-z]{2,9}$/.test(x)), [], 'names of audits, and nothing they saw');
   for (const door of ['/builder/status', '/builder/people', '/builder/plan', '/mcp', '/api/home', '/api/ok/00000000-0000-4000-8000-000000000000']) assert.ok([401, 405].includes((await as(door)).status), door);
   assert.equal((await fetch(`${t.base}/builder/progress`)).status, 401);
 });

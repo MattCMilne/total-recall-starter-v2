@@ -31,7 +31,7 @@ What it costs you each month: about $10 to $20 at Railway for the three pieces, 
 - **Jobs that run while you sleep** can look things up and prepare things. What they want to do in a connected app waits for you in the app. A command that sends or deletes gets a no. A job that needs something of yours to look something up, like a key in a web address, asks you once: may this job use this site? You can take that back under Connections.
 - **Answers** open nothing by themselves. A picture from somewhere else is a link you can press.
 - Passwords and keys are taken out of everything you save.
-- A copy of your app and your agent is made every night. You can download both, and load them into a new one.
+- A copy of your app and your agent is made every night. You can download both, and load them into a new one. System check tries them out for you in a second, empty app.
 
 ## For the curious
 

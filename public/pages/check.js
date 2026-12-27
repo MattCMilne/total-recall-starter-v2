@@ -1,7 +1,7 @@
 // The system check, looked at just now. And the whole audit, for after an update or a move.
 import { h, fill, icon, api, toast, oops, doing, dialog, confirmBox, when, date, plural } from '../ui.js';
 import { setProblems, onLive, refreshSetup, loadChats } from '../app.js';
-import { copyReport } from './audit.js';
+import { auditBox, copyReport } from './audit.js';
 import { kindName } from './library.js';
 
 /** What you removed and a copy still has. Nothing is ticked: you removed it for a reason, or you didn't, and only you know. */
@@ -35,6 +35,8 @@ export async function show(main) {
     try { const r = await api(url, { raw: true, body: f, headers: { 'Content-Type': 'application/octet-stream' } }); toast(r.added ? `Loaded ${Object.values(r.added).reduce((a, b) => a + b, 0).toLocaleString()} things` : 'Your agent moved in', { ms: 7000 }); look(true); if (r.removed?.length) pickBack(r.removed, `You removed ${plural(r.removed.length, 'thing')} since that copy was made. ${r.removed.length === 1 ? 'It stays' : 'They stay'} out, unless you tick ${r.removed.length === 1 ? 'it' : 'them'}.`); } catch (err) { oops(err); } finally { backups().catch(() => {}); }
   };
   const whole = h('section');
+  const trial = auditBox({ key: 'backup' }, { here: '/check', words: { title: 'Do your copies work?', passed: 'Your copies work', go: 'Choose both files', text: 'Save a note with something only you know, press “Back up now” and download both copies. Then choose the two files here. Your app opens a second, empty one next door, loads your copy into it, looks for your note, and throws the second one away. Your own app isn’t touched.' },
+    send: async (files) => { for (const f of files.slice(0, 4)) await api('/api/audit/backup/copy', { raw: true, body: f, headers: { 'Content-Type': 'application/octet-stream' } }); } });
   fill(main, h('div.wrap', h('h1', 'System check'), lead, h('div.row', doing('button.primary', 'Check again', () => look(true), 'Looking…'), doing('button', 'Restart my agent', async () => { const r = await api('/api/setup/restart', { method: 'POST' }); toast(r.ok ? 'It is back' : 'It is taking its time. Check again in a minute.', { ms: 5000 }); await look(true); }, 'Restarting… up to a minute')), list, whole,
     h('section', h('h2', 'Backups'), h('p', 'Every night your app and your agent each keep a copy of the other. Both copies live in your Railway project, so once a month download both and keep them on your own computer. This page reminds you.'), saved,
       h('div.row.wrapy', doing('button', 'Back up now', async () => { const r = await api('/api/backup', { method: 'POST' }); const bad = Object.values(r.result).filter((x) => x !== 'ok'); toast(bad.length ? bad.join(' ') : 'Backed up', { ms: 6000 }); await backups(); await look(true); }, 'Backing up…'),
@@ -43,6 +45,7 @@ export async function show(main) {
           return toast(r.missing ? `What you removed is in none of the ${r.copies} nightly copies. A copy is made every night, so something from today isn’t in one yet.` : 'You removed nothing in the last nine days.', { ms: 8000 });
         }, 'Looking through the copies…'),
         h('a.button', { href: '/api/backup/app', download: '' }, icon('download'), 'Download my app’s copy'), h('a.button', { href: '/api/backup/agent', download: '' }, icon('download'), 'Download my agent’s copy')),
+      trial.el,
       h('details', h('summary', 'Load a copy'), h('p', 'Starting fresh somewhere else, or moving in an agent you already run? Load the copy here.'), h('div.row.wrapy', file('/api/backup/restore', 'Load an app copy (.gz)', '', load), file('/api/agent/restore', 'Load a Hermes backup (.zip)', '', load))))));
   await look(); await backups();
   // The whole thing, one step after the other.
@@ -52,6 +55,6 @@ export async function show(main) {
   fill(whole, h('h2', 'The whole audit'), h('p', 'Every test of every step, one after the other. Good after an update, a new AI model or a move. It takes five to ten minutes and uses a little of your AI plan.'), rows,
     h('div.row.wrapy', doing('button', 'Audit everything', async () => { for (const x of steps) { at = x.key; drawSteps(); await api(`/api/audit/${x.key}`, { method: 'POST' }); while ((await api(`/api/audit/${x.key}`)).running) await new Promise((r) => setTimeout(r, 1500)); await loadSteps(); } at = null; drawSteps(); toast('Done. Red ones say what to do.', { ms: 5000 }); }, 'Auditing. You can leave this open.'), doing('button', 'Copy a report', copyReport, 'Copying…')));
   await loadSteps();
-  const off = onLive((ev) => { if (ev.type === 'back') look().catch(() => {}); });
+  const off = onLive((ev) => { if (ev.type === 'back') look().catch(() => {}); if (ev.type === 'audit' && ev.step === 'backup') trial.show(ev); });
   return { leave: off };
 }

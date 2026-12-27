@@ -62,7 +62,7 @@ export function mountBuilder(app, { publicUrl, wrap, requireBuilder }) {
     const t = await findAccessToken((req.get('authorization') || '').replace(/^Bearer\s+/i, '').trim(), 'progress');
     if (!t?.user) return res.status(401).json({ error: 'Not connected any more.' });
     const s = await setupStatus(t.user);
-    res.set('Cache-Control', 'no-store').json({ agent: s.agent, done: s.steps.filter((x) => x.done).map((x) => x.key), next: s.next, of: s.of });
+    res.set('Cache-Control', 'no-store').json({ agent: s.agent, done: s.steps.filter((x) => x.done).map((x) => x.key), extra: s.extra, next: s.next, of: s.of });
   }));
   // The owner's side of it, inside the app.
   const mine = [loadUser, sameOrigin, requireUser];
@@ -217,6 +217,13 @@ HOW TO HELP
   Some steps end with a question only the owner can answer. They press Yes on the page.
   Tell them in three lines: what passed, what you fixed, what is next. Found something you can't fix? GET /builder/audit is a report they can send for help.
   Asked to audit the whole thing? Do this for all ten, in order.
+  THREE MORE, BESIDE THE TEN. The owner does a part on the page first, then POST the same way. ${base}/builder/status lists the ones that passed under "extra".
+    backup    Get their data back. They save a note with a made-up fact in ${base}/library. On ${base}/check they press Back up now, download both copies,
+              and choose both files under “Do your copies work?”. That starts it: a second, empty app takes the copy in, finds the note, and is thrown away.
+              You can't choose the files for them. No second project and no second bill: it all happens next to their own app.
+    apps      Their mail and calendar, connected on ${base}/connections. In the chat they have their agent send a short mail to their own address,
+              press No the first time and OK the second time.
+    email     Its own address, set up on ${base}/connections. Then they write it two new mails about two different things.
 
 5. EVERYTHING YOU CAN CALL
   Look       GET  /builder/status   /builder/check   /builder/trouble
@@ -239,7 +246,7 @@ HOW TO HELP
              POST /builder/jobs/<id>/run  DELETE /builder/jobs/<id>      once: "tomorrow at 9am", "in 20 minutes". Read the "when" in the answer back to them.
              GET  /builder/skills         GET, PUT /builder/skills/<name> {"content"}
              POST /builder/done {"step":"job"|"mirror","note"}      only these two, when the owner says it is there. Then audit it.
-  Audit      GET, POST /builder/audit/<name>   POST /builder/audit/<name>/sign {"saw":[]}   GET /builder/audit
+  Audit      GET, POST /builder/audit/<name>   (the ten, and backup, apps, email)   POST /builder/audit/<name>/sign {"saw":[]}   GET /builder/audit
 
 6. WHEN THEY ARE DONE
   Tell them what works now, in three lines. Then DELETE /builder/pair, which switches your key off.

@@ -3,6 +3,7 @@
 //   docker run -d -p 5433:5432 -e POSTGRES_PASSWORD=test pgvector/pgvector:pg17
 //   TEST_DATABASE_URL=postgres://postgres:test@localhost:5433/postgres npm test
 import http from 'node:http';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import pg from 'pg';
 
@@ -65,24 +66,49 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     json(res, 404, {});
   });
 
+  // Connected apps. t.box is what is really there: whose mailbox, which mails, which events. A mail to that address lands in it.
+  t.box = { me: OWNER.email, apps: ['gmail'], mails: [], events: [] };
+  const tool = (slug, name, input = {}, required = []) => ({ slug, name, toolkit: { slug: slug.split('_')[0].toLowerCase() }, tags: [], input_parameters: { type: 'object', required, properties: input } });
+  const TOOLS = [tool('GMAIL_SEND_EMAIL', 'Send email', { recipient_email: { type: 'string' }, body: { type: 'string' } }, ['recipient_email']), tool('GMAIL_FETCH_EMAILS', 'Fetch emails', { query: { type: 'string' } }), tool('GMAIL_SEND_DRAFT', 'Send draft', { draft_id: { type: 'string' } }, ['draft_id'])];
   const composio = await listen(async (req, res) => {
-    const b = JSON.parse((await read(req)).toString() || '{}'); const p = new URL(req.url, 'http://x').pathname.replace('/api/v3.1', '');
-    if (p.startsWith('/connected_accounts')) return json(res, 200, { items: [{ id: 'ca1', status: 'ACTIVE', toolkit: { slug: 'gmail' }, updated_at: new Date().toISOString() }] });
-    if (p.startsWith('/tools/execute/')) { t.left.push([p.split('/').pop(), b.arguments]); if (t.composio) return t.composio(res); return json(res, 200, { successful: true, data: { id: 'm1' } }); }
-    if (p === '/tools/GMAIL_SEND_EMAIL') return json(res, 200, { slug: 'GMAIL_SEND_EMAIL', name: 'Send email', toolkit: { slug: 'gmail' }, tags: [], input_parameters: { type: 'object', required: ['recipient_email'], properties: { recipient_email: { type: 'string' }, body: { type: 'string' } } } });
-    if (p === '/tools/GMAIL_FETCH_EMAILS') return json(res, 200, { slug: 'GMAIL_FETCH_EMAILS', name: 'Fetch emails', toolkit: { slug: 'gmail' }, tags: [], input_parameters: { type: 'object', properties: { query: { type: 'string' } } } });
-    json(res, 404, {});
+    const b = JSON.parse((await read(req)).toString() || '{}'); const u = new URL(req.url, 'http://x'); const p = u.pathname.replace('/api/v3.1', ''); const a = b.arguments || {}; const good = (data) => json(res, 200, { successful: true, data });
+    if (p.startsWith('/connected_accounts')) return json(res, 200, { items: t.box.apps.map((x, i) => ({ id: `ca${i}`, status: x.startsWith('-') ? 'EXPIRED' : 'ACTIVE', toolkit: { slug: x.replace('-', '') }, updated_at: new Date().toISOString() })) });
+    if (p.startsWith('/tools/execute/')) {
+      const slug = p.split('/').pop(); t.left.push([slug, a]); if (t.composio) return t.composio(res, slug, a);
+      const at = (list, name) => list.map((x) => ({ [name]: x }));
+      if (slug === 'GMAIL_GET_PROFILE') return good({ emailAddress: t.box.me }); if (slug === 'OUTLOOK_GET_PROFILE') return good({ response_data: { mail: null, userPrincipalName: t.box.me } }); // Outlook wraps it once more now and then
+      if (slug === 'GMAIL_FETCH_EMAILS' && a.max_results) { const want = /subject:"([^"]*)"/.exec(a.query || '')?.[1]; return good({ messages: at([...t.box.mails].reverse().filter((x) => !want || x.toLowerCase().includes(want.toLowerCase())).slice(0, a.max_results), 'subject') }); }
+      if (slug === 'OUTLOOK_LIST_MESSAGES') return good({ value: at([...t.box.mails].reverse().filter((x) => !a.subject || x === a.subject).slice(0, a.top), 'subject') });
+      if (slug === 'GOOGLECALENDAR_EVENTS_LIST') return good({ items: at(new Date(a.timeMax) > Date.now() + 1000 ? t.box.events : [], 'summary') }); if (slug === 'OUTLOOK_GET_CALENDAR_VIEW') return good({ value: at(new Date(a.end_datetime) > Date.now() + 1000 ? t.box.events : [], 'subject') });
+      if (/SEND_EMAIL$/.test(slug) && (a.recipient_email || a.to) === t.box.me && !t.box.lost) t.box.mails.push(a.subject || '');
+      return good({ id: 'm1' });
+    }
+    if (p === '/tools') return json(res, 200, { items: TOOLS.filter((x) => x.toolkit.slug === u.searchParams.get('toolkit_slug')) });
+    const one = TOOLS.find((x) => p === `/tools/${x.slug}`) || (p === '/tools/OUTLOOK_SEND_EMAIL' && tool('OUTLOOK_SEND_EMAIL', 'Send email', { to: { type: 'string' }, subject: { type: 'string' }, body: { type: 'string' } }, ['to'])); return one ? json(res, 200, one) : json(res, 404, {});
   });
+
+  // The post office: makes an address, tells the app about mail, and takes the answers. t.mail(...) is somebody writing to it.
+  t.answers = []; const stamp = `whsec_${Buffer.from('a stamp for the test post office').toString('base64')}`;
+  const post = await listen(async (req, res) => {
+    const b = JSON.parse((await read(req)).toString() || '{}');
+    if (req.url === '/inboxes') return json(res, 200, { inbox_id: `${b.username}@agentmail.to`, email: `${b.username}@agentmail.to` }); if (req.url === '/webhooks') return json(res, 200, { webhook_id: 'wh1', secret: stamp });
+    if (/\/reply$/.test(req.url)) t.answers.push({ to: decodeURIComponent(req.url.split('/messages/')[1].replace(/\/reply$/, '')), text: b.text }); return json(res, 200, {});
+  });
+  t.mail = async ({ from = OWNER.email, subject = 'Hello', text = 'Hi', thread = `th${++n}`, id = `m${++n}`, checks = { dmarc: 'pass' } }) => {
+    const raw = JSON.stringify({ event_type: 'message.received', event_id: id, message: { message_id: id, thread_id: thread, inbox_id: 'ruby@agentmail.to', from, subject, text, authentication_results: checks } }); const at = Math.floor(Date.now() / 1000);
+    const mark = crypto.createHmac('sha256', Buffer.from(stamp.slice(6), 'base64')).update(`${id}.${at}.${raw}`).digest('base64');
+    return (await fetch(`${t.base}/webhooks/email`, { method: 'POST', headers: { 'svix-id': id, 'svix-timestamp': String(at), 'svix-signature': `v1,${mark}` }, body: raw })).json();
+  };
 
   const probe = await listen(async () => {}); const port = probe.address().port; await new Promise((r) => probe.close(r));
   t.base = `http://127.0.0.1:${port}`; t.agentUrl = at(agent);
   // Nothing from your own shell gets in, except what Node and Postgres need.
   const mine = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG', 'NODE_EXTRA_CA_CERTS'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
   const all = { ...mine, PORT: port, DATABASE_URL: DB, DATABASE_SSL: process.env.TEST_DATABASE_SSL || 'off', DATABASE_SCHEMA: schema, EMBEDDINGS: 'off', AGENT_KEY, HERMES_API_URL: at(agent), HERMES_API_KEY: 'k', HERMES_ADMIN_URL: admin ? at(door) : '', HERMES_ADMIN_TOKEN: admin ? 'door-token' : '',
-    OWNER_EMAIL: OWNER.email, OWNER_PASSWORD: OWNER.password, COMPOSIO_API_URL: at(composio), COMPOSIO_API_KEY: 'ak_test_key_123456', COMPOSIO_USER_ID: 'owner', DATABASE_DISK_GB: '100', ...env };
+    OWNER_EMAIL: OWNER.email, OWNER_PASSWORD: OWNER.password, COMPOSIO_API_URL: at(composio), COMPOSIO_API_KEY: 'ak_test_key_123456', COMPOSIO_USER_ID: 'owner', AGENTMAIL_API_URL: at(post), DATABASE_DISK_GB: '100', ...env };
   let app;
   t.start = async () => {
-    app = spawn(process.execPath, ['server/index.js'], { env: all }); app.stdout.on('data', (d) => { t.log += d; }); app.stderr.on('data', (d) => { t.log += d; });
+    app = spawn(process.execPath, ['server/index.js'], { env: all }); t.pid = app.pid; app.stdout.on('data', (d) => { t.log += d; }); app.stderr.on('data', (d) => { t.log += d; });
     for (let i = 0; i < 80; i++) { try { if ((await fetch(`${t.base}/healthz`)).ok) return; } catch { /* starting */ } await sleep(250); }
     throw new Error(`The app did not start:\n${t.log}`);
   };
@@ -117,6 +143,6 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
   t.settled = async (chat) => { for (let i = 0; i < 100; i++) { const m = (await t.api('GET', `/api/conversations/${chat}`)).json.messages.at(-1); if (m && m.role === 'assistant' && ['done', 'failed', 'stopped'].includes(m.status)) return m; await sleep(80); } throw new Error('no answer'); };
   t.say = async (chat, text) => { const r = await t.api('POST', `/api/conversations/${chat}/messages`, { text }); if (r.status !== 202) throw new Error(JSON.stringify(r.json)); return t.settled(chat); };
   t.sql = async (text, params) => { const c = new pg.Client({ connectionString: DB, ssl: process.env.TEST_DATABASE_SSL === 'on' ? { rejectUnauthorized: false } : false, options: `-c search_path=${schema},public` }); await c.connect(); try { return (await c.query(text, params)).rows; } finally { await c.end(); } };
-  t.stop = async () => { await t.kill(); for (const s of [agent, door, composio]) { s.close(); s.closeAllConnections?.(); } await t.sql(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); };
+  t.stop = async () => { await t.kill(); for (const s of [agent, door, composio, post]) { s.close(); s.closeAllConnections?.(); } await t.sql(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); };
   await t.start(); return t;
 }

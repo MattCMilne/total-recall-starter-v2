@@ -61,8 +61,10 @@ export async function setupStatus(user, { fresh = false } = {}) {
     return { n: i + 1, key, title, works, done: works && passed, now: works && !passed ? `${now} ${left}` : now, audit: a ? { ok: passed, at: a.at, by: a.by, failed: a.tests.filter((t) => t.state === 'bad').length, asks: a.passed && !a.ok, signed: a.signed?.by || null } : null };
   });
   const next = steps.find((x) => !x.done && !m.skipped?.includes(x.key));
+  // Audits that belong to a page instead of a step (audit/extra.js). Another address of its own is another audit.
+  const extra = ['backup', 'apps', 'email'].filter((key) => stands(audits[key], key === 'email' ? mail.address : null));
   return {
-    agent: name, waking: back, owner: plan?.owner?.name || user.name || '', steps, next: next?.key || null, done: steps.filter((x) => x.done).length, of: steps.length, skipped: m.skipped || [],
+    agent: name, waking: back, owner: plan?.owner?.name || user.name || '', steps, next: next?.key || null, done: steps.filter((x) => x.done).length, of: steps.length, extra, skipped: m.skipped || [],
     brain: { provider: s.model?.provider || null, model: s.model?.model || null, chatgpt: Boolean(s.model?.chatgptSignedIn), test: brain ? { ok: brain.ok, ms: brain.ms, at: brain.at, error: brain.error || null } : null, backup: brain?.backup || null },
     phone: s.phone, email: mail, jobs: s.jobs.map(({ prompt, ...j }) => j), plan, backups: { app: backups.lastGoodApp, agent: backups.lastGoodAgent },
   };

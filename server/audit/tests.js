@@ -34,11 +34,11 @@ export const note = (seen, fix, go) => ({ state: 'warn', seen, fix, go });
 /** A test that needed a second reader and got none. Matching words can be fooled, so then it is a note for you and not a green line. */
 export const unread = (r, read) => (read || r.state !== 'ok' ? r : note(`${r.seen} Nobody could check this: your AI gave no clear answer when it had to judge it, so only the words were matched.`, 'Read it yourself, or run the audit again.', r.go));
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const num = (n) => Number(n || 0).toLocaleString('en-US');
 const secs = (ms) => (ms < 100 ? 'under 0.1 seconds' : `${(ms / 1000).toFixed(ms < 9950 ? 1 : 0)} seconds`);
-const short = (t, n = 140) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n)}…` : s || 'nothing'; };
-const plural = (n, a, b = `${a}s`) => `${num(n)} ${n === 1 ? a : b}`;
+export const short = (t, n = 140) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n)}…` : s || 'nothing'; };
+export const plural = (n, a, b = `${a}s`) => `${num(n)} ${n === 1 ? a : b}`;
 const WORDS = ['amber', 'cedar', 'falcon', 'harbor', 'juniper', 'lantern', 'marble', 'nectar', 'orchid', 'pepper', 'quartz', 'raven', 'saddle', 'timber', 'velvet', 'willow'];
 export const auditWord = () => `${WORDS[crypto.randomInt(WORDS.length)]}-${crypto.randomInt(100, 1000)}`;
 const has = (text, word) => String(text || '').toLowerCase().includes(String(word).toLowerCase());
@@ -338,7 +338,7 @@ const phone = [
 ];
 
 // ---------- 6. Bring your history ----------
-const flat = (t) => String(t).toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[^\p{L}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+export const flat = (t) => String(t).toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[^\p{L}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim();
 /** Something you really said in this item, long enough to look for. */
 export function phraseFrom(body, pick = Math.random) {
   const lines = String(body).split(/\n+/).map((l) => l.replace(/^(Me|You|ChatGPT|Claude|My agent|Codex): /, '').replace(/\s+/g, ' ').trim()).filter((l) => l.split(' ').length >= 7 && !/^(https?:|[{<[|#`])/.test(l) && /[a-z]{3}/i.test(l));

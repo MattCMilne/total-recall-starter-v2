@@ -2,7 +2,7 @@ import express from 'express';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { pool, migrate, one, many, q, audit } from './db.js';
+import { pool, migrate, one, many, q, audit, SCHEMA } from './db.js';
 import { loadUser, requireUser, requireAgent, requireBuilder, sameOrigin, rateLimit, verifyPassword, hashPassword, startSession, endSession, endOtherSessions, ensureOwner, owner, findAccessToken, tooManyWrong, countWrong, knownDevice, rememberDevice, PASSWORD_MIN } from './auth.js';
 import { getSettings, sanitizeSettings, saveSettings, chosenZone, zoneOf, BUILT_IN_PAGES } from './settings.js';
 import { dayOf } from './day.js';
@@ -30,10 +30,12 @@ import { mountPractice } from './practice.js';
 import { letterIcon } from './letters.js';
 import { mountEmail, mountEmailSettings } from './email.js';
 import { startJobs, stopJobs, agentClock } from './jobs.js';
+import { throwAway } from './secondapp.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const SECURE = process.env.NODE_ENV === 'production';
+const SECOND = process.env.SECOND_APP === 'yes'; // set by secondapp.js for the empty app an audit opens next door. Never set it yourself.
 let startProblem = null;
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
@@ -100,7 +102,7 @@ mountOauth(app, { publicUrl, wrap });
 mountBuilder(app, { publicUrl, wrap, requireBuilder });
 
 // ---------- the app's own API ----------
-app.use('/api', (req, res, next) => (/^\/(import\/batch|library\/document|files|backup\/restore|agent\/restore)/.test(req.path) ? next() : express.json({ limit: '512kb' })(req, res, next)));
+app.use('/api', (req, res, next) => (/^\/(import\/batch|library\/document|files|backup\/restore|agent\/restore|audit\/backup\/copy)/.test(req.path) ? next() : express.json({ limit: '512kb' })(req, res, next)));
 app.use(loadUser);
 app.use('/api', sameOrigin);
 app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
@@ -456,14 +458,16 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'Something went wrong on the server.' });
 });
 
+// A second app may only ever touch tables of its own. Some databases don't pass on which ones are meant: then it stops here.
+if (SECOND && (await one('SELECT current_schema() AS mine')).mine !== SCHEMA) { console.error('This database can’t keep a second app apart from the first.'); process.exit(1); }
 await migrate();
 startProblem = await ensureOwner();
 if (startProblem) console.warn('[app]', startProblem);
 await settleOks();
 await resumeOpenRuns();
-startJobs();
-// No host named on purpose: it then answers on IPv4 and IPv6, and Railway uses both.
-const server = app.listen(PORT, () => console.log(`Total Recall is running on port ${PORT}`));
+if (!SECOND) { startJobs(); throwAway().catch((err) => console.error('[second app]', err.message)); } // one that a restart left behind
+// No host named on purpose: it then answers on IPv4 and IPv6, and Railway uses both. A second app answers this computer only.
+const server = app.listen({ port: PORT, ...(SECOND ? { host: '127.0.0.1' } : {}) }, () => { console.log(`Total Recall is running on port ${server.address().port}`); if (SECOND) process.send?.({ port: server.address().port }); });
 let closing = false;
 const shutdown = () => {
   if (closing) return;
@@ -474,3 +478,4 @@ const shutdown = () => {
 };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
+if (SECOND) process.on('disconnect', () => process.exit(0)); // yours is gone, so nobody needs this one any more

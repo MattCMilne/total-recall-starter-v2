@@ -11,7 +11,7 @@ if (!url) {
 // Railway's private address needs no TLS. Public addresses do.
 const needsTls = !/localhost|127\.0\.0\.1|\.railway\.internal|@(postgres|db|pg)[:/]/i.test(url) && process.env.DATABASE_SSL !== 'off';
 // The app keeps its tables in its own Postgres schema, so it can share a database without name clashes.
-const SCHEMA = (process.env.DATABASE_SCHEMA || 'tr_app').replace(/[^a-z0-9_]/gi, '') || 'tr_app';
+export const SCHEMA = (process.env.DATABASE_SCHEMA || 'tr_app').replace(/[^a-z0-9_]/gi, '') || 'tr_app';
 export const pool = new pg.Pool({
   connectionString: url,
   ssl: needsTls ? { rejectUnauthorized: false } : undefined,

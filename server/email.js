@@ -11,6 +11,7 @@ import { getSettings } from './settings.js';
 import { sendMessage, onReply } from './chat.js';
 import { saveFile, MAX_FILE } from './files.js';
 import { publish } from './live.js';
+import { saveAudit } from './audit/store.js';
 import { renderMarkdown } from '../public/markdown.js';
 
 const API = () => (process.env.AGENTMAIL_API_URL || 'https://api.agentmail.to/v0').replace(/\/+$/, '');
@@ -177,6 +178,7 @@ export function mountEmailSettings(app, { publicUrl, wrap }) {
     const c = await readLocked(req.user.id, 'email');
     if (c?.key && c.hook) await call(c.key, 'DELETE', `/webhooks/${encodeURIComponent(c.hook)}`).catch(() => {});
     await q(`DELETE FROM kv WHERE user_id = $1 AND key IN ('email', 'email_others')`, [req.user.id]);
+    await saveAudit(req.user.id, 'email', null);
     await audit(req.user.id, 'email.off');
     res.json({ on: false });
   }));

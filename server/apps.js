@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { q, audit } from './db.js';
 import { saveLocked, readLocked } from './secrets.js';
 import { askOwner, waitFor, told } from './oks.js';
+import { saveAudit } from './audit/store.js';
 
 const BASE = process.env.COMPOSIO_API_URL || 'https://backend.composio.dev';
 const bad = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -41,11 +42,13 @@ export async function connectApps(userId, key) {
   const before = await readLocked(userId, 'apps');
   await saveLocked(userId, 'apps', { key: k, user: before?.user || process.env.COMPOSIO_USER_ID || `owner-${crypto.randomUUID()}`, at: new Date().toISOString() }, ['key']);
   looked.at = 0;
+  if (before?.key !== k) await saveAudit(userId, 'apps', null); // another account is another audit
   await audit(userId, 'apps.connect');
 }
 export async function disconnectApps(userId) {
   await q(`DELETE FROM kv WHERE user_id = $1 AND key = 'apps'`, [userId]);
   looked.at = 0;
+  await saveAudit(userId, 'apps', null);
   await audit(userId, 'apps.disconnect');
 }
 
@@ -144,7 +147,7 @@ export async function findAppTools(userId, { app, task }) {
   if (!slug) return { connected_apps: linked, note: app ? `${app} is not connected. The owner can connect it in the app, under Connections.` : 'Say which app.' };
   const a = await need(userId);
   const r = await call(a.key, 'GET', `/api/v3.1/tools?${new URLSearchParams({ toolkit_slug: slug, query: String(task || '').slice(0, 200), limit: '8', include_deprecated: 'false' })}`);
-  return { app: slug, tools: (r.items || []).filter((t) => !t.is_deprecated).slice(0, 8).map(shape).map((t) => ({ tool: t.slug, does: t.about.slice(0, 220), input: needs(t), owner_must_ok: asksFirst(t) })) };
+  return { app: slug, tools: (r.items || []).filter((t) => !t.is_deprecated && !UNREAD.test(t.slug)).slice(0, 8).map(shape).map((t) => ({ tool: t.slug, does: t.about.slice(0, 220), input: needs(t), owner_must_ok: asksFirst(t) })) };
 }
 
 const known = new Map();
@@ -168,6 +171,7 @@ export function describe(t, input) {
   return plain(`${t.appTitle}: ${t.title.toLowerCase()}\n\n${lines.join('\n')}`.trim());
 }
 
+const UNREAD = /_SEND_DRAFTS?$/; // it takes a draft's number and nothing else, so you would say OK to words you can't see
 const MAX = 24_000;
 const TALK = 10 * 60_000; // in a chat of this app you are probably looking at the slip, so your agent waits for you
 /** Does one thing in one app. Whatever needs your OK is handed to oks.js, and the agent hears how that ended. */
@@ -176,6 +180,7 @@ export async function useAppTool(userId, { tool, input: given }, { link, hold } 
   if (!/^[A-Z0-9_]{3,120}$/.test(slug)) throw bad('Take the tool name from app_find.');
   if (given !== undefined && (typeof given !== 'object' || Array.isArray(given) || given === null)) throw bad('input must be an object.');
   const { __from_chat: from, ...input } = given || {}; // which chat this came from, added on the agent's side. It never goes to the app.
+  if (UNREAD.test(slug)) throw bad('The owner would only see the number of that draft, not its words. Use the tool that sends a message, with the whole text in it.');
   const a = await need(userId);
   const t = await definition(a, slug);
   const missing = [...t.must].filter((k) => input[k] === undefined);
@@ -195,6 +200,13 @@ export async function useAppTool(userId, { tool, input: given }, { link, hold } 
   }
 }
 
+/** The whole answer of something that only looks, for the audit. Anything that needs your OK is refused here. */
+export async function lookUp(userId, slug, input = {}) {
+  if (asksFirst({ slug, app: slug.split('_')[0].toLowerCase() }, input)) throw bad(`${slug} does more than look.`);
+  const a = await need(userId); const r = await call(a.key, 'POST', `/api/v3.1/tools/execute/${encodeURIComponent(slug)}`, { user_id: a.user, arguments: input }, 60000);
+  if (r.successful === false) throw bad(String(r.error || 'The app refused it.').slice(0, 300));
+  return r.data ?? null;
+}
 /** Runs it. Called for what only looks, and by your own OK. */
 export async function runAppTool(userId, slug, input) {
   const a = await need(userId);

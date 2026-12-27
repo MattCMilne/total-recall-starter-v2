@@ -2,6 +2,18 @@
 
 Deploy a fresh one first and finish step 1 and 2. Then bring your things over. Nothing old is changed or removed, so you can compare before you switch.
 
+## After a bad day: everything back from your own two copies
+
+Is the project on Railway gone, or broken beyond repair? You have the two files you downloaded on System check.
+
+1. Deploy a fresh one and finish step 1 and 2 of Setup.
+2. System check, Backups, **Load a copy**. First the copy of your app (`.gz`, or `.ndjson` when Safari unpacked it). Your chats, library, people and tasks are there again.
+3. In the same place, load the copy of your agent (`.zip`). It restarts once, with its memory, personality, skills and jobs. Connect its AI account again in Setup, step 2.
+4. Connect your phone, your apps and its email address again. Their keys are in neither copy, on purpose.
+5. Go through “The whole audit” on System check.
+
+Try your copies before you need them: on System check, under Backups, **Do your copies work?** It loads them into a second, empty app next to yours, finds your newest note there, and throws the second one away.
+
 ## An agent you already run (Hermes)
 
 1. On the machine it runs on now: `hermes backup`. It makes one zip.
