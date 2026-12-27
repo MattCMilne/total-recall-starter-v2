@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { TextReader, Uint8ArrayWriter, ZipWriter, configure } from '@zip.js/zip.js';
+import { TextReader, Uint8ArrayReader, Uint8ArrayWriter, ZipWriter, configure } from '@zip.js/zip.js';
 import { startApp, opts, sleep, DB, OWNER } from './kit.js';
 import { screen, canShow } from './screen.js';
 
@@ -76,6 +76,14 @@ test('a second app answers this computer and nobody else, stops with the one tha
     const gone = new Promise((r) => c.once('exit', r)); c.disconnect(); await Promise.race([gone, sleep(5000)]); assert.equal(c.exitCode, 0);
   } finally { c.kill('SIGKILL'); await sleep(100); await t.sql(`DROP SCHEMA IF EXISTS "${t.schema}_third" CASCADE`); }
 });
+test('a big copy of your agent is read from the disk, piece by piece, and never has to fit into memory', { ...opts, skip: opts.skip || !existsSync('/proc/self/status') }, async () => {
+  const most = () => Number(/VmHWM:\s+(\d+)/.exec(readFileSync(`/proc/${t.pid}/status`, 'utf8'))[1]) / 1024; const size = 160 * 1024 ** 2;
+  const w = new ZipWriter(new Uint8ArrayWriter(), { level: 0 }); for (const [n, x] of [['SOUL.md', 'You are Ruby.'], ['config.yaml', 'model: x']]) await w.add(n, new TextReader(x)); await w.add('sessions/long.db', new Uint8ArrayReader(new Uint8Array(size).map((_, i) => i * 31 + (i >> 8))));
+  const zip = Buffer.from(await w.close()); assert.equal((await send(zip)).status, 200); const before = most();
+  const a = await tries(await mine()); assert.equal(a.tests.find((x) => x.key === 'agent').state, 'ok', JSON.stringify(a.tests)); const more = most() - before;
+  assert.ok(more < 120, `it took ${Math.round(more)} MB more to read a copy of ${size / 1024 ** 2} MB`);
+});
+
 test('only what carries its mark is thrown away', opts, async () => {
   await t.sql(`CREATE SCHEMA "${t.schema}_second"`); await t.sql(`CREATE TABLE "${t.schema}_second".letters (x int)`);
   try { const a = await tries(await mine(), await agentZip()); assert.equal(a.of('second').state, 'bad'); assert.equal((await t.sql(`SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = '${t.schema}_second'`))[0].n, 1, 'somebody else’s table is still there'); assert.equal((await t.audit('backup')).of('both').state, 'bad', 'and your files are not left lying around'); } finally { await t.sql(`DROP SCHEMA "${t.schema}_second" CASCADE`); }

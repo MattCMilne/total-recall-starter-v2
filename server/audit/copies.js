@@ -1,10 +1,10 @@
 // The two copies from your own computer, here for as long as their audit takes, one hour at the most. Then they are gone again.
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdtemp, open, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, open, rm, stat } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BlobWriter, Uint8ArrayReader, ZipReader, configure } from '@zip.js/zip.js';
+import { Reader, ZipReader, configure } from '@zip.js/zip.js';
 
 configure({ useWebWorkers: false });
 const here = {}; // app and agent: { path, size, dir, timer }
@@ -27,12 +27,16 @@ export async function takeCopy(stream) {
 }
 export const readCopy = (copy) => createReadStream(copy.path);
 
-/** Every file in your agent's copy, read to its end and held against its own checksum. */
+/** A zip on the disk, read piece by piece. A copy can grow bigger than the memory your app has. */
+class FromDisk extends Reader {
+  constructor(file, size) { super(); this.file = file; this.size = size; }
+  async readUint8Array(at, length) { const { buffer, bytesRead } = await this.file.read(new Uint8Array(length), 0, length, at); return buffer.subarray(0, bytesRead); }
+}
+/** Every file in your agent's copy, read to its end and held against its own checksum. Nothing of it is kept. */
 export async function openAgentCopy(copy) {
-  if (copy.size > 400 * 1024 ** 2) throw bad('It is too big to look into here.');
-  const zip = new ZipReader(new Uint8ArrayReader(new Uint8Array(await readFile(copy.path))), { checkSignature: true }); const names = [];
+  const file = await open(copy.path); const zip = new ZipReader(new FromDisk(file, copy.size), { checkSignature: true }); const names = [];
   try {
-    for (const e of await zip.getEntries()) { if (e.directory) continue; await e.getData(new BlobWriter()); names.push(e.filename); }
-  } catch (err) { throw bad(`It is damaged${names.length ? ` after ${names.length} files` : ''}.`); } finally { await zip.close().catch(() => {}); }
+    for (const e of await zip.getEntries()) { if (e.directory) continue; await e.getData(new WritableStream({ write() {} })); names.push(e.filename); }
+  } catch { throw bad(`It is damaged${names.length ? ` after ${names.length} files` : ''}.`); } finally { await zip.close().catch(() => {}); await file.close(); }
   return names;
 }
