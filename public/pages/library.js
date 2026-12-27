@@ -1,7 +1,8 @@
 // Everything your agent can look up: past chats, documents, notes and dated facts.
-import { h, fill, icon, api, toast, oops, field, dialog, confirmBox, date, day, today, when, num, plural, md, empty } from '../ui.js';
-import { go, onLive, agentName } from '../app.js';
+import { h, fill, icon, api, toast, oops, doing, field, dialog, confirmBox, date, day, today, when, num, plural, md, empty } from '../ui.js';
+import { go, onLive, agentName, loadChats } from '../app.js';
 import { dropped } from '../import/parts.js';
+import { samsFiles } from '../import/practice.js';
 
 const KIND = { chatgpt: 'ChatGPT', claude: 'Claude', 'claude-code': 'Claude Code', codex: 'Codex', chat: 'My agent', note: 'Note', document: 'Document', meeting: 'Meeting', email: 'Email', text: 'Texts', web: 'Web page', gemini: 'Gemini', grok: 'Grok', other: 'Could not be read' };
 export const kindName = (k) => KIND[k] || k;
@@ -17,6 +18,7 @@ export async function show(main, id, params) {
   const drop = h('div.wrap', h('div.title-row', h('h1', 'Library'), h('div.row', h('button', { onclick: note }, icon('pencil'), 'Write a note'), h('button.primary', { onclick: bring }, icon('upload'), 'Bring things in'))), h('div.search-row', icon('search'), q, kind), out);
   fill(main, drop);
   let timer = null; let turn = 0;
+  let samIn = true; // practice files are in, or nobody looked yet
   let first = null; // the box of the very first import. It keeps its report while the library fills in underneath.
 
   async function search(tries = 0) {
@@ -29,26 +31,46 @@ export async function show(main, id, params) {
     const waking = Boolean(r.waking) && tries < 15; if (waking) timer = setTimeout(() => search(tries + 1), 1000);
     if (waking && !r.results.length && !r.facts.length) return fill(out, h('p.loading', h('i.dot.live'), 'Search is waking up. That takes a few seconds.'));
     fill(out, r.facts.length ? h('div.facts', r.facts.map((f) => h('div.fact', h('strong', f.subject), h('span', f.statement), h('small', `true since ${day(f.as_of)}`)))) : null,
-      r.results.length ? h('div.rows', r.results.map((x) => h('button.item.hit', { onclick: () => open(x.id, text, again) }, h('span.grow', h('strong', x.title), h('span.snip', x.snippet.replace(/\s+/g, ' ')), h('small', [kindName(x.kind), x.project, dayOf(x)].filter(Boolean).join(', ')))))) : empty('Nothing found', `Try other words, or ask ${agentName()}: it searches several ways at once.`, h('button', { onclick: () => go(`/chat?say=${encodeURIComponent(`Look in my library: ${text}`)}`) }, `Ask ${agentName()}`)),
+      r.results.length ? h('div.rows', r.results.map((x) => h('button.item.hit', { onclick: () => open(x.id, text, again) }, h('span.grow', h('strong', x.title), h('span.snip', x.snippet.replace(/\s+/g, ' ')), h('small', [x.practice ? 'Practice' : '', kindName(x.kind), x.project, dayOf(x)].filter(Boolean).join(', ')))))) : empty('Nothing found', `Try other words, or ask ${agentName()}: it searches several ways at once.`, h('button', { onclick: () => go(`/chat?say=${encodeURIComponent(`Look in my library: ${text}`)}`) }, `Ask ${agentName()}`)),
       waking ? h('p.note', h('i.dot.live'), 'So far by exact words. Search by meaning is waking up.') : r.waking ? h('p.note', 'Only exact words were searched this time. Search by meaning did not wake up. Try again in a few minutes.') : null,
       h('p.note', `${plural(r.results.length, 'result')} in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} seconds`}`));
   }
   async function overview() {
-    const [s, recent, facts] = await Promise.all([api('/api/library'), api(`/api/library/recent${kind.value ? `?kind=${kind.value}` : ''}`), api('/api/facts')]);
-
-    if (kind.options.length === 1) for (const k of s.kinds) kind.append(h('option', { value: k.kind }, `${kindName(k.kind)} (${num(k.n)})`));
-    if (!s.sources && !facts.length) return fill(out, first ||= bringPanel({ after: overview }));
-    fill(out, first, h('p.lead', `${plural(s.sources, 'thing')} saved, from ${date(s.oldest)} to ${date(s.newest)}.`), s.meaning.on && s.meaning.waiting > 50 ? h('p.note', h('i.dot.live'), `Getting ${num(s.meaning.waiting)} pieces ready for search by meaning. You can already search by words.`) : null,
+    const [s, recent, facts, sam] = await Promise.all([api('/api/library'), api(`/api/library/recent${kind.value ? `?kind=${kind.value}` : ''}`), api('/api/facts'), api('/api/practice')]);
+    samIn = sam.on; const chosen = kind.value; fill(kind, h('option', { value: '' }, 'Everything'), s.kinds.map((k) => h('option', { value: k.kind }, `${kindName(k.kind)} (${num(k.n)})`))); kind.value = s.kinds.some((k) => k.kind === chosen) ? chosen : '';
+    if (!s.sources && !facts.length) return fill(out, first ||= bringPanel({ after: overview, practice: !sam.on }));
+    fill(out, sam.on ? practiceBar(sam) : null, first, h('p.lead', `${plural(s.sources, 'thing')} saved, from ${date(s.oldest)} to ${date(s.newest)}.`), s.meaning.on && s.meaning.waiting > 50 ? h('p.note', h('i.dot.live'), `Getting ${num(s.meaning.waiting)} pieces ready for search by meaning. You can already search by words.`) : null,
       s.feeds.length ? h('section', h('h2', 'Feeds'), h('div.rows', s.feeds.map((f) => h('div.item', h(`i.dot.${f.quiet ? 'warn' : 'ok'}`), h('span.grow', h('strong', f.title), h('small', f.last_error || `Last heard from ${when(f.last_run_at) || 'never'}`)))))) : null,
       facts.length ? h('section', h('h2', 'True right now', h('button.ghost.round', { 'aria-label': 'Add a fact', onclick: () => fact(overview) }, icon('plus'))), h('div.rows', facts.slice(0, 12).map((f) => h('div.item', h('span.grow', h('strong', f.subject), h('small', f.statement)), h('small', day(f.as_of)), h('button.ghost.round', { 'aria-label': 'Remove', onclick: async () => { if (await confirmBox('Remove this fact?', `${f.subject}: ${f.statement}`, 'Remove')) { await api(`/api/facts/${f.id}`, { method: 'DELETE' }).catch(oops); overview(); } } }, icon('x')))))) : null,
-      h('section', h('h2', 'Lately'), h('div.rows', recent.map((x) => h('button.item', { onclick: () => open(x.id, '', again) }, h('span.grow', h('strong', x.title || 'Untitled'), h('small', [kindName(x.kind), x.project].filter(Boolean).join(', '))), h('small', dayOf(x)))))),
-      s.imports.length ? h('details', h('summary', 'What you brought in'), h('div.rows', s.imports.map((i) => h('div.item', h(`i.dot.${i.replaced ? '' : i.status === 'failed' || i.odd || i.broken || i.absent?.length ? 'bad' : i.status !== 'done' || i.failed || i.guessed || i.first ? 'warn' : 'ok'}`), h('span.grow', h('strong', `${kindName(i.kind)}: ${i.label}`), h('small', [`${num(i.added)} new`, `${num(i.skipped + i.updated)} already here`, i.empty ? `${num(i.empty)} had nothing in them` : '', i.odd ? `${num(i.odd)} not understood` : '', i.broken ? `${plural(i.broken, 'file')} could not be read to the end` : '', i.absent?.length ? `${i.absent.map((n) => `“${n}”`).join(', ')} not here yet` : '', i.failed ? `${num(i.failed)} failed` : '', i.removed_secrets ? `${num(i.removed_secrets)} passwords and numbers taken out` : ''].filter(Boolean).join(', ')), ...(i.replaced ? [h('small', 'A newer file took its place.')] : i.problems.slice(0, 6).map((p) => h('small', p)))), h('small', when(i.created_at)))))) : null);
+      h('section', h('h2', 'Lately'), h('div.rows', recent.map((x) => h('button.item', { onclick: () => open(x.id, '', again) }, h('span.grow', h('strong', x.title || 'Untitled'), h('small', [x.practice ? 'Practice' : '', kindName(x.kind), x.project].filter(Boolean).join(', '))), h('small', dayOf(x)))))),
+      s.imports.length ? h('details', h('summary', 'What you brought in'), h('div.rows', s.imports.map((i) => h('div.item', h(`i.dot.${i.replaced ? '' : i.status === 'failed' || i.odd || i.broken || i.absent?.length ? 'bad' : i.status !== 'done' || i.failed || i.guessed || i.first ? 'warn' : 'ok'}`), h('span.grow', h('strong', `${kindName(i.kind)}: ${i.label}`), h('small', [`${num(i.added)} new`, `${num(i.skipped + i.updated)} already here`, i.empty ? `${num(i.empty)} had nothing in them` : '', i.odd ? `${num(i.odd)} not understood` : '', i.broken ? `${plural(i.broken, 'file')} could not be read to the end` : '', i.absent?.length ? `${i.absent.map((n) => `“${n}”`).join(', ')} not here yet` : '', i.failed ? `${num(i.failed)} failed` : '', i.removed_secrets ? `${num(i.removed_secrets)} passwords and numbers taken out` : ''].filter(Boolean).join(', ')), ...(i.replaced ? [h('small', 'A newer file took its place.')] : i.problems.slice(0, 6).map((p) => h('small', p)))), h('small', when(i.created_at)), h('button.ghost', { onclick: () => takeOut(i) }, 'Take out'))))) : null);
+  }
+  /** The wrong file, or somebody else's. What it added goes, and dropping it again brings it back. */
+  async function takeOut(i) {
+    if (!(await confirmBox('Take this import out again?', i.added ? `What it added goes out of your library: ${plural(i.added, 'thing')}. Drop the same file again and it is back.` : 'It added nothing, so only this line goes.', 'Take it out', { danger: true }))) return;
+    const r = await api(`/api/import/${i.id}`, { method: 'DELETE' }).catch(oops); if (r) { toast(`${plural(r.removed, 'thing')} taken out`); overview().catch(oops); }
   }
   function note() {
     const title = h('input', { maxlength: 200 }); const text = h('textarea', { rows: 9 });
     const shut = dialog('Write a note', h('form', { onsubmit: (e) => { e.preventDefault(); api('/api/library/note', { body: { title: title.value, text: text.value } }).then(() => { shut(); toast('Saved'); overview(); }).catch(oops); } }, field('Title', title), field('Note', text), h('div.row.end', h('button.primary', 'Save'))));
   }
-  function bring() { dialog('Bring things in', bringPanel({ after: overview }), { wide: true }); }
+  function bring() { dialog('Bring things in', bringPanel({ after: overview, practice: !samIn }), { wide: true }); }
+
+  /** While Sam's files are in, this stays on top. One press and they are gone. */
+  function practiceBar(sam) {
+    const more = async () => { const files = await samsFiles(2); first ||= bringPanel({ after: overview }); fill(out, first); await first.bring(files, { practice: 2 }); };
+    const done = async (also) => { const r = await api('/api/practice/out', { body: { also } }); first = null; await Promise.all([overview(), loadChats()]); toast(`Practice is out${r.also ? `, and ${plural(r.also, 'thing')} you made with it` : ''}. What is here is yours.`, { ms: 5000 }); };
+    const out_ = async () => {
+      const now = await api('/api/practice'); if (!now.made.length) return done([]);
+      const WHAT = { fact: 'Fact', note: 'Saved', person: 'Person', task: 'On the list', chat: 'Chat', phone: 'Chat on your phone', run: 'Run of a job' };
+      const rows = now.made.map((x) => { const tick = h('input', { type: 'checkbox' }); tick.checked = x.sam; return { x, tick, el: h('label.item', tick, h('span.grow', h('strong', x.text), h('small', WHAT[x.type]))) }; });
+      const shut = dialog('Take practice out', h('div', h('p', `${plural(now.items, 'thing')} of Sam’s ${now.items === 1 ? 'goes' : 'go'}. This is what you and ${agentName()} wrote down while it was in. What is ticked goes too.`), h('div.rows.ticks', rows.map((r) => r.el)),
+        now.made.some((x) => ['chat', 'phone'].includes(x.type)) ? h('p.note', `Did ${agentName()} put something about Sam in its own notes? Say in a chat: “Forget everything about Sam Rivera and his clients.”`) : null,
+        h('div.row.end', h('button', { onclick: () => shut() }, 'Cancel'), doing('button.primary', 'Take it all out', async () => { await done(rows.filter((r) => r.tick.checked).map((r) => ({ type: r.x.type, id: r.x.id }))); shut(); }, 'Taking it out…'))));
+    };
+    return h('div.hint.practice', h('p', h('strong', 'Practice is on. '), `${plural(sam.items, 'thing')} in here ${sam.items === 1 ? 'is' : 'are'} Sam’s, made up to practice with. ${agentName(true)} knows that too.`),
+      h('div.row', sam.parts.includes(2) ? null : doing('button', 'Add the call and the texts', more, 'Adding…'), doing('button.primary', 'Take it all out', out_, 'One moment…')));
+  }
 
   q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => search().catch(oops), 280); });
   kind.addEventListener('change', () => search().catch(oops));
@@ -81,7 +103,7 @@ async function open(id, words, after) {
     foot.hidden = true; title.focus(); fill(names, (await api('/api/library/projects').catch(() => [])).map((x) => h('option', { value: x })));
   }
   const foot = h('div.row.end', s.url ? h('a.button', { href: s.url, target: '_blank', rel: 'noopener' }, icon('link'), 'Open the original') : null, h('button', { onclick: change }, icon('pencil'), 'Change'),
-      h('button', { onclick: async () => { if (await confirmBox('Remove this from your library?', 'Your agent will not find it any more, even if you bring the same export in again.', 'Remove', { danger: true })) { await api(`/api/library/${id}`, { method: 'DELETE' }).catch(oops); shut(); toast('Removed'); after?.(); } } }, icon('trash'), 'Remove'));
+      h('button', { onclick: async () => { if (await confirmBox('Remove this from your library?', 'Your agent will not find it any more, even if you bring the same export in again. Wrong one after all? System check brings back what last night’s copy still has.', 'Remove', { danger: true })) { await api(`/api/library/${id}`, { method: 'DELETE' }).catch(oops); shut(); toast('Removed'); after?.(); } } }, icon('trash'), 'Remove'));
   about();
   const shut = dialog(s.title || 'Untitled', h('div', head, text, s.next ? more : null, foot), { wide: true });
   if (words) { const w = words.toLowerCase().split(/\s+/).filter((x) => x.length > 3); const hit = [...text.querySelectorAll('p, li')].find((p) => w.some((x) => p.textContent.toLowerCase().includes(x))); hit?.scrollIntoView({ block: 'center' }); hit?.classList.add('hitline'); }
@@ -95,23 +117,24 @@ export function fact(after, subject = '') {
   const shut = dialog('Something that is true now', h('form', { onsubmit: (e) => { e.preventDefault(); api('/api/facts', { body: { subject: a.value, statement: b.value, as_of: d.value } }).then(() => { shut(); after?.(); }).catch(oops); } }, field('About', a), field('What is true', b), field('Since', d), h('div.row.end', h('button.primary', 'Save'))));
 }
 
-/** The box where exports and documents go in. Used here and in Setup. */
-export function bringPanel({ after } = {}) {
+/** The box where exports and documents go in. Used here and in Setup. `practice`: also offer Sam's files. */
+export function bringPanel({ after, practice } = {}) {
   const picker = h('input', { type: 'file', multiple: true, hidden: true, accept: '.zip,.json,.jsonl,.pdf,.docx,.txt,.md,.markdown,.csv,.tsv,.html,.htm,.srt,.vtt' });
   const box = h('div.dropzone', { role: 'button', tabindex: '0', onclick: () => picker.click(), onkeydown: (e) => { if (['Enter', ' '].includes(e.key)) { e.preventDefault(); picker.click(); } } });
   const idle = () => fill(box, icon('upload'), h('strong', 'Drop your files here'), h('span', 'The zip from ChatGPT or Claude, or PDF, Word and text files. Or press to choose.'));
-  const el = h('div.bring', box, picker);
+  const sam = practice ? h('p.note', 'Only want to practice? ', h('button.link', { onclick: () => samsFiles(1).then((files) => run(files, { practice: 1 })).catch(oops) }, 'Load Sam’s files'), '. A made-up business, and it comes out again in one press.') : null;
+  const el = h('div.bring', box, picker, sam);
   let busy = false;
-  async function run(files) {
+  async function run(files, how) {
     if (busy || !files.length) return;
-    busy = true; box.classList.add('busy');
+    busy = true; box.classList.add('busy'); sam?.remove();
     const bar = h('progress', { max: 1, value: 0 }); const label = h('strong', 'Opening'); const line = h('span');
     fill(box, label, bar, line, h('small', 'Keep this tab open. If it stops, start again: nothing is added twice.'));
     const warn = (e) => { e.preventDefault(); }; addEventListener('beforeunload', warn);
     let last = 0;
     try {
       const { bringIn } = await import('../import/bring.js');
-      const r = await bringIn(files, (s) => { if (Date.now() - last < 120 && s.label !== 'Done') return; last = Date.now(); label.textContent = s.label; bar.max = s.total || 1; bar.value = Math.min(s.done, s.total || 1); line.textContent = `${num(s.chats + s.docs)} read, ${num(s.added)} new`; });
+      const r = await bringIn(files, (s) => { if (Date.now() - last < 120 && s.label !== 'Done') return; last = Date.now(); label.textContent = s.label; bar.max = s.total || 1; bar.value = Math.min(s.done, s.total || 1); line.textContent = `${num(s.chats + s.docs)} read, ${num(s.added)} new`; }, how);
       const gone = r.absent.length; const lost = r.odd || r.broken || gone; const list = [r.skipped + r.updated ? `${num(r.skipped + r.updated)} were already here` : '', r.empty ? `${num(r.empty)} had nothing in them` : '', r.removed ? `${plural(r.removed, 'password or number', 'passwords and numbers')} taken out` : '', r.failed ? `${num(r.failed)} could not be read` : ''].filter(Boolean).join(', ');
       const [head, todo] = r.odd ? [`${plural(r.odd, 'chat')} did not come in`, 'Keep the file. The app needs an update to read the rest; then drop it here again.'] : r.broken ? [`${plural(r.broken, 'file')} could not be read to the end`, 'Download the export again and drop the new file here.']
         : gone ? [`${gone === 1 ? 'One part' : `${gone} parts`} of your export ${gone === 1 ? 'is' : 'are'} not here yet`, `Download ${r.absent.slice(0, 4).map((n) => `“${n}”`).join(', ')} too and drop ${gone === 1 ? 'it' : 'them'} here.`] : [`${plural(r.added, 'new thing')} in your library`];
@@ -126,6 +149,6 @@ export function bringPanel({ after } = {}) {
   box.addEventListener('dragleave', () => box.classList.remove('over'));
   box.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); box.classList.remove('over'); dropped(e.dataTransfer).then(run, oops); });
   idle();
-  return el;
+  return Object.assign(el, { bring: run });
 }
 

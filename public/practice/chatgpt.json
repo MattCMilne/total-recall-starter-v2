@@ -1,0 +1,1328 @@
+[
+ {
+  "id": "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4",
+  "conversation_id": "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4",
+  "title": "First client, what do I charge",
+  "create_time": 1736866800,
+  "update_time": 1736866980,
+  "current_node": "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4-2",
+  "mapping": {
+   "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4-0": {
+    "id": "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4-0",
+    "parent": null,
+    "children": [
+     "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4-1"
+    ],
+    "message": {
+     "id": "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1736866800,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "the bike shop on Central wants me to run their facebook page. first real client. what do I charge"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4-1": {
+    "id": "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4-1",
+    "parent": "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4-0",
+    "children": [
+     "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4-2"
+    ],
+    "message": {
+     "id": "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1736866860,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Charge for a result, not for hours. Three posts a week and one report a month is easy to say yes to."
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4-2": {
+    "id": "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4-2",
+    "parent": "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4-1",
+    "children": [],
+    "message": {
+     "id": "75a347b9-e7e5-63b6-eb4b-31f82e7a54d4-2",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1736866920,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "ok 300 a month. pedal and post. done"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "305c2fb8-8b5c-e952-72ff-f57158057abd",
+  "conversation_id": "305c2fb8-8b5c-e952-72ff-f57158057abd",
+  "title": "Name for the business",
+  "create_time": 1739977200,
+  "update_time": 1739977380,
+  "current_node": "305c2fb8-8b5c-e952-72ff-f57158057abd-2",
+  "mapping": {
+   "305c2fb8-8b5c-e952-72ff-f57158057abd-0": {
+    "id": "305c2fb8-8b5c-e952-72ff-f57158057abd-0",
+    "parent": null,
+    "children": [
+     "305c2fb8-8b5c-e952-72ff-f57158057abd-1"
+    ],
+    "message": {
+     "id": "305c2fb8-8b5c-e952-72ff-f57158057abd-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1739977200,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "need a business name. one person, marketing for small local places"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "305c2fb8-8b5c-e952-72ff-f57158057abd-1": {
+    "id": "305c2fb8-8b5c-e952-72ff-f57158057abd-1",
+    "parent": "305c2fb8-8b5c-e952-72ff-f57158057abd-0",
+    "children": [
+     "305c2fb8-8b5c-e952-72ff-f57158057abd-2"
+    ],
+    "message": {
+     "id": "305c2fb8-8b5c-e952-72ff-f57158057abd-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1739977260,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Say what you do. “Local Lift”, “Rivera Local”, “Main Street Marketing”."
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "305c2fb8-8b5c-e952-72ff-f57158057abd-2": {
+    "id": "305c2fb8-8b5c-e952-72ff-f57158057abd-2",
+    "parent": "305c2fb8-8b5c-e952-72ff-f57158057abd-1",
+    "children": [],
+    "message": {
+     "id": "305c2fb8-8b5c-e952-72ff-f57158057abd-2",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1739977320,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Rivera Local. my name is on it so I have to behave"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "31f20a70-484a-5280-98b9-0855e1071af0",
+  "conversation_id": "31f20a70-484a-5280-98b9-0855e1071af0",
+  "title": "Friday, nine at night",
+  "create_time": 1740150000,
+  "update_time": 1740150180,
+  "current_node": "31f20a70-484a-5280-98b9-0855e1071af0-2",
+  "mapping": {
+   "31f20a70-484a-5280-98b9-0855e1071af0-0": {
+    "id": "31f20a70-484a-5280-98b9-0855e1071af0-0",
+    "parent": null,
+    "children": [
+     "31f20a70-484a-5280-98b9-0855e1071af0-1"
+    ],
+    "message": {
+     "id": "31f20a70-484a-5280-98b9-0855e1071af0-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1740150000,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "friday night, nine o clock, doing invoices"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "31f20a70-484a-5280-98b9-0855e1071af0-1": {
+    "id": "31f20a70-484a-5280-98b9-0855e1071af0-1",
+    "parent": "31f20a70-484a-5280-98b9-0855e1071af0-0",
+    "children": [
+     "31f20a70-484a-5280-98b9-0855e1071af0-2"
+    ],
+    "message": {
+     "id": "31f20a70-484a-5280-98b9-0855e1071af0-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1740150060,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "What kept you from them on Thursday?"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "31f20a70-484a-5280-98b9-0855e1071af0-2": {
+    "id": "31f20a70-484a-5280-98b9-0855e1071af0-2",
+    "parent": "31f20a70-484a-5280-98b9-0855e1071af0-1",
+    "children": [],
+    "message": {
+     "id": "31f20a70-484a-5280-98b9-0855e1071af0-2",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1740150120,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "the phone. it always is"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "3230a76d-90c0-6000-c39f-007b206c0338",
+  "conversation_id": "3230a76d-90c0-6000-c39f-007b206c0338",
+  "title": "Client who never answers email",
+  "create_time": 1744124400,
+  "update_time": 1744124580,
+  "current_node": "3230a76d-90c0-6000-c39f-007b206c0338-2",
+  "mapping": {
+   "3230a76d-90c0-6000-c39f-007b206c0338-0": {
+    "id": "3230a76d-90c0-6000-c39f-007b206c0338-0",
+    "parent": null,
+    "children": [
+     "3230a76d-90c0-6000-c39f-007b206c0338-1"
+    ],
+    "message": {
+     "id": "3230a76d-90c0-6000-c39f-007b206c0338-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1744124400,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Luis at the taqueria never answers email. three weeks"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "3230a76d-90c0-6000-c39f-007b206c0338-1": {
+    "id": "3230a76d-90c0-6000-c39f-007b206c0338-1",
+    "parent": "3230a76d-90c0-6000-c39f-007b206c0338-0",
+    "children": [
+     "3230a76d-90c0-6000-c39f-007b206c0338-2"
+    ],
+    "message": {
+     "id": "3230a76d-90c0-6000-c39f-007b206c0338-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1744124460,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Then email is the wrong door. How does he talk to you?"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "3230a76d-90c0-6000-c39f-007b206c0338-2": {
+    "id": "3230a76d-90c0-6000-c39f-007b206c0338-2",
+    "parent": "3230a76d-90c0-6000-c39f-007b206c0338-1",
+    "children": [],
+    "message": {
+     "id": "3230a76d-90c0-6000-c39f-007b206c0338-2",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1744124520,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "he picks up after five. never before. ok I call him after five from now on"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "2596b7f3-2563-1bb4-1f54-bbcef88f588e",
+  "conversation_id": "2596b7f3-2563-1bb4-1f54-bbcef88f588e",
+  "title": "How I want to get paid",
+  "create_time": 1748358000,
+  "update_time": 1748358180,
+  "current_node": "2596b7f3-2563-1bb4-1f54-bbcef88f588e-2",
+  "mapping": {
+   "2596b7f3-2563-1bb4-1f54-bbcef88f588e-0": {
+    "id": "2596b7f3-2563-1bb4-1f54-bbcef88f588e-0",
+    "parent": null,
+    "children": [
+     "2596b7f3-2563-1bb4-1f54-bbcef88f588e-1"
+    ],
+    "message": {
+     "id": "2596b7f3-2563-1bb4-1f54-bbcef88f588e-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1748358000,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "I am done counting hours. every invoice turns into a debate"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "2596b7f3-2563-1bb4-1f54-bbcef88f588e-1": {
+    "id": "2596b7f3-2563-1bb4-1f54-bbcef88f588e-1",
+    "parent": "2596b7f3-2563-1bb4-1f54-bbcef88f588e-0",
+    "children": [
+     "2596b7f3-2563-1bb4-1f54-bbcef88f588e-2"
+    ],
+    "message": {
+     "id": "2596b7f3-2563-1bb4-1f54-bbcef88f588e-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1748358060,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Then sell a month, not an hour. Three sizes, one price each."
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "2596b7f3-2563-1bb4-1f54-bbcef88f588e-2": {
+    "id": "2596b7f3-2563-1bb4-1f54-bbcef88f588e-2",
+    "parent": "2596b7f3-2563-1bb4-1f54-bbcef88f588e-1",
+    "children": [],
+    "message": {
+     "id": "2596b7f3-2563-1bb4-1f54-bbcef88f588e-2",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1748358120,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "yes. monthly packages only from now on. small 450, medium 900, large 1600. no more hourly"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "ea7b8302-2315-5042-aea0-282baed7e2bf",
+  "conversation_id": "ea7b8302-2315-5042-aea0-282baed7e2bf",
+  "title": "Friday again",
+  "create_time": 1750431600,
+  "update_time": 1750431780,
+  "current_node": "ea7b8302-2315-5042-aea0-282baed7e2bf-2",
+  "mapping": {
+   "ea7b8302-2315-5042-aea0-282baed7e2bf-0": {
+    "id": "ea7b8302-2315-5042-aea0-282baed7e2bf-0",
+    "parent": null,
+    "children": [
+     "ea7b8302-2315-5042-aea0-282baed7e2bf-1"
+    ],
+    "message": {
+     "id": "ea7b8302-2315-5042-aea0-282baed7e2bf-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1750431600,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "its 9pm on friday and im doing invoices again"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "ea7b8302-2315-5042-aea0-282baed7e2bf-1": {
+    "id": "ea7b8302-2315-5042-aea0-282baed7e2bf-1",
+    "parent": "ea7b8302-2315-5042-aea0-282baed7e2bf-0",
+    "children": [
+     "ea7b8302-2315-5042-aea0-282baed7e2bf-2"
+    ],
+    "message": {
+     "id": "ea7b8302-2315-5042-aea0-282baed7e2bf-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1750431660,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "What happens between three and five on Fridays?"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "ea7b8302-2315-5042-aea0-282baed7e2bf-2": {
+    "id": "ea7b8302-2315-5042-aea0-282baed7e2bf-2",
+    "parent": "ea7b8302-2315-5042-aea0-282baed7e2bf-1",
+    "children": [],
+    "message": {
+     "id": "ea7b8302-2315-5042-aea0-282baed7e2bf-2",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1750431720,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "clients call. always. and I pick up. I keep fixing the invoice and never the friday"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "2f11c06a-135a-6fe3-8dce-b64c8154e6b9",
+  "conversation_id": "2f11c06a-135a-6fe3-8dce-b64c8154e6b9",
+  "title": "Bayshore HOA first meeting",
+  "create_time": 1752591600,
+  "update_time": 1752591720,
+  "current_node": "2f11c06a-135a-6fe3-8dce-b64c8154e6b9-1",
+  "mapping": {
+   "2f11c06a-135a-6fe3-8dce-b64c8154e6b9-0": {
+    "id": "2f11c06a-135a-6fe3-8dce-b64c8154e6b9-0",
+    "parent": null,
+    "children": [
+     "2f11c06a-135a-6fe3-8dce-b64c8154e6b9-1"
+    ],
+    "message": {
+     "id": "2f11c06a-135a-6fe3-8dce-b64c8154e6b9-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1752591600,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Marta Lind runs the HOA board at Bayshore. she wants everything in writing before a call. long emails. every detail"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "2f11c06a-135a-6fe3-8dce-b64c8154e6b9-1": {
+    "id": "2f11c06a-135a-6fe3-8dce-b64c8154e6b9-1",
+    "parent": "2f11c06a-135a-6fe3-8dce-b64c8154e6b9-0",
+    "children": [],
+    "message": {
+     "id": "2f11c06a-135a-6fe3-8dce-b64c8154e6b9-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1752591660,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Then write first, call second. Put the decision you need in the first line."
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "4d0e28e6-c29d-915b-5d21-43fe16aad8fa",
+  "conversation_id": "4d0e28e6-c29d-915b-5d21-43fe16aad8fa",
+  "title": "Printer for the brochures",
+  "create_time": 1755010800,
+  "update_time": 1755010920,
+  "current_node": "4d0e28e6-c29d-915b-5d21-43fe16aad8fa-1",
+  "mapping": {
+   "4d0e28e6-c29d-915b-5d21-43fe16aad8fa-0": {
+    "id": "4d0e28e6-c29d-915b-5d21-43fe16aad8fa-0",
+    "parent": null,
+    "children": [
+     "4d0e28e6-c29d-915b-5d21-43fe16aad8fa-1"
+    ],
+    "message": {
+     "id": "4d0e28e6-c29d-915b-5d21-43fe16aad8fa-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1755010800,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Bayside Print did the HOA brochures. 1,250 pieces, 412 dollars, ready in four days"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "4d0e28e6-c29d-915b-5d21-43fe16aad8fa-1": {
+    "id": "4d0e28e6-c29d-915b-5d21-43fe16aad8fa-1",
+    "parent": "4d0e28e6-c29d-915b-5d21-43fe16aad8fa-0",
+    "children": [],
+    "message": {
+     "id": "4d0e28e6-c29d-915b-5d21-43fe16aad8fa-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1755010860,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Good price for that size. Keep the file name with the quantity in it for the reorder."
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "940ebbbc-bf51-2f3a-ec5f-6432491ed634",
+  "conversation_id": "940ebbbc-bf51-2f3a-ec5f-6432491ed634",
+  "title": "Vacation without a laptop",
+  "create_time": 1757430000,
+  "update_time": 1757430120,
+  "current_node": "940ebbbc-bf51-2f3a-ec5f-6432491ed634-1",
+  "mapping": {
+   "940ebbbc-bf51-2f3a-ec5f-6432491ed634-0": {
+    "id": "940ebbbc-bf51-2f3a-ec5f-6432491ed634-0",
+    "parent": null,
+    "children": [
+     "940ebbbc-bf51-2f3a-ec5f-6432491ed634-1"
+    ],
+    "message": {
+     "id": "940ebbbc-bf51-2f3a-ec5f-6432491ed634-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1757430000,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Nora wants a week in October with no laptop. I said yes. now what"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "940ebbbc-bf51-2f3a-ec5f-6432491ed634-1": {
+    "id": "940ebbbc-bf51-2f3a-ec5f-6432491ed634-1",
+    "parent": "940ebbbc-bf51-2f3a-ec5f-6432491ed634-0",
+    "children": [],
+    "message": {
+     "id": "940ebbbc-bf51-2f3a-ec5f-6432491ed634-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1757430060,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Tell clients two weeks ahead, set one check a day at noon, and let the phone go to voicemail."
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "03ee7fba-d528-5eed-3773-dc2399dbe9cc",
+  "conversation_id": "03ee7fba-d528-5eed-3773-dc2399dbe9cc",
+  "title": "Ellie asked me something",
+  "create_time": 1761318000,
+  "update_time": 1761318180,
+  "current_node": "03ee7fba-d528-5eed-3773-dc2399dbe9cc-2",
+  "mapping": {
+   "03ee7fba-d528-5eed-3773-dc2399dbe9cc-0": {
+    "id": "03ee7fba-d528-5eed-3773-dc2399dbe9cc-0",
+    "parent": null,
+    "children": [
+     "03ee7fba-d528-5eed-3773-dc2399dbe9cc-1"
+    ],
+    "message": {
+     "id": "03ee7fba-d528-5eed-3773-dc2399dbe9cc-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1761318000,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Ellie asked why I always work when she is home. she is nine"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "03ee7fba-d528-5eed-3773-dc2399dbe9cc-1": {
+    "id": "03ee7fba-d528-5eed-3773-dc2399dbe9cc-1",
+    "parent": "03ee7fba-d528-5eed-3773-dc2399dbe9cc-0",
+    "children": [
+     "03ee7fba-d528-5eed-3773-dc2399dbe9cc-2"
+    ],
+    "message": {
+     "id": "03ee7fba-d528-5eed-3773-dc2399dbe9cc-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1761318060,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "That is a hard question to hear. What did you say?"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "03ee7fba-d528-5eed-3773-dc2399dbe9cc-2": {
+    "id": "03ee7fba-d528-5eed-3773-dc2399dbe9cc-2",
+    "parent": "03ee7fba-d528-5eed-3773-dc2399dbe9cc-1",
+    "children": [],
+    "message": {
+     "id": "03ee7fba-d528-5eed-3773-dc2399dbe9cc-2",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1761318120,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "that I would fix Fridays"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "e4dc797c-d702-aef3-27d2-fe8cb6281f6a",
+  "conversation_id": "e4dc797c-d702-aef3-27d2-fe8cb6281f6a",
+  "title": "Holiday campaign for the bike shop",
+  "create_time": 1763478000,
+  "update_time": 1763478180,
+  "current_node": "e4dc797c-d702-aef3-27d2-fe8cb6281f6a-2",
+  "mapping": {
+   "e4dc797c-d702-aef3-27d2-fe8cb6281f6a-0": {
+    "id": "e4dc797c-d702-aef3-27d2-fe8cb6281f6a-0",
+    "parent": null,
+    "children": [
+     "e4dc797c-d702-aef3-27d2-fe8cb6281f6a-1"
+    ],
+    "message": {
+     "id": "e4dc797c-d702-aef3-27d2-fe8cb6281f6a-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1763478000,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "pedal and post wants a holiday thing. gift cards. budget 200"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "e4dc797c-d702-aef3-27d2-fe8cb6281f6a-1": {
+    "id": "e4dc797c-d702-aef3-27d2-fe8cb6281f6a-1",
+    "parent": "e4dc797c-d702-aef3-27d2-fe8cb6281f6a-0",
+    "children": [
+     "e4dc797c-d702-aef3-27d2-fe8cb6281f6a-2"
+    ],
+    "message": {
+     "id": "e4dc797c-d702-aef3-27d2-fe8cb6281f6a-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1763478060,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "One offer, one week, one photo of the owner holding the card."
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "e4dc797c-d702-aef3-27d2-fe8cb6281f6a-2": {
+    "id": "e4dc797c-d702-aef3-27d2-fe8cb6281f6a-2",
+    "parent": "e4dc797c-d702-aef3-27d2-fe8cb6281f6a-1",
+    "children": [],
+    "message": {
+     "id": "e4dc797c-d702-aef3-27d2-fe8cb6281f6a-2",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1763478120,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "good. the photo thing always works for them"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "fbd03757-bcd9-4e78-808d-fe1a5a044ca3",
+  "conversation_id": "fbd03757-bcd9-4e78-808d-fe1a5a044ca3",
+  "title": "What I want this year to look like",
+  "create_time": 1768316400,
+  "update_time": 1768316580,
+  "current_node": "fbd03757-bcd9-4e78-808d-fe1a5a044ca3-2",
+  "mapping": {
+   "fbd03757-bcd9-4e78-808d-fe1a5a044ca3-0": {
+    "id": "fbd03757-bcd9-4e78-808d-fe1a5a044ca3-0",
+    "parent": null,
+    "children": [
+     "fbd03757-bcd9-4e78-808d-fe1a5a044ca3-1"
+    ],
+    "message": {
+     "id": "fbd03757-bcd9-4e78-808d-fe1a5a044ca3-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1768316400,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "honestly I want to be done at four on fridays. every friday. that is the whole goal"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "fbd03757-bcd9-4e78-808d-fe1a5a044ca3-1": {
+    "id": "fbd03757-bcd9-4e78-808d-fe1a5a044ca3-1",
+    "parent": "fbd03757-bcd9-4e78-808d-fe1a5a044ca3-0",
+    "children": [
+     "fbd03757-bcd9-4e78-808d-fe1a5a044ca3-2"
+    ],
+    "message": {
+     "id": "fbd03757-bcd9-4e78-808d-fe1a5a044ca3-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1768316460,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "What would have to be true by Friday noon for that to happen?"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "fbd03757-bcd9-4e78-808d-fe1a5a044ca3-2": {
+    "id": "fbd03757-bcd9-4e78-808d-fe1a5a044ca3-2",
+    "parent": "fbd03757-bcd9-4e78-808d-fe1a5a044ca3-1",
+    "children": [],
+    "message": {
+     "id": "fbd03757-bcd9-4e78-808d-fe1a5a044ca3-2",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1768316520,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "invoices out on thursday. and someone else answers the phone after three"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "ec4a009b-f777-6e0d-14bd-c808e78d7b82",
+  "conversation_id": "ec4a009b-f777-6e0d-14bd-c808e78d7b82",
+  "title": "Juniper Studio, new client",
+  "create_time": 1770735600,
+  "update_time": 1770735780,
+  "current_node": "ec4a009b-f777-6e0d-14bd-c808e78d7b82-2",
+  "mapping": {
+   "ec4a009b-f777-6e0d-14bd-c808e78d7b82-0": {
+    "id": "ec4a009b-f777-6e0d-14bd-c808e78d7b82-0",
+    "parent": null,
+    "children": [
+     "ec4a009b-f777-6e0d-14bd-c808e78d7b82-1"
+    ],
+    "message": {
+     "id": "ec4a009b-f777-6e0d-14bd-c808e78d7b82-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1770735600,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "new client. Dana Whitfield, Juniper Studio, pottery classes on Ninth. opens a second room this summer. medium package"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "ec4a009b-f777-6e0d-14bd-c808e78d7b82-1": {
+    "id": "ec4a009b-f777-6e0d-14bd-c808e78d7b82-1",
+    "parent": "ec4a009b-f777-6e0d-14bd-c808e78d7b82-0",
+    "children": [
+     "ec4a009b-f777-6e0d-14bd-c808e78d7b82-2"
+    ],
+    "message": {
+     "id": "ec4a009b-f777-6e0d-14bd-c808e78d7b82-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1770735660,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "What does she need first?"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "ec4a009b-f777-6e0d-14bd-c808e78d7b82-2": {
+    "id": "ec4a009b-f777-6e0d-14bd-c808e78d7b82-2",
+    "parent": "ec4a009b-f777-6e0d-14bd-c808e78d7b82-1",
+    "children": [],
+    "message": {
+     "id": "ec4a009b-f777-6e0d-14bd-c808e78d7b82-2",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1770735720,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "people who sign up before the room is open. she likes short texts. one question at a time. no small talk"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "fec27d00-1dbf-1a20-56c5-986210fea890",
+  "conversation_id": "fec27d00-1dbf-1a20-56c5-986210fea890",
+  "title": "Photographer",
+  "create_time": 1772118000,
+  "update_time": 1772118120,
+  "current_node": "fec27d00-1dbf-1a20-56c5-986210fea890-1",
+  "mapping": {
+   "fec27d00-1dbf-1a20-56c5-986210fea890-0": {
+    "id": "fec27d00-1dbf-1a20-56c5-986210fea890-0",
+    "parent": null,
+    "children": [
+     "fec27d00-1dbf-1a20-56c5-986210fea890-1"
+    ],
+    "message": {
+     "id": "fec27d00-1dbf-1a20-56c5-986210fea890-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1772118000,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "need a photographer for juniper. dana cole did the bike shop, she is good. yes another dana"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "fec27d00-1dbf-1a20-56c5-986210fea890-1": {
+    "id": "fec27d00-1dbf-1a20-56c5-986210fea890-1",
+    "parent": "fec27d00-1dbf-1a20-56c5-986210fea890-0",
+    "children": [],
+    "message": {
+     "id": "fec27d00-1dbf-1a20-56c5-986210fea890-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1772118060,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Put the last name in every note, or this will bite you."
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "7d842cd6-77bc-cadf-6366-60e439dfe35e",
+  "conversation_id": "7d842cd6-77bc-cadf-6366-60e439dfe35e",
+  "title": "Discount for the taqueria",
+  "create_time": 1773759600,
+  "update_time": 1773759780,
+  "current_node": "7d842cd6-77bc-cadf-6366-60e439dfe35e-2",
+  "mapping": {
+   "7d842cd6-77bc-cadf-6366-60e439dfe35e-0": {
+    "id": "7d842cd6-77bc-cadf-6366-60e439dfe35e-0",
+    "parent": null,
+    "children": [
+     "7d842cd6-77bc-cadf-6366-60e439dfe35e-1"
+    ],
+    "message": {
+     "id": "7d842cd6-77bc-cadf-6366-60e439dfe35e-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1773759600,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "luis wants a discount because his brother runs a restaurant too"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "7d842cd6-77bc-cadf-6366-60e439dfe35e-1": {
+    "id": "7d842cd6-77bc-cadf-6366-60e439dfe35e-1",
+    "parent": "7d842cd6-77bc-cadf-6366-60e439dfe35e-0",
+    "children": [
+     "7d842cd6-77bc-cadf-6366-60e439dfe35e-2"
+    ],
+    "message": {
+     "id": "7d842cd6-77bc-cadf-6366-60e439dfe35e-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1773759660,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "A discount for a promise is still a discount."
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "7d842cd6-77bc-cadf-6366-60e439dfe35e-2": {
+    "id": "7d842cd6-77bc-cadf-6366-60e439dfe35e-2",
+    "parent": "7d842cd6-77bc-cadf-6366-60e439dfe35e-1",
+    "children": [],
+    "message": {
+     "id": "7d842cd6-77bc-cadf-6366-60e439dfe35e-2",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1773759720,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "no discounts. I said it and I hold it"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "13fbe99c-24a2-cdd3-6bbb-f98b69643698",
+  "conversation_id": "13fbe99c-24a2-cdd3-6bbb-f98b69643698",
+  "title": "Bayshore newsletter",
+  "create_time": 1774969200,
+  "update_time": 1774969320,
+  "current_node": "13fbe99c-24a2-cdd3-6bbb-f98b69643698-1",
+  "mapping": {
+   "13fbe99c-24a2-cdd3-6bbb-f98b69643698-0": {
+    "id": "13fbe99c-24a2-cdd3-6bbb-f98b69643698-0",
+    "parent": null,
+    "children": [
+     "13fbe99c-24a2-cdd3-6bbb-f98b69643698-1"
+    ],
+    "message": {
+     "id": "13fbe99c-24a2-cdd3-6bbb-f98b69643698-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1774969200,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "marta wants the newsletter out on june 3. all owners. 340 addresses"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "13fbe99c-24a2-cdd3-6bbb-f98b69643698-1": {
+    "id": "13fbe99c-24a2-cdd3-6bbb-f98b69643698-1",
+    "parent": "13fbe99c-24a2-cdd3-6bbb-f98b69643698-0",
+    "children": [],
+    "message": {
+     "id": "13fbe99c-24a2-cdd3-6bbb-f98b69643698-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1774969260,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Work back from there: copy by May 20, her comments by May 26, the list check on June 1."
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "e70a2d6d-2e9a-c625-0488-1d1ef79fd025",
+  "conversation_id": "e70a2d6d-2e9a-c625-0488-1d1ef79fd025",
+  "title": "Dana launch • April plan",
+  "create_time": 1777042800,
+  "update_time": 1777042980,
+  "current_node": "e70a2d6d-2e9a-c625-0488-1d1ef79fd025-2",
+  "mapping": {
+   "e70a2d6d-2e9a-c625-0488-1d1ef79fd025-0": {
+    "id": "e70a2d6d-2e9a-c625-0488-1d1ef79fd025-0",
+    "parent": null,
+    "children": [
+     "e70a2d6d-2e9a-c625-0488-1d1ef79fd025-1"
+    ],
+    "message": {
+     "id": "e70a2d6d-2e9a-c625-0488-1d1ef79fd025-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1777042800,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Dana launch date is June 3. Check that the product photos are ready."
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "e70a2d6d-2e9a-c625-0488-1d1ef79fd025-1": {
+    "id": "e70a2d6d-2e9a-c625-0488-1d1ef79fd025-1",
+    "parent": "e70a2d6d-2e9a-c625-0488-1d1ef79fd025-0",
+    "children": [
+     "e70a2d6d-2e9a-c625-0488-1d1ef79fd025-2"
+    ],
+    "message": {
+     "id": "e70a2d6d-2e9a-c625-0488-1d1ef79fd025-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1777042860,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Noted. The photos are the long part. Who shoots them, and by when?"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "e70a2d6d-2e9a-c625-0488-1d1ef79fd025-2": {
+    "id": "e70a2d6d-2e9a-c625-0488-1d1ef79fd025-2",
+    "parent": "e70a2d6d-2e9a-c625-0488-1d1ef79fd025-1",
+    "children": [],
+    "message": {
+     "id": "e70a2d6d-2e9a-c625-0488-1d1ef79fd025-2",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1777042920,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "dana cole. not booked yet"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "74739e70-5f44-0f76-783f-dc29224406aa",
+  "conversation_id": "74739e70-5f44-0f76-783f-dc29224406aa",
+  "title": "Headline for the pottery room",
+  "create_time": 1777993200,
+  "update_time": 1777993380,
+  "current_node": "74739e70-5f44-0f76-783f-dc29224406aa-2",
+  "mapping": {
+   "74739e70-5f44-0f76-783f-dc29224406aa-0": {
+    "id": "74739e70-5f44-0f76-783f-dc29224406aa-0",
+    "parent": null,
+    "children": [
+     "74739e70-5f44-0f76-783f-dc29224406aa-1"
+    ],
+    "message": {
+     "id": "74739e70-5f44-0f76-783f-dc29224406aa-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1777993200,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "juniper headline. the new room has eight wheels"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "74739e70-5f44-0f76-783f-dc29224406aa-1": {
+    "id": "74739e70-5f44-0f76-783f-dc29224406aa-1",
+    "parent": "74739e70-5f44-0f76-783f-dc29224406aa-0",
+    "children": [
+     "74739e70-5f44-0f76-783f-dc29224406aa-2"
+    ],
+    "message": {
+     "id": "74739e70-5f44-0f76-783f-dc29224406aa-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1777993260,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "“Eight wheels. One for you.”"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "74739e70-5f44-0f76-783f-dc29224406aa-2": {
+    "id": "74739e70-5f44-0f76-783f-dc29224406aa-2",
+    "parent": "74739e70-5f44-0f76-783f-dc29224406aa-1",
+    "children": [],
+    "message": {
+     "id": "74739e70-5f44-0f76-783f-dc29224406aa-2",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1777993320,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "thats it. dont touch it"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "3fc0b20b-9baa-fdc4-8ee6-52349ae93e0b",
+  "conversation_id": "3fc0b20b-9baa-fdc4-8ee6-52349ae93e0b",
+  "title": "Newsletter for the owners",
+  "create_time": 1778079600,
+  "update_time": 1778079720,
+  "current_node": "3fc0b20b-9baa-fdc4-8ee6-52349ae93e0b-1",
+  "mapping": {
+   "3fc0b20b-9baa-fdc4-8ee6-52349ae93e0b-0": {
+    "id": "3fc0b20b-9baa-fdc4-8ee6-52349ae93e0b-0",
+    "parent": null,
+    "children": [
+     "3fc0b20b-9baa-fdc4-8ee6-52349ae93e0b-1"
+    ],
+    "message": {
+     "id": "3fc0b20b-9baa-fdc4-8ee6-52349ae93e0b-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1778079600,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "first line for the bayshore newsletter. parking rules changed"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "3fc0b20b-9baa-fdc4-8ee6-52349ae93e0b-1": {
+    "id": "3fc0b20b-9baa-fdc4-8ee6-52349ae93e0b-1",
+    "parent": "3fc0b20b-9baa-fdc4-8ee6-52349ae93e0b-0",
+    "children": [],
+    "message": {
+     "id": "3fc0b20b-9baa-fdc4-8ee6-52349ae93e0b-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1778079660,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "“Where you can park from June 1, in three lines.”"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ },
+ {
+  "id": "0f534694-d005-e512-657b-72f4ef124927",
+  "conversation_id": "0f534694-d005-e512-657b-72f4ef124927",
+  "title": "Taqueria summer menu",
+  "create_time": 1779202800,
+  "update_time": 1779202920,
+  "current_node": "0f534694-d005-e512-657b-72f4ef124927-1",
+  "mapping": {
+   "0f534694-d005-e512-657b-72f4ef124927-0": {
+    "id": "0f534694-d005-e512-657b-72f4ef124927-0",
+    "parent": null,
+    "children": [
+     "0f534694-d005-e512-657b-72f4ef124927-1"
+    ],
+    "message": {
+     "id": "0f534694-d005-e512-657b-72f4ef124927-0",
+     "author": {
+      "role": "user"
+     },
+     "create_time": 1779202800,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "luis has a new summer menu. wants it on the sign and on instagram by june 1"
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   },
+   "0f534694-d005-e512-657b-72f4ef124927-1": {
+    "id": "0f534694-d005-e512-657b-72f4ef124927-1",
+    "parent": "0f534694-d005-e512-657b-72f4ef124927-0",
+    "children": [],
+    "message": {
+     "id": "0f534694-d005-e512-657b-72f4ef124927-1",
+     "author": {
+      "role": "assistant"
+     },
+     "create_time": 1779202860,
+     "content": {
+      "content_type": "text",
+      "parts": [
+       "Photograph three plates, not ten. Put the price on the picture."
+      ]
+     },
+     "recipient": "all",
+     "metadata": {}
+    }
+   }
+  }
+ }
+]

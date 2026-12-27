@@ -11,6 +11,7 @@ import { agentState, forgetState } from '../state.js';
 import { waitForAgent, adminConfigured } from '../agent-admin.js';
 import { getPlan } from '../plan.js';
 import { setupStatus } from '../setup.js';
+import { practiceIn, PRACTICE_FIRST } from '../practice.js';
 import { redact } from '../library/redact.js';
 import { getAudits, saveAudit } from './store.js';
 import { TESTS, ASK, LOOK, fail, aboutTheMirror } from './tests.js';
@@ -39,11 +40,18 @@ async function attempt(t, c) {
   }
 }
 
+/** These look at what is in the library. With Sam's practice files in there, they would test Sam. */
+const LOOKS_IN_LIBRARY = ['history', 'people', 'mirror', 'job'];
+export async function startAudit(user, step, how) {
+  if (LOOKS_IN_LIBRARY.includes(stepKey(step)) && await practiceIn(user.id)) throw bad(PRACTICE_FIRST, 409);
+  return runAudit(user, step, how);
+}
+
 let running = null; // one at a time: { step, result, promise }
 export const auditRunning = () => running?.step || null;
 
 /** Runs every test of one step. Each result shows up on the page the moment it is there. */
-export function runAudit(user, step, { by = 'you', base, cameThrough = null }) {
+function runAudit(user, step, { by = 'you', base, cameThrough = null }) {
   const key = stepKey(step);
   if (running) { if (running.step === key) return running; throw bad(`The audit of “${running.title}” is still running. One at a time.`, 409); }
   const result = { by, at: null, tests: TESTS[key].map((t) => ({ key: t.key, title: t.title, state: 'next' })) };
@@ -128,7 +136,7 @@ export function mountAudit(app, { wrap, requireUser, publicUrl }) {
   const slow = rateLimit({ windowMs: 60_000, max: 12 });
   app.get('/api/audit/report', requireUser, wrap(async (req, res) => { res.type('text/plain; charset=utf-8').send(await report(req.user)); }));
   app.get('/api/audit/:step', requireUser, wrap(async (req, res) => res.json(await auditOf(req.user, req.params.step))));
-  app.post('/api/audit/:step', requireUser, slow, wrap(async (req, res) => { runAudit(req.user, req.params.step, { by: 'you', base: publicUrl(req), cameThrough: through(req) }); res.status(202).json(await auditOf(req.user, req.params.step)); }));
+  app.post('/api/audit/:step', requireUser, slow, wrap(async (req, res) => { await startAudit(req.user, req.params.step, { by: 'you', base: publicUrl(req), cameThrough: through(req) }); res.status(202).json(await auditOf(req.user, req.params.step)); }));
   app.post('/api/audit/:step/answer', requireUser, slow, wrap(async (req, res) => res.json(await answerAudit(req.user, req.params.step, req.body?.yes === true))));
 }
 
@@ -145,6 +153,6 @@ export function builderAudit(on, { publicUrl }) {
   };
   on('get', '/audit', async (req) => ({ running: auditRunning(), report: await report(req.user) }));
   on('get', '/audit/:step', (req) => answer(req, req.params.step));
-  on('post', '/audit/:step', async (req) => { const job = runAudit(req.user, req.params.step, { by: req.via, base: publicUrl(req), cameThrough: through(req) }); await within(job.promise, 90_000); return answer(req, req.params.step); });
+  on('post', '/audit/:step', async (req) => { const job = await startAudit(req.user, req.params.step, { by: req.via, base: publicUrl(req), cameThrough: through(req) }); await within(job.promise, 90_000); return answer(req, req.params.step); });
   on('post', '/audit/:step/sign', async (req) => { const a = await signAudit(req.user, req.params.step, { by: req.via, saw: req.body?.saw }); return { ...a, say: a.ok ? 'Signed off. Go on to the next step.' : `Signed. It turns green when the owner answers the question on ${publicUrl(req)}/setup/${a.step}` }; });
 }

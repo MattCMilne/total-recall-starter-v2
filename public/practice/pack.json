@@ -1,0 +1,13 @@
+{
+  "about": "Six files of a made-up business, for practice. Sam Rivera, his clients and his family do not exist.",
+  "files": [
+    { "part": 1, "file": "chatgpt.json", "name": "conversations.json", "folder": "1 ChatGPT export", "saved": "2026-05-20T15:00:00Z" },
+    { "part": 1, "file": "claude.json", "name": "conversations.json", "folder": "2 Claude export", "saved": "2026-05-20T15:00:00Z" },
+    { "part": 1, "file": "claude-projects.json", "name": "projects.json", "folder": "2 Claude export", "saved": "2026-05-20T15:00:00Z" },
+    { "part": 1, "file": "email.txt", "name": "3 Email from Dana April 22.txt", "saved": "2026-04-22T13:00:00Z" },
+    { "part": 2, "file": "call.vtt", "name": "4 Call with Dana Whitfield May 12.vtt", "saved": "2026-05-12T14:00:00Z" },
+    { "part": 2, "file": "texts.txt", "name": "5 Texts with Dana Whitfield May 12.txt", "saved": "2026-05-12T20:00:00Z" },
+    { "part": 2, "file": "nora.txt", "name": "6 Text from Nora May 13.txt", "saved": "2026-05-13T16:00:00Z" }
+  ],
+  "names": ["Dana", "Whitfield", "Juniper", "Rivera Local", "Bayshore", "Marta Lind", "Marta", "Luis", "taqueria", "Nora", "Ellie", "Bayside Print", "Pedal and Post", "kiln", "pottery", "Dana Cole"]
+}

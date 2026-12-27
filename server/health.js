@@ -54,6 +54,8 @@ export async function health(user, { fresh = false } = {}) {
   if (failing.length) add('jobs', 'Its jobs are running', 'bad', failing.map((j) => `${j.name}: ${String(j.lastError || 'failed').slice(0, 160)}`).join(' '), 'Ask your agent: “Why did this job fail, and what do you need from me?”', '/chat');
   else if (onJobs.length) add('jobs', 'Its jobs are running', 'ok', `${onJobs.length} on the schedule.`);
 
+  const sam = await one(`SELECT min(created_at) AS since FROM imports WHERE user_id = $1 AND practice > 0`, [user.id]);
+  if (hours(sam?.since) > 24 && sam?.since) add('practice', 'Only your own things are in your library', 'warn', `Sam’s practice files are still in there. You put them in ${ago(sam.since)}.`, 'Open Library and press “Take it all out”.', '/library');
   if (room) { const w = roomWord(room); add('database', 'Your library has room', w.state, w.detail, w.fix); }
   const disk = s.status?.disk?.used_percent;
   if (typeof disk === 'number') add('disk', 'Your agent has room', disk >= 85 ? 'bad' : disk >= 70 ? 'warn' : 'ok', `Its own disk is ${Math.round(disk)}% full.`, disk >= 70 ? 'Ask your agent: “What is filling up your disk? Show me before you delete anything.” Or make the volume bigger on Railway.' : null);

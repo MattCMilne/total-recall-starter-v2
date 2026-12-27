@@ -1,0 +1,68 @@
+// Sam's practice files: in with one press, out with one press, and nothing of Sam's counts as yours.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { startApp, opts as needs, sleep, DB } from './kit.js';
+import { screen, canShow } from './screen.js';
+
+const opts = canShow ? needs : { skip: 'this one needs Node 22.15 or newer' };
+let t; before(async () => { if (DB && canShow) { t = await startApp({ admin: true }); await t.api.login(); } }); after(() => t?.stop());
+const state = async () => (await t.api('GET', '/api/practice')).json; const stats = async () => (await t.api('GET', '/api/library')).json;
+const count = async (table, where = 'true') => (await t.sql(`SELECT count(*)::int AS n FROM ${table} WHERE ${where}`))[0].n;
+const load = async (s, part) => { s.press(part === 1 ? 'Load Sam’s files' : 'Add the call and the texts'); await s.until((x) => (part === 1 ? /25 new things in your library/ : /3 new things in your library/).test(x), 'the report'); await s.until((x) => /Practice is on/.test(x), 'the bar'); };
+
+test('the pack is all there, made up, and holds nobody real', () => {
+  const dir = new URL('../public/practice/', import.meta.url); const pack = JSON.parse(readFileSync(new URL('pack.json', dir), 'utf8')); assert.deepEqual(pack.files.map((f) => f.file).sort(), readdirSync(dir).filter((f) => f !== 'pack.json').sort());
+  const all = readdirSync(dir).map((f) => readFileSync(new URL(f, dir), 'utf8')).join('\n'); for (const m of all.match(/[\w.+-]+@[\w.-]+/g) || []) assert.match(m, /\.example$|@example\.com$/, m); assert.doesNotMatch(all, /\(?\d{3}\)?[-. ]\d{3}[-. ]\d{4}/, 'no phone numbers');
+});
+test('one press and Sam’s files are in, on their own days, with the report you get for your own', opts, async () => {
+  await t.api('POST', '/api/library/note', { title: 'The porch', text: 'Marta says the rain pipes over the porch leak again.' }); const before = (await stats()).sources; assert.equal(before, 1);
+  const s = screen(t); await s.open('/library'); await s.until((x) => /1 thing saved/.test(x)); s.press('Bring things in'); assert.match(s.text(), /Only want to practice\?/); await load(s, 1); s.press('Close');
+  assert.match(s.text(), /25 things in here are Sam’s, made up to practice with/); assert.match(s.text(), /26 things saved, from Jan 14, 2025/); assert.deepEqual((await state()).parts, [1]);
+  const [mail] = await t.sql(`SELECT occurred_at, date_from FROM sources WHERE title LIKE '3 Email%'`); assert.equal(mail.occurred_at.toISOString().slice(0, 10), '2026-04-22'); assert.equal(mail.date_from, '');
+  await load(s, 2); const now = await state(); assert.deepEqual(now.parts, [1, 2]); assert.equal(now.items, 28); assert.equal(s.has('Add the call and the texts'), false); assert.equal(s.has('Take it all out'), true);
+  const days = Object.fromEntries((await t.sql(`SELECT left(title, 6) AS t, occurred_at, date_from FROM sources WHERE kind = 'document'`)).map((x) => [x.t, x.occurred_at.toISOString().slice(0, 10)])); assert.deepEqual([days['4 Call'], days['5 Text'], days['6 Text']], ['2026-05-12', '2026-05-12', '2026-05-13']);
+  assert.ok((await stats()).imports.every((i) => !/Sam|Export/i.test(i.label)), 'and “What you brought in” is about your own files');
+});
+test('your agent sees the mark, on the hit and on the open page', opts, async () => {
+  const r = await t.tool('library_search', { query: 'when does the second pottery room open' }); const hit = r.results.find((x) => /Email from Dana/.test(x.title)); assert.equal(hit.practice, true); assert.match(r.note, /made up for a lesson, not the owner’s own life/); assert.equal((await t.tool('library_open', { id: hit.id })).practice, true);
+  const own = await t.tool('library_search', { query: 'rain pipes over the porch' }); assert.equal(own.results[0].title, 'The porch'); assert.equal(own.results[0].practice, undefined);
+  const s = screen(t); await s.open(`/library?q=${encodeURIComponent('second pottery room')}`); await s.until((x) => /Practice, Document, Apr 22, 2026/.test(x), 'the mark on the screen');
+});
+test('no check mark comes from Sam: the step stays open, and its audit asks you to put him away first', opts, async () => {
+  const step = async (k) => (await t.api('GET', '/api/setup?fresh=1')).json.steps.find((x) => x.key === k); assert.equal((await step('history')).works, false); assert.match((await step('history')).now, /^1 things? saved|don’t count here/);
+  for (const k of ['history', 'people', 'mirror', 'job']) { const r = await t.api('POST', `/api/audit/${k}`, {}, { 'x-forwarded-for': `198.51.100.${k.length}` }); assert.equal(r.status, 409, k); assert.match(r.json.error, /Take it all out/); }
+  assert.equal((await (await t.builder())('POST', '/builder/audit/history')).status, 409, 'for your builder too'); assert.equal((await t.audit('live')).tests.length > 3, true, 'a step that doesn’t look in the library is fine');
+});
+test('one press and all of it is gone. What was written down meanwhile is yours to tick', opts, async () => {
+  // Older than practice, so it is never on the list. And one that has nothing to do with Sam.
+  await t.sql(`UPDATE sources SET created_at = now() - interval '1 day' WHERE title = 'The porch'`); await t.sql(`INSERT INTO tasks (user_id, title, created_at) SELECT id, 'Call Dana about the porch', now() - interval '1 day' FROM users`);
+  const june3 = await t.tool('fact_save', { subject: 'Juniper Studio opening', statement: 'June 3', as_of: '2026-04-22' }); await t.tool('fact_save', { subject: 'Juniper Studio opening', statement: 'Wednesday, June 17', as_of: '2026-05-12', replaces: june3.id });
+  await t.tool('fact_save', { subject: 'My truck', statement: 'Needs new tires' }); await t.tool('person_save', { name: 'Dana Whitfield', relationship: 'Client' }); await t.tool('task_save', { title: 'Page for the eight wheels at the pottery', due_on: '2026-05-20' }); await t.tool('library_save', { title: 'Dentist', text: 'Thursday at four.' });
+  t.think = () => 'June 17.'; const chat = (await t.api('POST', '/api/conversations', {})).json.id; await t.say(chat, 'When does Dana Whitfield open?');
+  const made = (await state()).made; const on = (sam) => made.filter((x) => x.sam === sam).map((x) => x.text.replace(/[,:].*/, '')).sort(); assert.deepEqual(on(true).filter((x) => !/^When/.test(x)), ['Dana Whitfield', 'Juniper Studio opening', 'Page for the eight wheels at the pottery']); assert.deepEqual(on(false), ['Dentist', 'My truck']);
+  assert.ok(!made.some((x) => /about the porch|The porch/.test(x.text)), 'what was there before is not on the list');
+  const s = screen(t); await s.open('/library'); await s.until((x) => /Practice is on/.test(x)); s.press('Take it all out'); await s.until((x) => /What is ticked goes too/.test(x), 'the list'); const ticks = s.all('.ticks label').filter((l) => l.querySelector('input').checked).map((l) => l.textContent); assert.equal(ticks.length, 4, ticks.join(' | '));
+  s.press('Take it all out'); await s.until((x) => /Practice is out, and 4 things you made with it/.test(x), 'the all clear'); await s.until((x) => /2 things saved/.test(x)); assert.doesNotMatch(s.text(), /Practice is on|Sam|Juniper/);
+  assert.equal(await count('imports', 'practice > 0'), 0); assert.equal(await count('sources', `body ILIKE '%dana%' OR title ILIKE '%dana%' OR kind = 'document'`), 0, 'nothing of Sam’s is left, not even a hidden mark'); assert.equal(await count('chunks', `content ILIKE '%whitfield%'`), 0);
+  assert.deepEqual((await t.api('GET', '/api/facts')).json.map((f) => f.subject), ['My truck'], 'and the date that was replaced doesn’t come back'); assert.equal(await count('people'), 0); assert.equal(await count('conversations'), 0); assert.deepEqual((await t.api('GET', '/api/tasks')).json.map((x) => x.title), ['Call Dana about the porch']);
+  assert.deepEqual((await t.sql('SELECT title FROM sources WHERE deleted_at IS NULL AND kind <> \'fact\' ORDER BY title')).map((x) => x.title), ['Dentist', 'The porch']);
+});
+test('and it can all start again', opts, async () => {
+  const s = screen(t); await s.open('/library'); await s.until((x) => /2 things saved/.test(x)); s.press('Bring things in'); await load(s, 1); s.press('Close'); await t.sql(`UPDATE sources SET deleted_at = now() WHERE title LIKE '3 Email%'`);
+  s.press('Take it all out'); await s.until((x) => /Practice is out\. What is here is yours\./.test(x), 'nothing was written down, so nothing is asked'); await s.until((x) => /2 things saved/.test(x)); assert.equal(await count('sources', `title LIKE '3 Email%'`), 0, 'also what was removed by hand');
+});
+test('somebody can’t take out more than what is on the list', opts, async () => {
+  const s = screen(t); await s.open('/library'); await s.until((x) => /2 things saved/.test(x)); s.press('Bring things in'); await load(s, 1); const [old] = await t.sql(`SELECT id FROM sources WHERE title = 'The porch'`); const [task] = await t.sql('SELECT id FROM tasks');
+  const r = (await t.api('POST', '/api/practice/out', { also: [{ type: 'note', id: old.id }, { type: 'task', id: task.id }, { type: 'users', id: old.id }] })).json; assert.deepEqual(r, { removed: 25, also: 0 }); assert.equal(await count('sources', `title = 'The porch'`), 1); assert.equal(await count('tasks'), 1); assert.equal((await t.browser()('POST', '/api/practice/out', {})).status, 401);
+});
+test('a wrong file of your own comes out again too, and only what it brought', opts, async () => {
+  const start = async (label) => (await t.api('POST', '/api/import/start', { kind: 'chatgpt', label })).json.id; const put = (importId, ...ids) => t.api('POST', '/api/import/batch', { importId, items: ids.map((x) => ({ externalId: x, title: `Chat ${x}`, body: `Me: something about ${x} and the deck` })) });
+  const mine = await start('mine.zip'); await put(mine, 'a', 'b'); await t.api('POST', '/api/import/finish', { importId: mine }); const wrong = await start('not mine.zip'); await put(wrong, 'b', 'x', 'y'); await t.api('POST', '/api/import/finish', { importId: wrong });
+  const s = screen(t); await s.open('/library'); await s.until((x) => /What you brought in/.test(x)); s.one('details').open = true; const row = s.all('.item').find((x) => /not mine\.zip/.test(x.textContent)); row.querySelector('button').click(); await s.until((x) => /What it added goes out of your library: 2 things/.test(x)); s.press('Take it out'); await s.until((x) => /2 things taken out/.test(x));
+  assert.deepEqual((await t.sql(`SELECT external_id AS x FROM sources WHERE kind = 'chatgpt' ORDER BY 1`)).map((r) => r.x), ['a', 'b']); const again = await start('not mine.zip'); assert.equal((await put(again, 'x')).json.added, 1, 'and the same file can be dropped again');
+});
+test('left in for a day, System check says so', opts, async () => {
+  const s = screen(t); await s.open('/library'); await s.until((x) => /things saved/.test(x)); s.press('Bring things in'); await load(s, 1); const seen = async () => (await t.api('GET', '/api/health?fresh=1')).json.problems.find((p) => p.key === 'practice'); assert.equal(await seen(), undefined);
+  await t.sql(`UPDATE imports SET created_at = now() - interval '3 days' WHERE practice > 0`); assert.match((await seen()).detail, /3 days ago/); await t.api('POST', '/api/practice/out', {}); assert.equal(await seen(), undefined); await sleep(50);
+});

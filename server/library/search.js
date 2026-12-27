@@ -18,6 +18,7 @@ import { withoutHead } from './chunk.js';
 import { wordCounts } from './words.js';
 
 const RARE = 0.002;
+const PRACTICE = `COALESCE((SELECT i.practice > 0 FROM imports i WHERE i.id = s.import_id), false) AS practice`; // made up, for a lesson
 const NEWEST = 8; // pieces that just came in and get their meaning while you search
 /** "What does Rob pay now", "the latest on the permit": then the newest thing said about it should win. */
 export const asksAboutNow = (t) => /\b(now|current|currently|latest|newest|today|tonight|still|recent|recently|lately|so far|these days|at the moment|this (?:week|month|quarter|year)|last (?:time|call|chat|meeting|week|month))\b/i.test(t);
@@ -60,7 +61,7 @@ async function candidates(userId, text, { kind, after, before, patience }) {
       `WITH ${near}
        word AS (SELECT id FROM (SELECT c.id, ${scored} AS hit FROM chunks c JOIN sources s ON s.id = c.source_id WHERE $2 <> '''''' AND c.search @@ $2::tsquery AND ${where} ORDER BY hit DESC, c.id DESC LIMIT 60) x),
        ids AS (${meaning ? 'SELECT id FROM near UNION ' : ''}${fresh ? 'SELECT id FROM unread UNION ' : ''}SELECT id FROM word)
-       SELECT c.id AS piece, c.embedding IS NULL AS unread, (${share})::float AS share, s.id, s.kind, s.title, s.url, s.project, s.occurred_at, s.date_from, s.external_id, c.content,
+       SELECT c.id AS piece, c.embedding IS NULL AS unread, (${share})::float AS share, s.id, s.kind, s.title, s.url, s.project, s.occurred_at, s.date_from, s.external_id, ${PRACTICE}, c.content,
               ${meaning ? `CASE WHEN c.embedding IS NULL THEN 0.45 + 0.25 * (${share}) ELSE 1 - (c.embedding <=> $${v}::vector) END` : '0'}::float AS sim, (${scored})::float AS hit
        FROM ids JOIN chunks c ON c.id = ids.id JOIN sources s ON s.id = c.source_id WHERE ${where}`, p)).rows;
   });
@@ -116,16 +117,16 @@ export async function searchLibrary(userId, query, { limit = 10, kind = null, af
      AND (f.id::text = ANY($2) OR ($3 <> '' AND f.search @@ NULLIF($3, '')::tsquery)) ORDER BY (f.id::text = ANY($2)) DESC, ${words ? `ts_rank_cd(f.search, $3::tsquery) DESC,` : ''} f.as_of DESC LIMIT 5`, [userId, factIds, words]);
   return {
     facts, ...(found.some((f) => f.waking) ? { waking: true } : {}),
-    results: spread(all.filter((r) => r.kind !== 'fact'), n).map((r) => ({ id: r.id, kind: r.kind, title: r.title || 'Untitled', project: r.project || null, url: r.url, date: r.occurred_at, dateFrom: r.date_from, snippet: withoutHead(r.content).slice(0, 700), score: Number(r.score.toFixed(3)) })),
+    results: spread(all.filter((r) => r.kind !== 'fact'), n).map((r) => ({ id: r.id, kind: r.kind, title: r.title || 'Untitled', project: r.project || null, url: r.url, date: r.occurred_at, dateFrom: r.date_from, ...(r.practice ? { practice: true } : {}), snippet: withoutHead(r.content).slice(0, 700), score: Number(r.score.toFixed(3)) })),
   };
 }
 
 export async function openSource(userId, id, { from = 0, size = 12000 } = {}) {
-  const s = await one('SELECT id, kind, title, url, project, occurred_at, date_from, body, removed_secrets FROM sources WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL', [id, userId]);
+  const s = await one(`SELECT id, kind, title, url, project, occurred_at, date_from, body, removed_secrets, ${PRACTICE} FROM sources s WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`, [id, userId]);
   if (!s) return null;
   const total = s.body.length;
   const start = Math.max(0, Number(from) || 0);
-  return { id: s.id, kind: s.kind, title: s.title, url: s.url, project: s.project || null, date: s.occurred_at, dateFrom: s.date_from, removedSecrets: s.removed_secrets, text: s.body.slice(start, start + size), from: start, total, next: start + size < total ? start + size : null };
+  return { id: s.id, kind: s.kind, title: s.title, url: s.url, project: s.project || null, date: s.occurred_at, dateFrom: s.date_from, ...(s.practice ? { practice: true } : {}), removedSecrets: s.removed_secrets, text: s.body.slice(start, start + size), from: start, total, next: start + size < total ? start + size : null };
 }
 
 /** What is in there, by title and day. Never the texts: one page that loaded those brought a whole app down. */

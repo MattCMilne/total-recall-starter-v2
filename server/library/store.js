@@ -105,6 +105,12 @@ export async function removeSource(userId, id) {
   return Boolean(row);
 }
 
+/** The library keeps a copy of every chat with your agent. When a chat is deleted for good, that copy goes with it. */
+export async function removeChatCopy(userId, chat) {
+  const row = await one(`SELECT id FROM sources WHERE user_id = $1 AND kind = 'chat' AND external_id = $2`, [userId, chat]);
+  return row ? removeSource(userId, row.id) : false;
+}
+
 export async function touchFeed(userId, key, { title, expectedHours, itemAt, error } = {}) {
   if (!/^[a-z0-9-]{1,40}$/.test(key || '')) return;
   await q(

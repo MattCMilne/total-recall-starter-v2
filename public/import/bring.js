@@ -22,8 +22,8 @@ async function* things(j, text) {
   yield* jsonItems(text());
 }
 
-/** onStep({ label, done, total, chats, added, … }) is called as it goes. */
-export async function bringIn(files, onStep) {
+/** onStep({ label, done, total, chats, added, … }) is called as it goes. `practice`: which half of Sam's files this is. */
+export async function bringIn(files, onStep, { practice } = {}) {
   const state = { label: 'Opening', done: 0, total: 0, chats: 0, found: 0, added: 0, updated: 0, skipped: 0, failed: 0, removed: 0, docs: 0, empty: 0, odd: 0, guessed: 0, broken: 0, absent: [], undated: [], problems: [], stopped: false };
   const show = (x = {}) => { Object.assign(state, x); onStep({ ...state }); };
   const imports = new Map(); // one per kind: its number, and what happened to what it held
@@ -32,7 +32,7 @@ export async function bringIn(files, onStep) {
   const listed = []; // the parts a list in the export names
 
   const importFor = async (kind, label) => {
-    if (!imports.has(kind)) imports.set(kind, { id: (await api('/api/import/start', { body: { kind, label } })).id, empty: 0, odd: 0, guessed: 0, broken: 0, missing: [], problems: [], parts: { read: [], torn: [], absent: [], first: '' } });
+    if (!imports.has(kind)) imports.set(kind, { id: (await api('/api/import/start', { body: { kind, label, practice } })).id, empty: 0, odd: 0, guessed: 0, broken: 0, missing: [], problems: [], parts: { read: [], torn: [], absent: [], first: '' } });
     return imports.get(kind);
   };
   /** Counts something that did not come in, and remembers which one, so the audit can ask for it later. */

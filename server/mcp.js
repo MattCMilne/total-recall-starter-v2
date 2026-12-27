@@ -38,7 +38,7 @@ const TOOLS = [
     run: async (u, a) => {
       const [{ facts, results, waking }, owed] = await Promise.all([searchLibrary(u.id, a.query, { also: a.also, limit: a.limit || 8, kind: a.kind || null, after: a.after || null, before: a.before || null, patience: 20_000 }), a.kind ? [] : matchTasks(u.id, a.query)]);
       const quiet = (await libraryStats(u.id)).feeds.filter((f) => f.quiet).map((f) => f.title);
-      const note = [facts.length ? 'Dated facts outrank older results.' : '', waking ? 'Only exact words were searched this time. Search again in a minute.' : ''].filter(Boolean).join(' ');
+      const note = [facts.length ? 'Dated facts outrank older results.' : '', results.some((r) => r.practice) ? 'Marked practice: made up for a lesson, not the owner’s own life.' : '', waking ? 'Only exact words were searched this time. Search again in a minute.' : ''].filter(Boolean).join(' ');
       return { facts, results: results.map(known), ...(owed.length ? { still_owed: owed } : {}), ...(note ? { note } : {}), ...(quiet.length ? { feeds_gone_quiet: quiet } : {}) };
     } },
   { name: 'library_open', readOnly: true,

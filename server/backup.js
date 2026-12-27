@@ -22,7 +22,7 @@ const FOLDER = `${AGENT_HOME}/backups/app`;
 const KEEP = 7;
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
 
-async function columns(client) {
+export async function columns(client) {
   const rows = (await client.query(
     `SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() AND is_generated = 'NEVER' AND table_name = ANY($1) ORDER BY ordinal_position`, [TABLES])).rows;
   const map = {};
@@ -71,44 +71,54 @@ export async function exportApp(userId) {
   return { path, name: path.split('/').pop(), size: (await stat(path)).size, counts, cleanUp: () => rm(dir, { recursive: true, force: true }) };
 }
 
-/** Loads a backup into this app. Things that are already here are left alone, so running it twice is safe. */
-export async function restoreApp(userId, stream) {
+/** The rows of a copy, one by one, so a big one never sits in memory. A copy that is damaged or breaks off is an error. */
+export async function* rowsOf(stream) {
+  const no = (message) => Object.assign(new Error(message), { status: 400 });
+  let checked = false; let ended = false; const unzipped = createGunzip(); stream.on('error', (err) => unzipped.destroy(err)); stream.pipe(unzipped);
+  try {
+    for await (const line of createInterface({ input: unzipped, crlfDelay: Infinity })) {
+      if (!line) continue;
+      const o = JSON.parse(line);
+      if (!checked) { if (!o.total_recall_backup) throw no('This is not a Total Recall backup.'); checked = true; continue; }
+      if (o.end) { ended = true; continue; }
+      yield o;
+    }
+  } catch (err) { throw ['Z_DATA_ERROR', 'Z_BUF_ERROR'].includes(err.code) || err instanceof SyntaxError ? no('This backup is damaged or cut off, so nothing was loaded.') : err; }
+  if (!ended) throw no('This backup is cut off, so nothing was loaded. Use another copy.');
+}
+
+/** Puts one row of a copy into a table, under this owner. What is already here is left alone. */
+export async function putRow(c, cols, { t, r }, userId) {
+  const def = cols[t]?.filter((x) => r[x.column_name] !== undefined && !(t === 'agent_file_versions' && x.column_name === 'id'));
+  if (!def?.length) return 0;
+  const row = { ...r };
+  if ('user_id' in row) row.user_id = userId;
+  const names = def.map((x) => `"${x.column_name}"`);
+  const picks = def.map((x) => (x.data_type === 'bytea' ? `decode($1::jsonb->>'${x.column_name}', 'base64')` : `r."${x.column_name}"`));
+  const from = def.some((x) => x.data_type === 'bytea') ? `jsonb_populate_record(NULL::${t}, $1::jsonb - 'data') r` : `jsonb_populate_record(NULL::${t}, $1::jsonb) r`;
+  const res = await c.query(`INSERT INTO ${t} (${names.join(', ')}) SELECT ${picks.join(', ')} FROM ${from}${t === 'agent_file_versions' ? ' WHERE NOT EXISTS (SELECT 1 FROM agent_file_versions v WHERE v.user_id = r.user_id AND v.file = r.file AND v.created_at = r.created_at)' : ''} ON CONFLICT DO NOTHING`, [JSON.stringify(row)]);
+  return res.rowCount;
+}
+
+/** Loads a backup into this app. Things that are already here are left alone, so running it twice is safe.
+ *  `taken(table, row)` says what the owner removed since that copy was made. That stays out, and comes back as a list to tick (server/bringback.js). */
+export async function restoreApp(userId, stream, taken = () => null) {
   const c = await pool.connect();
-  const added = {};
-  let ended = false;
-  let checked = false;
+  const added = {}; const removed = []; const chats = new Set(); const messages = new Set();
   try {
     const cols = await columns(c);
     await c.query('BEGIN');
-    const lines = createInterface({ input: stream.pipe(createGunzip()), crlfDelay: Infinity });
-    for await (const line of lines) {
-      if (!line) continue;
-      const o = JSON.parse(line);
-      if (!checked) {
-        if (!o.total_recall_backup) throw Object.assign(new Error('This is not a Total Recall backup.'), { status: 400 });
-        checked = true;
-        continue;
-      }
-      if (o.end) { ended = true; continue; }
-      const def = cols[o.t]?.filter((x) => o.r[x.column_name] !== undefined && !(o.t === 'agent_file_versions' && x.column_name === 'id'));
-      if (!def?.length) continue;
-      const row = { ...o.r };
-      if ('user_id' in row) row.user_id = userId;
-      const names = def.map((x) => `"${x.column_name}"`);
-      const picks = def.map((x) => (x.data_type === 'bytea' ? `decode($1::jsonb->>'${x.column_name}', 'base64')` : `r."${x.column_name}"`));
-      const from = def.some((x) => x.data_type === 'bytea') ? `jsonb_populate_record(NULL::${o.t}, $1::jsonb - 'data') r` : `jsonb_populate_record(NULL::${o.t}, $1::jsonb) r`;
-      const res = await c.query(`INSERT INTO ${o.t} (${names.join(', ')}) SELECT ${picks.join(', ')} FROM ${from}${o.t === 'agent_file_versions' ? ' WHERE NOT EXISTS (SELECT 1 FROM agent_file_versions v WHERE v.user_id = r.user_id AND v.file = r.file AND v.created_at = r.created_at)' : ''} ON CONFLICT DO NOTHING`, [JSON.stringify(row)]);
-      added[o.t] = (added[o.t] || 0) + res.rowCount;
+    for await (const { t, r } of rowsOf(stream)) {
+      const gone = taken(t, r);
+      if (gone) { if (!removed.some((x) => x.type === gone.type && x.id === gone.id)) removed.push(gone); if (t === 'conversations') chats.add(r.id); continue; }
+      if (t === 'messages' && chats.has(r.conversation_id)) { messages.add(r.id); continue; } // the words of a chat that stays out
+      if (t === 'approvals' && messages.has(r.message_id)) continue;
+      added[t] = (added[t] || 0) + await putRow(c, cols, { t, r }, userId);
     }
-    if (!ended) throw Object.assign(new Error('This backup is cut off, so nothing was loaded. Use another copy.'), { status: 400 });
     await c.query('COMMIT');
-  } catch (err) {
-    await c.query('ROLLBACK').catch(() => {});
-    if (['Z_DATA_ERROR', 'Z_BUF_ERROR'].includes(err.code) || err instanceof SyntaxError) throw Object.assign(new Error('This backup is damaged or cut off, so nothing was loaded.'), { status: 400 });
-    throw err;
-  } finally { c.release(); }
+  } catch (err) { await c.query('ROLLBACK').catch(() => {}); throw err; } finally { c.release(); }
   await rebuildSearch(userId);
-  return added;
+  return { added, removed };
 }
 
 /** Makes every saved item findable again. Used after a restore. */

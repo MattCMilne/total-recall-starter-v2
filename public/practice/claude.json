@@ -1,0 +1,87 @@
+[
+ {
+  "uuid": "810b40e8-5b01-1faf-aed7-346f5af8543e",
+  "name": "Photographer prices",
+  "created_at": "2026-03-03T15:00:00Z",
+  "updated_at": "2026-03-03T15:10:00Z",
+  "account": {
+   "uuid": "f16bed56-189e-249f-e4ca-8ed10a1ecae6"
+  },
+  "chat_messages": [
+   {
+    "uuid": "e29e7444-40a9-798e-f7bc-76cd18d0bc31",
+    "text": "which of these do I need for juniper? I pasted her price list",
+    "content": [
+     {
+      "type": "text",
+      "text": "which of these do I need for juniper? I pasted her price list"
+     }
+    ],
+    "sender": "human",
+    "created_at": "2026-03-03T15:00:00Z",
+    "attachments": [
+     {
+      "file_name": "pasted.txt",
+      "file_type": "txt",
+      "file_size": 190,
+      "extracted_content": "Dana Cole Photography. Half day 480. Full day 850. Travel over 30 miles 60. Edited pictures within seven days. Weekend plus 15 percent."
+     }
+    ],
+    "files": []
+   },
+   {
+    "uuid": "2f6b7f17-ed50-920d-923d-7577e8b88098",
+    "text": "The half day. Eight wheels, one room and six portraits fit in four hours.",
+    "content": [
+     {
+      "type": "text",
+      "text": "The half day. Eight wheels, one room and six portraits fit in four hours."
+     }
+    ],
+    "sender": "assistant",
+    "created_at": "2026-03-03T15:01:00Z",
+    "attachments": [],
+    "files": []
+   }
+  ]
+ },
+ {
+  "uuid": "a0591b09-c1cf-03f5-767b-dbac9644fe10",
+  "name": "Letter for the HOA board",
+  "created_at": "2026-04-14T15:00:00Z",
+  "updated_at": "2026-04-14T15:10:00Z",
+  "account": {
+   "uuid": "f16bed56-189e-249f-e4ca-8ed10a1ecae6"
+  },
+  "chat_messages": [
+   {
+    "uuid": "84c84ae0-08a0-249c-54fb-faff84a6adc9",
+    "text": "marta asked for the parking change in writing, one page",
+    "content": [
+     {
+      "type": "text",
+      "text": "marta asked for the parking change in writing, one page"
+     }
+    ],
+    "sender": "human",
+    "created_at": "2026-04-14T15:00:00Z",
+    "attachments": [],
+    "files": []
+   },
+   {
+    "uuid": "f3495a0b-968a-637e-d437-c6b31f64c135",
+    "text": "Here is a one page letter. The change is in the first line, the reason in the second.",
+    "content": [
+     {
+      "type": "text",
+      "text": "Here is a one page letter. The change is in the first line, the reason in the second."
+     }
+    ],
+    "sender": "assistant",
+    "created_at": "2026-04-14T15:01:00Z",
+    "attachments": [],
+    "files": []
+   }
+  ]
+ }
+]

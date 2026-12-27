@@ -66,6 +66,7 @@ input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--accent);
 .field { display: grid; gap: 6px; margin-bottom: 16px; }
 .field > span { font-weight: 600; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; } .pair .field { align-content: start; }
+.hint.practice { margin: 0 0 22px; } .ticks { max-height: 46vh; overflow-y: auto; margin-top: 12px; } .ticks .item { cursor: pointer; }
 .hint { display: grid; gap: 10px; justify-items: start; margin: 10px 0 4px; padding: 11px 15px; border-left: 3px solid var(--warn); background: color-mix(in oklab, var(--warn) 9%, var(--sheet)); font-size: 0.97rem; }
 .tickrow { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

@@ -11,11 +11,11 @@ import { PART, nameOf } from '../../public/import/parts.js';
 
 const KINDS = new Set(['chatgpt', 'claude', 'gemini', 'grok', 'codex', 'claude-code', 'note', 'document', 'meeting', 'email', 'text', 'web', 'other']);
 
-export async function startImport(userId, { kind, label }) {
+export async function startImport(userId, { kind, label, practice }) {
   if (!KINDS.has(kind)) throw Object.assign(new Error('That kind of history is not supported yet.'), { status: 400 });
   await needRoom('This');
   await q(`UPDATE imports SET status = 'failed', finished_at = now() WHERE user_id = $1 AND status = 'running' AND created_at < now() - interval '1 day'`, [userId]);
-  return one(`INSERT INTO imports (user_id, kind, label) VALUES ($1, $2, $3) RETURNING id`, [userId, kind, String(label || '').slice(0, 200)]);
+  return one(`INSERT INTO imports (user_id, kind, label, practice) VALUES ($1, $2, $3, $4) RETURNING id`, [userId, kind, String(label || '').slice(0, 200), [1, 2].includes(practice) ? practice : 0]);
 }
 
 export async function importBatch(userId, { importId, items }) {
@@ -57,10 +57,10 @@ export async function finishImport(userId, { importId, problems = [], failed = f
 export const listImports = async (userId) => (await accountFor(userId)).list.slice(0, 20).map(({ at, read, names, torn, named, ...x }) => x);
 
 const DAY = 864e5;
-/** Adds up everything you ever dropped here, and says what is still not in your library.
+/** Adds up everything of your own you ever dropped here, and says what is still not in your library. Practice files don't count.
  *  A chat that came in later counts as in. A torn or forgotten file counts until that same one came in, or a newer, whole export of the same kind. */
 export async function accountFor(userId) {
-  const list = (await many(`SELECT id, kind, label, status, found, added, updated, skipped, failed, empty, odd, guessed, broken, removed_secrets, problems, parts, oldest, newest, created_at, finished_at, jsonb_array_length(missing) AS named FROM imports WHERE user_id = $1 ORDER BY created_at DESC LIMIT 300`, [userId]))
+  const list = (await many(`SELECT id, kind, label, status, found, added, updated, skipped, failed, empty, odd, guessed, broken, removed_secrets, problems, parts, oldest, newest, created_at, finished_at, jsonb_array_length(missing) AS named FROM imports WHERE user_id = $1 AND practice = 0 ORDER BY created_at DESC LIMIT 300`, [userId]))
     .map(({ parts, ...x }) => ({ ...x, at: +new Date(x.created_at), read: parts.read || [], torn: parts.torn || [], absent: parts.absent || [], first: parts.first || '' }));
   const total = (x) => x.found + x.empty + x.odd;
   // Parts dropped one by one belong together. Next month's export uses the same names again, so only within a week.
@@ -72,7 +72,7 @@ export async function accountFor(userId) {
   const open = list.map((x, i) => ({ ...x, replaced: list.slice(0, i).some((y) => settles(y, x)) })); const old = new Set(open.filter((x) => x.replaced).map((x) => x.id)); const still = open.filter((x) => !x.replaced);
   const missing = [...new Map((await many(
     `SELECT i.id AS import, m->>0 AS id, m->>1 AS title FROM imports i, jsonb_array_elements(i.missing) WITH ORDINALITY AS e (m, nr)
-     WHERE i.user_id = $1 AND NOT EXISTS (SELECT 1 FROM sources s WHERE s.user_id = $1 AND s.external_id = m->>0) ORDER BY i.created_at, nr`, [userId])).filter((m) => !old.has(m.import)).map((m) => [m.id, m])).values()];
+     WHERE i.user_id = $1 AND i.practice = 0 AND NOT EXISTS (SELECT 1 FROM sources s WHERE s.user_id = $1 AND s.external_id = m->>0) ORDER BY i.created_at, nr`, [userId])).filter((m) => !old.has(m.import)).map((m) => [m.id, m])).values()];
   const nameless = still.reduce((n, x) => n + Math.max(0, x.odd - x.named), 0);
   const notUnderstood = missing.length + nameless; const unread = still.filter((x) => x.broken); const absent = [...new Set(still.flatMap((x) => x.absent))];
   // Two strange chats out of three thousand are named and may wait. More than that, or a file that is torn or not here, may not.

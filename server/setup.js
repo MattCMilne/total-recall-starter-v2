@@ -13,6 +13,7 @@ import { embedStatus } from './library/embed.js';
 import { accountFor } from './library/import.js';
 import { health } from './health.js';
 import { runBackup, backupStatus, exportApp, restoreApp, latestAgentBackup } from './backup.js';
+import { hold, takenAway, wasTaken, removedLately, bringBack } from './bringback.js';
 import { emailStatus } from './email.js';
 import { publish } from './live.js';
 import { getAudits, stands } from './audit/store.js';
@@ -27,13 +28,14 @@ export async function setupStatus(user, { fresh = false } = {}) {
     agentState({ fresh }), getPlan(user.id), getKv(user.id, 'brain'), getKv(user.id, 'setup_marks'), libraryStats(user.id), embedStatus(), emailStatus(user.id),
     one(`SELECT EXISTS (SELECT 1 FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.user_id = $1 AND m.role = 'assistant' AND m.status = 'done') AS chatted,
          (SELECT count(*)::int FROM people WHERE user_id = $1 AND archived_at IS NULL) AS people,
-         (SELECT count(*)::int FROM imports WHERE user_id = $1 AND status = 'done' AND added + skipped + updated > 0) AS imports,
+         (SELECT count(*)::int FROM imports WHERE user_id = $1 AND status = 'done' AND practice = 0 AND added + skipped + updated > 0) AS imports,
+         (SELECT count(*)::int FROM sources s JOIN imports p ON p.id = s.import_id WHERE s.user_id = $1 AND s.deleted_at IS NULL AND p.practice > 0) AS practice,
          EXISTS (SELECT 1 FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND project = 'Mirror') AS mirror`, [user.id]),
     backupStatus(user.id), getAudits(user.id), accountFor(user.id),
   ]);
   const name = plan?.agent?.name || 'your agent';
   const online = s.api.state === 'connected' && s.admin;
-  const saved = stats.sources - (stats.kinds.find((k) => k.kind === 'chat')?.n || 0);
+  const saved = stats.sources - (stats.kinds.find((k) => k.kind === 'chat')?.n || 0) - facts.practice; // Sam's things are not yours
   const job = (n) => s.jobs.find((j) => j.name === n);
   const brief = job(BRIEF);
   const own = s.jobs.filter((j) => ![BRIEF, WEEKLY].includes(j.name) && j.on);
@@ -45,7 +47,7 @@ export async function setupStatus(user, { fresh = false } = {}) {
     { key: 'you', title: 'Make it yours', done: Boolean(plan), now: plan ? `${name} knows who you are and what your rules are.` : 'Give it a name, a voice and your rules.' },
     { key: 'hello', title: 'Say hello', done: facts.chatted, now: facts.chatted ? 'You have talked.' : `Send ${name} its first message.` },
     { key: 'phone', title: 'Put it on your phone', done: Boolean(s.phone?.state === 'connected' && m.phone_tested), now: s.phone ? (s.phone.state === 'connected' ? (m.phone_tested ? `${s.phone.name} works.` : `${s.phone.name} is connected. Send the test message.`) : `${s.phone.name} is not connected yet.`) : 'Text it like you text anyone else.' },
-    { key: 'history', title: 'Bring your history', done: (facts.imports > 0 || saved >= 20) && !files.serious, now: files.serious ? `${saved.toLocaleString('en-US')} things saved, but not everything in your files came in. The audit says what to do.` : saved ? `${saved.toLocaleString('en-US')} things saved.${search.on && search.waiting > 50 ? ` Search by meaning is ${Math.round((1 - search.waiting / search.total) * 100)}% ready.` : ''}` : 'Your ChatGPT and Claude history, and any documents.' },
+    { key: 'history', title: 'Bring your history', done: (facts.imports > 0 || saved >= 20) && !files.serious, now: files.serious ? `${saved.toLocaleString('en-US')} things saved, but not everything in your files came in. The audit says what to do.` : saved ? `${saved.toLocaleString('en-US')} things saved.${search.on && search.waiting > 50 ? ` Search by meaning is ${Math.round((1 - search.waiting / search.total) * 100)}% ready.` : ''}` : facts.practice ? 'Only Sam’s practice files so far. They don’t count here.' : 'Your ChatGPT and Claude history, and any documents.' },
     { key: 'people', title: 'Tell it about your people', done: facts.people >= 3, now: facts.people ? `${facts.people} ${facts.people === 1 ? 'person' : 'people'}.${facts.people < 3 ? ' Add at least three.' : ''}` : 'The ten people you talk to most.' },
     { key: 'mornings', title: 'Set up your mornings', done: Boolean(brief?.on), now: brief?.on ? `Morning brief: ${brief.when.replace(/^W/, 'w').replace(/^E/, 'e')}.` : 'A short brief on your phone before the day starts.' },
     { key: 'job', title: 'Give it a real job', done: own.length > 0 || Boolean(m.job), now: own.length ? own.map((j) => j.name).slice(0, 3).join(', ') : m.job?.note || (plan?.firstJob ? `From your blueprint: ${plan.firstJob.title || plan.firstJob.oneJob}` : 'One thing you never want to do again.') },
@@ -309,10 +311,17 @@ export function mountSetup(app, { wrap, requireUser }) {
     res.end(f.data);
   }));
   app.post('/api/backup/restore', requireUser, rateLimit({ windowMs: 60_000, max: 4 }), wrap(async (req, res) => {
-    const added = await restoreApp(req.user.id, req);
-    await audit(req.user.id, 'backup.restore', JSON.stringify(added).slice(0, 250));
-    res.json({ ok: true, added });
+    const copy = await hold(req); let keep = false;
+    try {
+      const away = await takenAway(req.user.id);
+      const { added, removed } = await restoreApp(req.user.id, copy.open(), (t, r) => wasTaken(away, t, r)); keep = removed.length > 0;
+      await audit(req.user.id, 'backup.restore', JSON.stringify(added).slice(0, 250));
+      res.json({ ok: true, added, removed: removed.slice(0, 500).map((x) => ({ ...x, copy: copy.id })) });
+    } finally { if (!keep) await copy.drop(); }
   }));
+  // What you removed, and getting it back from a copy.
+  get('/api/backup/removed', (req) => removedLately(req.user.id));
+  post('/api/backup/bring-back', (req) => bringBack(req.user.id, req.body?.items));
   app.post('/api/agent/restore', requireUser, rateLimit({ windowMs: 60_000, max: 4 }), wrap(async (req, res) => {
     const out = await agent.restoreAgent(req, Number(req.get('content-length') || 0));
     forgetState();

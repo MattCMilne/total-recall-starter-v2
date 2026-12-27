@@ -68,6 +68,10 @@ ALTER TABLE imports ADD COLUMN IF NOT EXISTS missing jsonb NOT NULL DEFAULT '[]'
 -- Big exports come in parts. Which files were read whole, which were torn, and which parts were never here.
 ALTER TABLE imports ADD COLUMN IF NOT EXISTS parts jsonb NOT NULL DEFAULT '{}'::jsonb;
 
+-- Practice files (server/practice.js): 0 is your own, 1 and 2 are the two halves of Sam's.
+ALTER TABLE imports ADD COLUMN IF NOT EXISTS practice smallint NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS sources_import ON sources (import_id) WHERE import_id IS NOT NULL;
+
 -- Dated facts beat old notes. When a fact changes, the new one points at the one it replaced.
 CREATE TABLE IF NOT EXISTS facts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

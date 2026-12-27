@@ -1,6 +1,7 @@
 // Sets your agent up from inside the app, so nobody has to open a terminal.
 // Hermes ships an admin address for exactly this. It is only reachable inside your own project,
 // and only with HERMES_ADMIN_TOKEN, which was generated for you when you deployed.
+import { Readable } from 'node:stream';
 import { hermesStatus } from './hermes.js';
 const base = () => (process.env.HERMES_ADMIN_URL || '').replace(/\/+$/, '');
 const token = () => process.env.HERMES_ADMIN_TOKEN || '';
@@ -90,6 +91,12 @@ export async function downloadAgentFile(path, maxBytes) {
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length > maxBytes) throw Object.assign(new Error('That file is too big to show here.'), { status: 413 });
   return { buffer: buf, mime: res.headers.get('content-type') || 'application/octet-stream' };
+}
+/** For big files on its disk. Read as it comes in, so nothing large sits in memory. */
+export async function openAgentFile(path) {
+  const res = await admin('GET', `/api/files/download?path=${encodeURIComponent(path)}`, undefined, { raw: true, timeoutMs: 300000 });
+  if (!res.ok || !res.body) throw Object.assign(new Error('That file is not there any more.'), { status: 404 });
+  return Readable.fromWeb(res.body);
 }
 
 // ---------- who the agent is ----------

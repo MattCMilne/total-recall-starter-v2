@@ -19,7 +19,7 @@ const json = (res, status, o) => { res.writeHead(status, { 'content-type': 'appl
 /** think(text, run) is the agent's brain: it returns what it says. `run` holds session_id and instructions. */
 export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admin = false } = {}) {
   const schema = `tr_test_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-  const t = { log: '', heard: [], checked: [], left: [], jobs: [], phones: [], letIn: [], skills: {}, files: {}, sessions: {}, logs: [], config: {}, env: {}, restarts: 0, schema, think }; let n = 0; const runs = new Map();
+  const t = { log: '', heard: [], checked: [], left: [], jobs: [], phones: [], letIn: [], skills: {}, files: {}, sessions: {}, logs: [], config: {}, env: {}, restarts: 0, disk: {}, schema, think }; let n = 0; const runs = new Map();
 
   // The agent: takes a message, thinks, answers.
   const agent = await listen(async (req, res) => {
@@ -49,6 +49,8 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     if (p === '/api/skills/content') return json(res, 200, { content: t.skills[u.searchParams.get('name')] || '' });
     if (p === '/api/files/upload') { const b = body(); t.files[b.path] = Buffer.from(b.data_url.split(',')[1], 'base64').toString(); return json(res, 200, { ok: true }); }
     if (p === '/api/files' && req.method === 'DELETE') { delete t.files[body().path]; return json(res, 200, { ok: true }); }
+    if (p === '/api/files' && req.method === 'GET') { const dir = `${u.searchParams.get('path')}/`; return json(res, 200, { entries: Object.keys(t.disk).filter((f) => f.startsWith(dir)).map((f) => ({ name: f.slice(dir.length), size: t.disk[f].length })) }); }
+    if (p === '/api/files/download') { const f = t.disk[u.searchParams.get('path')]; if (!f) return json(res, 404, {}); res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': f.length }); return res.end(f); }
     if (p === '/api/files/read') { const f = t.files[u.searchParams.get('path')]; return f === undefined ? json(res, 404, {}) : json(res, 200, { data_url: `data:text/plain;base64,${Buffer.from(f).toString('base64')}` }); }
     if (/^\/api\/sessions\/[^/]+\/messages$/.test(p)) return json(res, 200, { messages: t.sessions[decodeURIComponent(p.split('/')[3])] || [] });
     if (p === '/api/logs') return json(res, 200, { lines: t.logs.filter((l) => l.includes(u.searchParams.get('search') || '')) });

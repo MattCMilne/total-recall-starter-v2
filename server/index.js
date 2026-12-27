@@ -14,7 +14,7 @@ import { appsOn, connectApps, disconnectApps, listApps, startLink, runAppTool } 
 import { decide, oneOk, waitingOks, settleOks } from './oks.js';
 import { JOB_SITES, maySites, allowSites, jobSites, takeBack } from './jobsites.js';
 import { searchLibrary, openSource, libraryStats } from './library/search.js';
-import { saveNote, changeSource, removeSource } from './library/store.js';
+import { saveNote, changeSource, removeSource, removeChatCopy } from './library/store.js';
 import { listFacts, saveFact, removeFact } from './facts.js';
 import { embedStatus, warmUp } from './library/embed.js';
 import { startImport, importBatch, finishImport, listImports, readDocument, importOf } from './library/import.js';
@@ -26,6 +26,7 @@ import { mountOauth } from './oauth.js';
 import { mountSetup, restart } from './setup.js';
 import { mountBuilder } from './builder.js';
 import { mountAudit } from './audit/index.js';
+import { mountPractice } from './practice.js';
 import { mountEmail, mountEmailSettings } from './email.js';
 import { startJobs, stopJobs, agentClock } from './jobs.js';
 
@@ -248,6 +249,7 @@ app.delete('/api/conversations/:id', requireUser, wrap(async (req, res) => {
   const row = await one(
     `DELETE FROM conversations WHERE id = $1 AND user_id = $2 AND archived_at IS NOT NULL RETURNING id`, [req.params.id, req.user.id]);
   if (!row) return res.status(409).json({ error: 'Archive the chat first. Delete lives in Archived chats.' });
+  await removeChatCopy(req.user.id, row.id);
   await audit(req.user.id, 'chat.delete', row.id);
   res.json({ ok: true });
 }));
@@ -349,7 +351,7 @@ app.get('/api/library', requireUser, wrap(async (req, res) => {
   res.json({ ...stats, imports, meaning });
 }));
 app.get('/api/library/recent', requireUser, wrap(async (req, res) => res.json(await many(
-  `SELECT id, kind, title, project, occurred_at AS date, date_from AS "dateFrom" FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND kind <> 'fact' AND ($2::text IS NULL OR kind = $2) ORDER BY occurred_at DESC NULLS LAST LIMIT 50`,
+  `SELECT id, kind, title, project, occurred_at AS date, date_from AS "dateFrom", import_id IN (SELECT id FROM imports WHERE practice > 0) AS practice FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND kind <> 'fact' AND ($2::text IS NULL OR kind = $2) ORDER BY occurred_at DESC NULLS LAST LIMIT 50`,
   [req.user.id, req.query.kind || null]))));
 app.get('/api/library/projects', requireUser, wrap(async (req, res) => res.json((await many(`SELECT project FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND project <> '' GROUP BY project ORDER BY count(*) DESC LIMIT 200`, [req.user.id])).map((x) => x.project))));
 app.get('/api/library/search', requireUser, rateLimit({ windowMs: 60_000, max: 60 }), wrap(async (req, res) => {
@@ -417,6 +419,7 @@ app.delete('/api/apps', requireUser, few, wrap(async (req, res) => { await disco
 app.post('/api/apps/link', requireUser, few, wrap(async (req, res) => res.json(await startLink(req.user.id, req.body?.app, `${publicUrl(req)}/connections?linked=1`))));
 
 mountSetup(app, { wrap, requireUser });
+mountPractice(app, { wrap, requireUser });
 mountAudit(app, { wrap, requireUser, publicUrl });
 mountEmailSettings(app, { publicUrl, wrap });
 

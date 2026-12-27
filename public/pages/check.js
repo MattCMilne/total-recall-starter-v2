@@ -1,7 +1,19 @@
 // The system check, looked at just now. And the whole audit, for after an update or a move.
-import { h, fill, icon, api, toast, oops, doing, confirmBox, when } from '../ui.js';
-import { setProblems, onLive, refreshSetup } from '../app.js';
+import { h, fill, icon, api, toast, oops, doing, dialog, confirmBox, when, date, plural } from '../ui.js';
+import { setProblems, onLive, refreshSetup, loadChats } from '../app.js';
 import { copyReport } from './audit.js';
+import { kindName } from './library.js';
+
+/** What you removed and a copy still has. Nothing is ticked: you removed it for a reason, or you didn't, and only you know. */
+function pickBack(items, words) {
+  const WHAT = { fact: 'Fact', person: 'Person', chat: 'Chat' };
+  const rows = items.map((x) => { const tick = h('input', { type: 'checkbox' }); return { x, tick, el: h('label.item', tick, h('span.grow', h('strong', x.title), h('small', [WHAT[x.type] || kindName(x.kind), x.date ? date(x.date) : '', `removed ${when(x.removed)}`].filter(Boolean).join(', ')))) }; });
+  const shut = dialog('Bring something back', h('div', h('p', words), h('div.rows.ticks', rows.map((r) => r.el)),
+    h('div.row.end', h('button', { onclick: () => shut() }, 'Leave it out'), doing('button.primary', 'Bring back what is ticked', async () => {
+      const picked = rows.filter((r) => r.tick.checked).map(({ x }) => ({ type: x.type, id: x.id, copy: x.copy })); if (!picked.length) return toast('Tick what should come back first.');
+      const r = await api('/api/backup/bring-back', { body: { items: picked } }); shut(); toast(r.back === 1 ? 'It is back where it was' : `${plural(r.back, 'thing')} are back where they were`, { ms: 5000 }); loadChats();
+    }, 'Bringing it back…'))));
+}
 
 export async function show(main) {
   const list = h('ul.checks'); const lead = h('p.lead', 'Looking…'); const saved = h('div');
@@ -18,14 +30,18 @@ export async function show(main) {
   }
   const file = (url, label, busy, after) => { const i = h('input', { type: 'file', hidden: true }); i.addEventListener('change', async () => { const f = i.files[0]; i.value = ''; if (f) await after(f, url); }); return [h('button', { onclick: () => i.click() }, icon('upload'), label), i]; };
   const load = async (f, url) => {
-    if (!(await confirmBox('Load this copy?', url.includes('agent') ? 'Its memory, skills, chats and jobs move in and replace what your agent has now. Your keys stay. You connect its brain again after.' : 'Everything in the copy is added. What you already have stays as it is.', 'Load it'))) return;
+    if (!(await confirmBox('Load this copy?', url.includes('agent') ? 'Its memory, skills, chats and jobs move in and replace what your agent has now. Your keys stay. You connect its brain again after.' : 'Everything in the copy is added. What you already have stays as it is, and what you removed since stays out until you tick it.', 'Load it'))) return;
     fill(saved, h('p', h('i.dot.live'), ' Loading your copy. Keep this page open. A big one takes a few minutes.')); saved.scrollIntoView({ block: 'center' });
-    try { const r = await api(url, { raw: true, body: f, headers: { 'Content-Type': 'application/octet-stream' } }); toast(r.added ? `Loaded ${Object.values(r.added).reduce((a, b) => a + b, 0).toLocaleString()} things` : 'Your agent moved in', { ms: 7000 }); look(true); } catch (err) { oops(err); } finally { backups().catch(() => {}); }
+    try { const r = await api(url, { raw: true, body: f, headers: { 'Content-Type': 'application/octet-stream' } }); toast(r.added ? `Loaded ${Object.values(r.added).reduce((a, b) => a + b, 0).toLocaleString()} things` : 'Your agent moved in', { ms: 7000 }); look(true); if (r.removed?.length) pickBack(r.removed, `You removed ${plural(r.removed.length, 'thing')} since that copy was made. ${r.removed.length === 1 ? 'It stays' : 'They stay'} out, unless you tick ${r.removed.length === 1 ? 'it' : 'them'}.`); } catch (err) { oops(err); } finally { backups().catch(() => {}); }
   };
   const whole = h('section');
   fill(main, h('div.wrap', h('h1', 'System check'), lead, h('div.row', doing('button.primary', 'Check again', () => look(true), 'Looking…'), doing('button', 'Restart my agent', async () => { const r = await api('/api/setup/restart', { method: 'POST' }); toast(r.ok ? 'It is back' : 'It is taking its time. Check again in a minute.', { ms: 5000 }); await look(true); }, 'Restarting… up to a minute')), list, whole,
     h('section', h('h2', 'Backups'), h('p', 'Every night your app and your agent each keep a copy of the other. Both copies live in your Railway project, so once a month download both and keep them on your own computer. This page reminds you.'), saved,
       h('div.row.wrapy', doing('button', 'Back up now', async () => { const r = await api('/api/backup', { method: 'POST' }); const bad = Object.values(r.result).filter((x) => x !== 'ok'); toast(bad.length ? bad.join(' ') : 'Backed up', { ms: 6000 }); await backups(); await look(true); }, 'Backing up…'),
+        doing('button', 'Bring back something I removed', async () => {
+          const r = await api('/api/backup/removed'); if (r.items.length) return pickBack(r.items, `The nightly copies still have ${r.items.length === 1 ? 'this' : 'these'}.${r.missing ? ` ${plural(r.missing, 'more thing')} you removed ${r.missing === 1 ? 'is' : 'are'} in none of them.` : ''}`);
+          return toast(r.missing ? `What you removed is in none of the ${r.copies} nightly copies. A copy is made every night, so something from today isn’t in one yet.` : 'You removed nothing in the last nine days.', { ms: 8000 });
+        }, 'Looking through the copies…'),
         h('a.button', { href: '/api/backup/app', download: '' }, icon('download'), 'Download my app’s copy'), h('a.button', { href: '/api/backup/agent', download: '' }, icon('download'), 'Download my agent’s copy')),
       h('details', h('summary', 'Load a copy'), h('p', 'Starting fresh somewhere else, or moving in an agent you already run? Load the copy here.'), h('div.row.wrapy', file('/api/backup/restore', 'Load an app copy (.gz)', '', load), file('/api/agent/restore', 'Load a Hermes backup (.zip)', '', load))))));
   await look(); await backups();
