@@ -45,8 +45,11 @@ function merge(saved) {
   const s = saved || {};
   const customPages = Array.isArray(s.customPages) ? s.customPages : [];
   const home = RENAMED[s.home] || s.home;
+  const brand = { ...DEFAULT_SETTINGS.brand, ...(s.brand || {}) };
+  // Before the letters showed up anywhere, everybody had TR saved. With a name of your own they follow the name.
+  if (brand.logoText === DEFAULT_SETTINGS.brand.logoText && brand.appName !== DEFAULT_SETTINGS.brand.appName) brand.logoText = initials(brand.appName);
   return {
-    brand: { ...DEFAULT_SETTINGS.brand, ...(s.brand || {}) },
+    brand,
     customPages,
     menu: fullMenu(s.menu || DEFAULT_SETTINGS.menu, customPages),
     home: [...BUILT_IN_PAGES, ...customPages].some((p) => p.key === home) ? home : 'home',
