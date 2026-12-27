@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
-import { startApp, opts as needs, DB } from './kit.js';
+import { startApp, opts as needs, DB, inside } from './kit.js';
 
 const { registerHooks } = nodeModule; // newer than some Node 22
 const opts = registerHooks ? needs : { skip: 'this one needs Node 22.15 or newer' };
@@ -170,6 +170,10 @@ test('one project or one memory in a file of its own, and what Claude remembers 
     file('memories.json', [{ account_uuid: 'me', memory_files: [{ path: '/profile.md', updated_at: '2026-12-01T00:00:00Z', content: 'Runs a deck company in Ocala with a crew of four.' }, { path: '/people/dana.md', content: 'Dana wants the railing in black, not white.' }] }]), file('conversations.json', [cla('one')]));
   assert.equal(r.added, 4); const find = async (q) => (await t.api('GET', `/api/library/search?q=${encodeURIComponent(q)}`)).json.results.map((x) => x.title); assert.ok((await find('railing in black')).includes('What Claude remembered about me')); assert.ok((await find('quote cedar first')).includes('Project: Dana’s job'));
   await clean(); const odd = await drop(file('memories.json', [{ account_uuid: 'me', packed: 'x'.repeat(400) }]), file('conversations.json', [cla('one')])); assert.equal(odd.guessed, 1); const a = await count(); assert.equal(a.state, 'warn', a.seen); assert.match(a.seen, /“memories\.json” was left alone/);
+});
+test('what can’t come in is named between quotes, so the report for help knows what to leave out', opts, async () => {
+  await clean(); assert.deepEqual((await drop(file('Moms estate.txt', '   '))).problems, ['“Moms estate.txt”: There was no text in that file.']);
+  const [{ id }] = await t.sql('SELECT id FROM users'); assert.equal(inside(t, `const { saveSources } = await import('./server/library/store.js'); console.log((await saveSources('${id}', [{ kind: 'No such kind', title: 'Fitzgerald', body: 'x' }])).problems[0])`).trim(), '“Fitzgerald”: unknown kind');
 });
 test('names of parts: what a computer adds to them, and what is not a part at all', () => {
   for (const [name, is] of [['conversations-001.zip', 'conversations-001'], ['Conversations-001 (1).zip', 'conversations-001'], ['conversations-001-2.zip', 'conversations-001'], ['conversations-001 copy.json', 'conversations-001'], ['data-2026-11-03-batch-0002.zip', 'data-2026-11-03-batch-0002'], ['report (2).zip', 'report.zip'], ['conversations.json', 'conversations.json']]) assert.equal(nameOf(name), is, name);
