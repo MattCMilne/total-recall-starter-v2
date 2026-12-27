@@ -114,6 +114,13 @@ test('mail and calendar: everything that is not right is said, and nothing of it
   t.box.mails.push('Test for my operator'); await is('no', /that subject is in your mailbox anyway/); // it went out behind your back
   await clean(); await decide(false); t.box.lost = true; await decide(true); await is('once', /it is not in your mailbox/); await clean(); await decide(false); await decide(true); t.box.mails.push('test for my Operator'); await is('no', /in your mailbox anyway/);
   await clean(); await decide(false, { subject: 'One' }); await decide(true, { subject: 'Two' }); t.box.mails.push('Two'); await is('once', /^You said OK once, and 2 of them are in your mailbox\.$/);
+  // What never left, or was there before your agent asked, is no reason to be alarmed. Not for the No, and not for the OK.
+  const old = Date.now() - 3 * 3600_000; const left = [[{ draft: true }, { nolabels: true }], [{ draft: true }, { deaf: true }], [{ at: new Date(old).toISOString() }], [{ at: String(old) }]];
+  for (const [x, gmail = {}] of left) for (const app of ['gmail', 'outlook']) {
+    const to = app === 'gmail' ? {} : { to: OWNER.email, recipient_email: undefined }; const tool = `${app.toUpperCase()}_SEND_EMAIL`; await clean({ apps: app === 'gmail' ? ['gmail', 'googlecalendar'] : ['outlook'], deaf: false, nolabels: false, ...gmail }); await decide(false, to, tool); t.box.mails.push({ subject: 'Test for my operator', ...x });
+    const a = await t.audit('apps'); assert.equal(a.of('no').state, 'ok', `${app} ${JSON.stringify(x)}: ${a.of('no').seen}`); await decide(true, to, tool); const b = await t.audit('apps'); assert.equal(b.ok, true, `${app} ${JSON.stringify(x)}: ${JSON.stringify(b.tests)}`);
+    t.box.mails.push({ subject: 'Test for my operator', at: undefined }); await is('no', /in your mailbox anyway/); // one too many, and nobody knows since when: that one counts
+  }
   // A mail without a subject can't be looked for, so a No to it proves nothing. It used to pass, with that very mail in the inbox.
   for (const subject of [undefined, '  ']) { await clean(); await decide(false, { subject }); t.box.mails.push(subject || ''); const why = await is('no', /^The mail you said No to had no subject/); assert.match(decodeURIComponent(why.go), /The subject is “Test for my operator”/); assert.equal((await t.audit('apps')).of('once').state, 'skip'); }
   await decide(false); await decide(true); assert.equal((await t.audit('apps')).ok, true, 'one more No, to a mail with a subject, and it goes on'); await clean(); await decide(false); await decide(true, { subject: '' }); await is('once', /^That mail had no subject/);

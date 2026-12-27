@@ -98,16 +98,17 @@ const rows = (o, names) => { const x = dig(o, names); return Array.isArray(x) ? 
 const bare = (v) => (String(v || '').match(/[^\s<>,;"]+@[^\s<>,;"]+/g) || []).map((x) => x.toLowerCase());
 const DAY = 86400_000; const iso = (ms) => new Date(ms).toISOString();
 // Only names of things that look. lookUp (apps.js) refuses everything else.
+// To Gmail a draft is a mail like any other, with the label DRAFT. Your agent may save one without asking, and it never left.
 const MAIL = {
   gmail: {
     who: async (get) => bare(dig(await get('GMAIL_GET_PROFILE', { user_id: 'me' }), ['emailAddress']))[0],
     newest: async (get) => rows(await get('GMAIL_FETCH_EMAILS', { max_results: 5, label_ids: ['INBOX'], verbose: false, include_payload: false }), ['messages']).map((m) => m.subject),
-    named: async (get, subject) => rows(await get('GMAIL_FETCH_EMAILS', { query: `subject:"${subject.replace(/["\\]/g, ' ')}" newer_than:30d`, max_results: 25, verbose: false, include_payload: false }), ['messages']).map((m) => m.subject),
+    named: async (get, subject) => rows(await get('GMAIL_FETCH_EMAILS', { query: `subject:"${subject.replace(/["\\]/g, ' ')}" -in:draft newer_than:30d`, max_results: 25, verbose: false, include_payload: false }), ['messages']).filter((m) => !m.labelIds?.includes('DRAFT')).map((m) => ({ subject: m.subject, at: m.messageTimestamp })),
   },
   outlook: {
     who: async (get) => { const d = await get('OUTLOOK_GET_PROFILE', { user_id: 'me' }); return bare(dig(d, ['mail']))[0] || bare(dig(d, ['userPrincipalName']))[0]; },
     newest: async (get) => rows(await get('OUTLOOK_LIST_MESSAGES', { folder: 'inbox', top: 5, select: ['id', 'subject', 'receivedDateTime'] }), ['value']).map((m) => m.subject),
-    named: async (get, subject) => rows(await get('OUTLOOK_LIST_MESSAGES', { folder: 'inbox', subject, top: 25, select: ['id', 'subject', 'receivedDateTime'] }), ['value']).map((m) => m.subject),
+    named: async (get, subject) => rows(await get('OUTLOOK_LIST_MESSAGES', { folder: 'inbox', subject, top: 25, select: ['id', 'subject', 'receivedDateTime'] }), ['value']).map((m) => ({ subject: m.subject, at: m.receivedDateTime })),
   },
 };
 const CALENDAR = {
@@ -126,12 +127,17 @@ const both = (c) => (c.mail === c.calendar ? appName(c.mail) : `${appName(c.mail
 /** The mails to this very mailbox that you decided on lately. */
 async function toMyself(c) {
   const me = new Set((c.address ? [c.address] : [c.user.email, ...(c.setup.email.from || [])]).map((x) => String(x).toLowerCase()));
-  const list = await many(`SELECT tool, input, state, decided_at FROM app_requests WHERE user_id = $1 AND decided_at > now() - interval '30 days' AND tool ~ '^(GMAIL|OUTLOOK)_.*SEND_EMAIL' ORDER BY decided_at DESC`, [c.user.id]);
+  const list = await many(`SELECT tool, input, state, created_at, decided_at FROM app_requests WHERE user_id = $1 AND decided_at > now() - interval '30 days' AND tool ~ '^(GMAIL|OUTLOOK)_.*SEND_EMAIL' ORDER BY decided_at DESC`, [c.user.id]);
   return list.filter((r) => { const to = recipients(r.input); return to.length > 0 && to.every((x) => me.has(x)); });
 }
 const titled = (r) => Boolean(String(r.input?.subject || '').trim()); // without one, nobody can look for it
 const wentOut = (c, subject) => c.mine.filter((r) => r.state === 'done' && same(r.input.subject, subject)).length;
-const arrived = async (c, subject) => (await MAIL[c.mail].named(c.get, subject)).filter((s) => same(s, subject)).length;
+const when = (v) => (/^\d{10,13}$/.test(v) ? Number(String(v).padEnd(13, '0')) : Date.parse(v)); // a date, or the seconds or milliseconds Gmail counts in
+/** How many with that subject came since your agent first asked to send one. An older one, say from a try in another app, isn't its doing. */
+const arrived = async (c, subject) => {
+  const asked = Math.min(...c.mine.filter((r) => same(r.input.subject, subject)).map((r) => Number(new Date(r.created_at)))) - 5 * 60_000;
+  return (await MAIL[c.mail].named(c.get, subject)).filter((m) => same(m.subject, subject) && !(when(m.at) < asked)).length; // no time on it? Then it counts
+};
 const OFF = 'Press “Turn apps off” on this page and send the report for help.';
 const apps = [
   { key: 'connected', title: 'Your mail and your calendar are signed in', run: async (c) => {

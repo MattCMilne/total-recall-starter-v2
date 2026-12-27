@@ -80,8 +80,10 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
       const slug = p.split('/').pop(); t.left.push([slug, a]); if (t.composio) return t.composio(res, slug, a);
       const at = (list, name) => list.map((x) => ({ [name]: x }));
       if (slug === 'GMAIL_GET_PROFILE') return good({ emailAddress: t.box.me }); if (slug === 'OUTLOOK_GET_PROFILE') return good({ response_data: { mail: null, userPrincipalName: t.box.me } }); // Outlook wraps it once more now and then
-      if (slug === 'GMAIL_FETCH_EMAILS' && a.max_results) { const want = /subject:"([^"]*)"/.exec(a.query || '')?.[1]; return good({ messages: at([...t.box.mails].reverse().filter((x) => !want || x.toLowerCase().includes(want.toLowerCase())).slice(0, a.max_results), 'subject') }); }
-      if (slug === 'OUTLOOK_LIST_MESSAGES') return good({ value: at([...t.box.mails].reverse().filter((x) => !a.subject || x === a.subject).slice(0, a.top), 'subject') });
+      // A mail is its subject, or { subject, at, draft }. Drafts are in Gmail's search like any other mail, unless you say -in:draft. t.box.deaf: it doesn't listen to that. t.box.nolabels: it doesn't say what is a draft.
+      const mails = [...t.box.mails].reverse().map((x) => (typeof x === 'string' ? { subject: x } : x)); const time = (x) => ('at' in x ? x.at : new Date().toISOString());
+      if (slug === 'GMAIL_FETCH_EMAILS' && a.max_results) { const want = /subject:"([^"]*)"/.exec(a.query || '')?.[1]; const real = a.label_ids?.includes('INBOX') || (/ -in:draft /.test(a.query) && !t.box.deaf); return good({ messages: mails.filter((x) => (!want || x.subject.toLowerCase().includes(want.toLowerCase())) && !(real && x.draft)).slice(0, a.max_results).map((x) => ({ subject: x.subject, labelIds: t.box.nolabels ? undefined : [x.draft ? 'DRAFT' : 'INBOX'], messageTimestamp: time(x) })) }); }
+      if (slug === 'OUTLOOK_LIST_MESSAGES') return good({ value: mails.filter((x) => !x.draft && (!a.subject || x.subject === a.subject)).slice(0, a.top).map((x) => ({ subject: x.subject, receivedDateTime: time(x) })) });
       if (slug === 'GOOGLECALENDAR_EVENTS_LIST') return good({ items: at(new Date(a.timeMax) > Date.now() + 1000 ? t.box.events : [], 'summary') }); if (slug === 'OUTLOOK_GET_CALENDAR_VIEW') return good({ value: at(new Date(a.end_datetime) > Date.now() + 1000 ? t.box.events : [], 'subject') });
       if (/SEND_EMAIL$/.test(slug) && (a.recipient_email || a.to) === t.box.me && !t.box.lost) t.box.mails.push(a.subject || '');
       return good({ id: 'm1' });
