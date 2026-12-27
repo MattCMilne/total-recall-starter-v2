@@ -73,8 +73,8 @@ let frame = null;
 function shell(active) {
   if (!frame) {
     const main = h('main', { id: 'main', tabindex: '-1' });
-    frame = { main, side: h('aside.side'), tabs: h('nav.tabs', { 'aria-label': 'Main' }) };
-    fill(root, h('div.frame', frame.side, main, frame.tabs));
+    frame = { main, side: h('aside.side'), top: h('header.phonebar'), tabs: h('nav.tabs', { 'aria-label': 'Main' }) };
+    fill(root, h('div.frame', frame.side, frame.top, main, frame.tabs));
   }
   frame.active = active;
   frame.main.className = `on-${active}`;
@@ -92,8 +92,12 @@ export function drawFrame() {
   const link = (m, cls = '') => h(`a${cls}`, { href: pathOf(m), 'aria-current': m.key === at ? 'page' : null }, icon(m.icon), h('span', m.title), m.key === 'home' && app.needs ? h('b.count', String(app.needs)) : null);
   const s = app.setup;
   const current = location.pathname.startsWith('/chat/') ? location.pathname.split('/')[2] : '';
+  // Your app's own name and letters: on top of the menu, and on a phone on top of Home.
+  const own = () => [h('span.tile', brand.logoText), h('strong', brand.appName)];
+  fill(frame.top, own()); frame.top.hidden = frame.active !== 'home';
   fill(frame.side,
-    h('a.who', { href: '/' }, h('span.mark', { class: presence().cls }, h('i')), h('span.who-text', h('strong', brand.agentName), h('small', presence().words))),
+    h('a.brand', { href: '/' }, own()),
+    h('a.who', { href: '/chat', title: `Talk to ${agentName()}` }, h('span.mark', { class: presence().cls }, h('i')), h('span.who-text', h('strong', brand.agentName), h('small', presence().words))),
     h('nav', { 'aria-label': 'Main' }, shown.map((m) => link(m))),
     h('div.side-head', h('span', 'Chats'), h('button.ghost.round', { onclick: () => go('/chat'), 'aria-label': 'New chat', title: 'New chat' }, icon('plus'))),
     h('div.side-chats', app.chats.slice(0, 60).map((c) => h('a', { href: `/chat/${c.id}`, 'aria-current': c.id === current ? 'page' : null, title: c.title }, c.starred ? icon('star', 'on') : null, h('span', c.title), app.working.has(c.id) ? h('i.dot.live') : null))),
@@ -171,7 +175,7 @@ async function login(next) {
       e.preventDefault(); button.disabled = true; note.textContent = '';
       try { await api('/api/login', { body: { email: email.value, password: pass.value } }); await start(); go(next && next.startsWith('/') && !next.startsWith('//') ? next : '/', { replace: true }); if (/^\/oauth\//.test(next || '')) location.href = next; } catch (err) { note.textContent = err.message; button.disabled = false; pass.select(); }
     },
-  }, h('span.mark.on.large', h('i')), h('h1', look.appName), look.problem ? h('p.lead', look.problem) : [
+  }, h('span.tile.large', look.logoText || 'TR'), h('h1', look.appName), look.problem ? h('p.lead', look.problem) : [
     h('label.field', h('span', 'Email'), email), h('label.field', h('span', 'Password'), pass), note, button,
     h('details', h('summary', 'Forgot your password?'), h('p', 'Open your project on Railway, click the app, then Variables. Change OWNER_PASSWORD and press Deploy. The new one works in about a minute.'))])));
   email.focus();

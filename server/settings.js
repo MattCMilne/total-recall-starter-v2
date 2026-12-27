@@ -23,6 +23,9 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 const KEY = /^[a-z0-9_-]{1,40}$/;
 const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, max);
 
+/** "Rivera Local" is RL. One word gives one letter. */
+export const initials = (name) => (String(name).match(/[\p{L}\p{N}]+/gu) || ['T', 'R']).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
+
 /** Every page is in the menu exactly once. New ones go to the end. */
 function fullMenu(menu, customPages) {
   const known = [...BUILT_IN_PAGES, ...customPages];
@@ -59,9 +62,11 @@ export const chosenZone = async (userId) => (await one(`SELECT data->'brand'->>'
 export function sanitizeSettings(input, current) {
   const next = merge(current);
   const b = input.brand && typeof input.brand === 'object' ? input.brand : {};
-  if (b.appName !== undefined) next.brand.appName = clean(b.appName, 40) || DEFAULT_SETTINGS.brand.appName;
+  // The letters follow the name, until somebody chooses their own.
+  const follow = next.brand.logoText === initials(next.brand.appName);
+  if (b.appName !== undefined) { next.brand.appName = clean(b.appName, 40) || DEFAULT_SETTINGS.brand.appName; if (follow) next.brand.logoText = initials(next.brand.appName); }
   if (b.agentName !== undefined) next.brand.agentName = clean(b.agentName, 40) || DEFAULT_SETTINGS.brand.agentName;
-  if (b.logoText !== undefined) next.brand.logoText = clean(b.logoText, 3) || 'TR';
+  if (b.logoText !== undefined) next.brand.logoText = [...clean(b.logoText, 12).toUpperCase().replace(/\s+/g, '')].slice(0, 3).join('') || initials(next.brand.appName);
   if (b.accent !== undefined && HEX.test(b.accent)) next.brand.accent = b.accent;
   if (['light', 'dark', 'system'].includes(b.theme)) next.brand.theme = b.theme;
   if (b.timeZone !== undefined) { try { new Intl.DateTimeFormat('en-US', { timeZone: b.timeZone }); next.brand.timeZone = b.timeZone; } catch { /* keep the old one */ } }

@@ -27,6 +27,7 @@ import { mountSetup, restart } from './setup.js';
 import { mountBuilder } from './builder.js';
 import { mountAudit } from './audit/index.js';
 import { mountPractice } from './practice.js';
+import { letterIcon } from './letters.js';
 import { mountEmail, mountEmailSettings } from './email.js';
 import { startJobs, stopJobs, agentClock } from './jobs.js';
 
@@ -428,14 +429,14 @@ app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
 // ---------- the web app ----------
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 const page = readFileSync(`${publicDir}/index.html`, 'utf8').replaceAll('__BUILD__', createHash('sha1').update(BUILD).digest('hex').slice(0, 10));
-// The icon on your phone's home screen, in your color.
-const icon = (accent) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#131b1a"/><circle cx="256" cy="256" r="132" fill="none" stroke="${accent}" stroke-width="46"/><circle cx="256" cy="256" r="42" fill="${accent}"/></svg>`;
+// The icon on your phone's home screen: your letters, in your color. A letter it can't draw, and it is the ring of your agent.
+const icon = ({ accent, logoText }) => letterIcon(logoText, accent) || `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#131b1a"/><circle cx="256" cy="256" r="132" fill="none" stroke="${accent}" stroke-width="46"/><circle cx="256" cy="256" r="42" fill="${accent}"/></svg>`;
 const icons = new Map();
-const look = async () => { const me = await owner(); return me ? (await getSettings(me.id)).brand : { appName: 'Total Recall', accent: '#1D9BF0' }; };
-app.get('/icon.svg', wrap(async (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.type('image/svg+xml').send(icon((await look()).accent)); }));
+const look = async () => { const me = await owner(); return me ? (await getSettings(me.id)).brand : { appName: 'Total Recall', logoText: 'TR', accent: '#1D9BF0' }; };
+app.get('/icon.svg', wrap(async (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.type('image/svg+xml').send(icon(await look())); }));
 app.get(/^\/icon-(180|512)\.png$/, wrap(async (req, res) => {
-  const { accent } = await look(); const size = Number(req.params[0]); const key = `${accent}-${size}`;
-  if (!icons.has(key)) { const sharp = (await import('sharp')).default; icons.set(key, await sharp(Buffer.from(icon(accent))).resize(size, size).png().toBuffer()); }
+  const brand = await look(); const size = Number(req.params[0]); const key = `${brand.accent}-${brand.logoText}-${size}`;
+  if (!icons.has(key)) { const sharp = (await import('sharp')).default; if (icons.size > 40) icons.clear(); icons.set(key, await sharp(Buffer.from(icon(brand))).resize(size, size).png().toBuffer()); }
   res.setHeader('Cache-Control', 'no-cache'); res.type('png').send(icons.get(key));
 }));
 app.get('/manifest.webmanifest', wrap(async (_req, res) => {

@@ -8,10 +8,11 @@ export async function show(main) {
   const save = async (part, quiet) => { const r = await api('/api/settings', { method: 'PUT', body: part }); app.settings = r.settings; Object.assign(s, structuredClone(r.settings)); applyLook(s.brand); drawFrame(); if (!quiet) toast('Saved'); };
   const name = h('input', { value: s.brand.appName, maxlength: 40 }); const zone = h('select', (Intl.supportedValuesOf?.('timeZone') || [s.brand.timeZone]).map((z) => h('option', { value: z }, z.replace(/_/g, ' ')))); zone.value = s.brand.timeZone;
   const custom = h('input', { type: 'color', value: s.brand.accent, 'aria-label': 'Any color' });
-  const swatches = h('div.swatches'); const drawColors = () => fill(swatches, COLORS.map((c) => h('button', { style: `background:${c}`, 'aria-label': `Color ${c}`, 'aria-pressed': String(c === s.brand.accent), onclick: () => save({ brand: { accent: c } }, true).then(drawColors).catch(oops) })), custom);
+  const swatches = h('div.swatches'); const drawColors = () => { custom.value = s.brand.accent; fill(swatches, COLORS.map((c) => h('button', { style: `background:${c}`, 'aria-label': `Color ${c}`, 'aria-pressed': String(c === s.brand.accent), onclick: () => save({ brand: { accent: c } }, true).then(drawColors).catch(oops) })), custom); };
   custom.addEventListener('change', () => save({ brand: { accent: custom.value } }, true).then(drawColors).catch(oops));
   const theme = h('select', [['system', 'Like my device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => h('option', { value: v }, t))); theme.value = s.brand.theme; theme.addEventListener('change', () => save({ brand: { theme: theme.value } }, true).catch(oops));
-  name.addEventListener('change', () => save({ brand: { appName: name.value } }).catch(oops)); zone.addEventListener('change', () => save({ brand: { timeZone: zone.value } }).catch(oops));
+  const letters = h('input', { value: s.brand.logoText, maxlength: 3, autocapitalize: 'characters', class: 'short' }); const tile = h('span.tile.big', s.brand.logoText); const redraw = () => { name.value = s.brand.appName; letters.value = s.brand.logoText; tile.textContent = s.brand.logoText; };
+  name.addEventListener('change', () => save({ brand: { appName: name.value } }).then(redraw).catch(oops)); letters.addEventListener('change', () => save({ brand: { logoText: letters.value } }).then(redraw).catch(oops)); zone.addEventListener('change', () => save({ brand: { timeZone: zone.value } }).catch(oops));
   const items = h('div.rows');
   const drawMenu = () => fill(items, s.menu.map((m, i) => h('div.item', icon(m.icon), h('span.grow', m.title, s.home === m.key ? h('small', 'Opens first') : null),
     h('button.ghost.round', { disabled: i === 0, 'aria-label': 'Move up', onclick: () => { s.menu.splice(i - 1, 0, ...s.menu.splice(i, 1)); push(); } }, icon('down', 'flip')), h('button.ghost', { onclick: () => { m.hidden = !m.hidden; push(); } }, m.hidden ? 'Show' : 'Hide'), h('button.ghost', { onclick: () => change(m) }, 'Change'))));
@@ -36,7 +37,7 @@ export async function show(main) {
   }
   drawColors(); drawMenu();
   fill(main, h('div.wrap', h('h1', 'Settings'),
-    h('section', h('h2', 'Look'), field('Name of your app', name), h('div.field', h('span', 'Color'), swatches), field('Light or dark', theme), field('Time zone', zone, 'Your mornings, your due dates, and what your agent calls today.')),
+    h('section', h('h2', 'Look'), field('Name of your app', name), field('Its letters', h('div.row', tile, letters), 'One to three. They are on the icon, and next to the name.'), h('div.field', h('span', 'Color'), swatches), field('Light or dark', theme), field('Time zone', zone, 'Your mornings, your due dates, and what your agent calls today.')),
     h('section', h('h2', agentName(true)), h('p', 'Its name, voice and rules live in Setup.'), h('a.button', { href: '/setup/you' }, 'Change who it is')),
     h('section', h('h2', 'Menu', h('button', { onclick: () => change({}) }, icon('plus'), 'Add a page')), items),
     h('section', h('h2', 'You'), h('p', app.me.email), h('div.row', h('button', { onclick: password }, 'Change password'), doing('button', 'Sign out', signOut, 'Signing out…')))));
