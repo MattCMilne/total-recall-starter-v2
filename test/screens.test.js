@@ -78,6 +78,11 @@ test('an audit that passes says so in its own box, and no note lies on the butto
   await t.sql(`INSERT INTO kv (user_id, key, data) VALUES ($1, 'audits', $2) ON CONFLICT (user_id, key) DO UPDATE SET data = excluded.data`, [me.id, JSON.stringify({ live: audit })]); s.hear({ type: 'audit', step: 'live', running: false, audit });
   await s.until((x) => /Next: Give it a brain/.test(x), 'the button for the next step'); assert.match(s.text(), /Audit passed/); assert.deepEqual(s.all('.toast').map((x) => x.textContent), []);
 });
+test('your history: it can take a week, the link works for a day, and a business account has no button for it', opts, async () => {
+  const s = screen(t); await s.open('/setup/history'); await s.until((x) => /Get your ChatGPT history/.test(x)); const x = s.text();
+  assert.match(x, /up to a week/); assert.match(x, /The link works for one day, so download the zip right away/); assert.match(x, /ChatGPT Business and Enterprise don’t have one/); assert.doesNotMatch(x, /or a day\./);
+  assert.match(s.all('details').find((d) => /^Get your Claude history/.test(d.textContent)).textContent, /On a team account, the owner has to allow it first/);
+});
 test('while search is still waking up, the page says so above the results, because the first one may change', opts, async () => {
   await t.api('POST', '/api/library/note', { title: 'The porch', text: 'Marta says the rain pipes over the porch leak again.' }); const s = screen(t); const real = globalThis.fetch; let looks = 0;
   globalThis.fetch = async (path, o) => { const res = await real(path, o); if (!/library\/search/.test(path) || looks++) return res; return new Response(JSON.stringify({ ...(await res.json()), waking: true })); };

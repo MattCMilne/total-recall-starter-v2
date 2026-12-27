@@ -255,9 +255,11 @@ const STEPS = {
   // ---------- 6 ----------
   history(el, c) {
     fill(el, h('div.howto',
-      h('details', { open: true }, h('summary', 'Get your ChatGPT history'), h('ol.how', h('li', 'In ChatGPT: Settings, Data controls, Export data, Confirm.'), h('li', 'You get an email with a download link. It can take a few minutes or a day.'), h('li', 'Download the zip. Don’t open it, just drop it below. Did Safari open it for you? Drop the folder.')),
+      h('details', { open: true }, h('summary', 'Get your ChatGPT history'), h('ol.how', h('li', 'In ChatGPT: Settings, Data controls, Export data, Confirm.'), h('li', 'You get an email or a text with a link. It can take a few minutes, or up to a week.'), h('li', 'The link works for one day, so download the zip right away. Don’t open it, just drop it below. Did Safari open it for you? Drop the folder.')),
+        h('p.note', 'No export there? ChatGPT Business and Enterprise don’t have one. Ask whoever runs that workspace.'),
         h('details', h('summary', 'The download stops halfway?'), h('p', 'Big exports do that in Chrome, Edge, Brave and Safari. This works:'), h('ol.how', h('li', 'Get ', h('a', { href: 'https://www.mozilla.org/firefox/', target: '_blank', rel: 'noopener' }, 'Firefox'), ' and open a private window (File, New Private Window).'), h('li', 'Sign in to ChatGPT in that window.'), h('li', 'Open the newest link from the email in that same window.'), h('li', 'It stalls? Press Retry in the list of downloads. It carries on where it was.'), h('li', 'The link ran out? Ask ChatGPT for a new export and use the new link.')))),
-      h('details', h('summary', 'Get your Claude history'), h('ol.how', h('li', 'In Claude: Settings, Privacy, Export data.'), h('li', 'You get an email with one or more downloads. Each link works once, for a day.'), h('li', 'Download all of them and drop them below together. Is one missing? The app tells you which.'))),
+      h('details', h('summary', 'Get your Claude history'), h('ol.how', h('li', 'In Claude, on your computer: Settings, Privacy, Export data.'), h('li', 'You get an email with one or more downloads. Each link works once, for a day.'), h('li', 'Download all of them and drop them below together. Is one missing? The app tells you which.')),
+        h('p.note', 'No button there? On a team account, the owner has to allow it first.')),
       h('details', h('summary', 'Documents and coding sessions'), h('p', 'PDF, Word and text files work too. For Claude Code or Codex, drop the .jsonl files from ~/.claude/projects or ~/.codex/sessions.'))),
     bringPanel({ after: () => c.refresh() }));
   },
