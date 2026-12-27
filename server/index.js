@@ -16,6 +16,7 @@ import { JOB_SITES, maySites, allowSites, jobSites, takeBack } from './jobsites.
 import { searchLibrary, openSource, libraryStats } from './library/search.js';
 import { saveNote, changeSource, removeSource, removeChatCopy } from './library/store.js';
 import { listFacts, saveFact, removeFact } from './facts.js';
+import { setAside } from './aside.js';
 import { embedStatus, warmUp } from './library/embed.js';
 import { startImport, importBatch, finishImport, listImports, readDocument, importOf } from './library/import.js';
 import { listPeople, savePerson, archivePerson } from './people.js';
@@ -320,7 +321,7 @@ app.post('/api/tasks', requireUser, wrap(async (req, res) => res.json(await save
 // ---------- people ----------
 app.get('/api/people', requireUser, wrap(async (req, res) => res.json(await listPeople(req.user.id))));
 app.post('/api/people', requireUser, wrap(async (req, res) => res.json(await savePerson(req.user.id, req.body || {}))));
-app.delete('/api/people/:id', requireUser, wrap(async (req, res) => { if (isUuid(req.params.id)) await archivePerson(req.user.id, req.params.id); res.json({ ok: true }); }));
+app.delete('/api/people/:id', requireUser, wrap(async (req, res) => { if (isUuid(req.params.id)) { await setAside(req.user.id, 'person', req.params.id); await archivePerson(req.user.id, req.params.id); } res.json({ ok: true }); }));
 
 // ---------- texts ----------
 app.get('/api/texts', requireUser, wrap(async (req, res) => {
@@ -364,7 +365,7 @@ app.get('/api/library/search', requireUser, rateLimit({ windowMs: 60_000, max: 6
 }));
 app.get('/api/facts', requireUser, wrap(async (req, res) => res.json(await listFacts(req.user.id))));
 app.post('/api/facts', requireUser, wrap(async (req, res) => res.status(201).json(await saveFact(req.user.id, req.body || {}))));
-app.delete('/api/facts/:id', requireUser, wrap(async (req, res) => { if (isUuid(req.params.id)) await removeFact(req.user.id, req.params.id); res.json({ ok: true }); }));
+app.delete('/api/facts/:id', requireUser, wrap(async (req, res) => { if (isUuid(req.params.id)) { await setAside(req.user.id, 'fact', req.params.id); await removeFact(req.user.id, req.params.id); } res.json({ ok: true }); }));
 app.get('/api/library/:id', requireUser, wrap(async (req, res) => {
   const s = isUuid(req.params.id) ? await openSource(req.user.id, req.params.id, { from: Number(req.query.from) || 0, size: 40000 }) : null;
   s ? res.json({ ...s, day: s.date ? dayOf(s.date, await zoneOf(req.user.id)) : null }) : res.status(404).json({ error: 'Not found.' });
@@ -382,7 +383,9 @@ app.patch('/api/library/:id', requireUser, wrap(async (req, res) => {
   res.json({ ...out, day: out.date ? dayOf(out.date, await zoneOf(req.user.id)) : null });
 }));
 app.delete('/api/library/:id', requireUser, wrap(async (req, res) => {
-  const ok = isUuid(req.params.id) && await removeSource(req.user.id, req.params.id);
+  if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  await setAside(req.user.id, 'note', req.params.id);
+  const ok = await removeSource(req.user.id, req.params.id);
   if (ok) await audit(req.user.id, 'library.remove', req.params.id);
   ok ? res.json({ ok: true }) : res.status(404).json({ error: 'Not found.' });
 }));

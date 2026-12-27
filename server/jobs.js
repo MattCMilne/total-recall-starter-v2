@@ -9,6 +9,7 @@ import { syncPhoneChats } from './sync.js';
 import { runBackup } from './backup.js';
 import { pruneFiles } from './files.js';
 import { pruneOks } from './oks.js';
+import { pruneAside } from './aside.js';
 import { adminConfigured, agentStatus, restartAndWait, agentZone, setAgentZone } from './agent-admin.js';
 import { quietly } from './waking.js';
 import { forgetState } from './state.js';
@@ -39,6 +40,7 @@ async function nightly() {
   await q(`DELETE FROM webhook_events WHERE received_at < now() - interval '60 days'`);
   await q(`DELETE FROM backups WHERE created_at < now() - interval '90 days'`);
   await pruneOks();
+  await pruneAside();
   await q(`DELETE FROM access_tokens WHERE (expires_at < now() - interval '30 days') OR (revoked_at < now() - interval '30 days')`);
 }
 

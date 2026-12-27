@@ -308,3 +308,13 @@ CREATE TABLE IF NOT EXISTS app_requests (
   expires_at timestamptz NOT NULL
 );
 CREATE INDEX IF NOT EXISTS app_requests_open ON app_requests (user_id, state, created_at);
+
+-- What you removed, whole, for nine days (server/aside.js). Never searched, and never in a copy.
+CREATE TABLE IF NOT EXISTS set_aside (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type text NOT NULL,
+  thing text NOT NULL,
+  rows jsonb NOT NULL,
+  removed_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, type, thing)
+);

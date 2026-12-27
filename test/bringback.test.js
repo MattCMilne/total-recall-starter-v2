@@ -1,6 +1,7 @@
 // What you removed: it stays out when an old copy is loaded, you hear about it, and it comes back when you say so.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { gunzipSync } from 'node:zlib';
 import { startApp, opts as needs, sleep, DB } from './kit.js';
 import { screen, canShow } from './screen.js';
 
@@ -38,14 +39,29 @@ test('a fact, a person and a chat work the same way, and what is not ticked stay
 test('a chat that is deleted for good is gone from the library too', opts, async () => {
   const chat = (await t.api('POST', '/api/conversations', {})).json.id; await t.say(chat, 'My locker is number 4471.'); await indexed(chat); assert.equal((await titles('locker 4471')).length, 1); await t.api('PATCH', `/api/conversations/${chat}`, { archived: true }); await t.api('DELETE', `/api/conversations/${chat}`); assert.deepEqual(await titles('locker 4471'), []); assert.equal((await t.sql(`SELECT count(*)::int AS n FROM sources WHERE body LIKE '%4471%'`))[0].n, 0);
 });
-test('last night’s copy brings back what you removed today, and a broken copy doesn’t hide the good one', opts, async () => {
-  const x = await note('Paint colors', 'Harbor blue for the door, bone white for the trim.'); t.disk[`${DIR}total-recall-2026-12-24-03-04.ndjson.gz`] = await copyOf(); t.disk[`${DIR}total-recall-2026-12-25-03-04.ndjson.gz`] = (await copyOf()).subarray(0, 900); t.disk[`${DIR}notes.txt`] = Buffer.from('not a copy');
-  const today = await note('Made and removed today', 'The new gate opens outward.'); await t.api('DELETE', `/api/library/${x}`); await t.api('DELETE', `/api/library/${today}`);
-  const s = screen(t); await s.open('/check'); await s.until((y) => /Load a copy/.test(y)); s.press('Bring back something I removed'); await s.until((y) => /The nightly copies still have/.test(y), 'the list'); const row = s.all('.ticks label').find((l) => /Paint colors/.test(l.textContent)); assert.ok(row); assert.ok(!s.all('.ticks label').some((l) => /removed today/.test(l.textContent))); assert.match(s.text(), /more things? you removed (is|are) in none of them/);
-  row.querySelector('input').click(); s.press('Bring back what is ticked'); await s.until((y) => /It is back where it was/.test(y)); assert.deepEqual(await titles('harbor blue door'), ['Paint colors']);
+test('what you remove can come back for nine days, also when no copy ever had it', opts, async () => {
+  t.disk = {}; const x = await note('Paint colors', 'Harbor blue for the door, bone white for the trim.'); await t.api('PATCH', `/api/library/${x}`, { date: '2026-05-04' }); await t.api('DELETE', `/api/library/${x}`); assert.deepEqual(await titles('harbor blue door'), []);
+  assert.doesNotMatch(gunzipSync(await copyOf()).toString(), /bone white for the trim/, 'removed means it is in no new copy'); assert.doesNotMatch(JSON.stringify(await t.tool('library_search', { query: 'harbor blue door' })), /bone white/, 'and your agent can’t find it');
+  const f = await t.tool('fact_save', { subject: 'Gate code', statement: '4471' }); const p = await t.tool('person_save', { name: 'Marta Lind', relationship: 'Neighbor' }); await t.api('DELETE', `/api/facts/${f.id}`); await t.api('DELETE', `/api/people/${p.id}`);
+  const s = screen(t); await s.open('/check'); await s.until((y) => /Load a copy/.test(y)); s.press('Bring back something I removed'); await s.until((y) => /This is what you removed in the last nine days/.test(y), 'the list'); assert.match(s.text(), /Paint colors\nNote, May 4, 2026, removed just now/);
+  for (const w of [/Paint colors/, /Gate code: 4471/, /Marta Lind/]) s.all('.ticks label').find((l) => w.test(l.textContent)).querySelector('input').click(); s.press('Bring back what is ticked'); await s.until((y) => /3 things are back where they were/.test(y));
+  assert.deepEqual(await titles('harbor blue door'), ['Paint colors']); assert.equal((await t.api('GET', `/api/library/${x}`)).json.day, '2026-05-04'); assert.ok((await t.api('GET', '/api/facts')).json.some((y) => y.statement === '4471')); assert.ok((await t.api('GET', '/api/people')).json.some((y) => y.name === 'Marta Lind'));
+  // After nine days it is gone, and nothing pretends otherwise.
+  await t.api('DELETE', `/api/library/${x}`); await t.sql(`UPDATE set_aside SET removed_at = now() - interval '10 days'`); await t.sql(`UPDATE sources SET deleted_at = now() - interval '10 days' WHERE id = '${x}'`); assert.ok(!(await t.api('GET', '/api/backup/removed')).json.items.some((y) => y.id === x));
+});
+test('a fact that comes back says so when you wrote down a newer one since', opts, async () => {
+  const old = (await t.api('POST', '/api/facts', { subject: 'Kiln delivery', statement: 'June 3', as_of: '2026-04-22' })).json; await t.api('DELETE', `/api/facts/${old.id}`); await t.api('POST', '/api/facts', { subject: 'kiln delivery', statement: 'June 17', as_of: '2026-05-12' });
+  const s = screen(t); await s.open('/check'); await s.until((y) => /Load a copy/.test(y)); s.press('Bring back something I removed'); await s.until((y) => /This is what you removed/.test(y), 'the list'); const row = s.all('.ticks label').find((l) => /Kiln delivery: June 3/.test(l.textContent)); assert.match(row.textContent, /Now it says: June 17, since May 12, 2026\. Bring this back and both count as true\./);
+  assert.equal((await t.api('GET', '/api/backup/removed')).json.items.filter((y) => y.now).length, 1, 'and only that one'); s.press('Leave it out');
+});
+test('what was removed before this app kept things aside comes from last night’s copy, and a broken copy doesn’t hide the good one', opts, async () => {
+  const x = await note('Trim colors', 'Moss green for the shutters.'); t.disk[`${DIR}total-recall-2026-12-24-03-04.ndjson.gz`] = await copyOf(); t.disk[`${DIR}total-recall-2026-12-25-03-04.ndjson.gz`] = (await copyOf()).subarray(0, 900); t.disk[`${DIR}notes.txt`] = Buffer.from('not a copy');
+  const today = await note('Made and removed today', 'The new gate opens outward.'); await t.api('DELETE', `/api/library/${x}`); await t.api('DELETE', `/api/library/${today}`); await t.sql('DELETE FROM set_aside');
+  const s = screen(t); await s.open('/check'); await s.until((y) => /Load a copy/.test(y)); s.press('Bring back something I removed'); await s.until((y) => /This is what you removed/.test(y), 'the list'); const row = s.all('.ticks label').find((l) => /Trim colors/.test(l.textContent)); assert.ok(row); assert.ok(!s.all('.ticks label').some((l) => /removed today/.test(l.textContent))); assert.match(s.text(), /more things? (is|are) gone for good: (it is|they are) in none of the 2 nightly copies/);
+  row.querySelector('input').click(); s.press('Bring back what is ticked'); await s.until((y) => /It is back where it was/.test(y)); assert.deepEqual(await titles('moss green shutters'), ['Trim colors']);
 });
 test('only a real copy, and only the owner', opts, async () => {
-  const [paint] = await t.sql(`SELECT id FROM sources WHERE title = 'Paint colors'`); await t.api('DELETE', `/api/library/${paint.id}`); const gone = (await t.api('GET', '/api/backup/removed')).json.items.find((x) => x.id === paint.id); assert.ok(gone);
+  const [paint] = await t.sql(`SELECT id FROM sources WHERE title = 'Trim colors'`); await t.api('DELETE', `/api/library/${paint.id}`); const gone = (await t.api('GET', '/api/backup/removed')).json.items.find((x) => x.id === paint.id); assert.ok(gone);
   for (const name of ['../../../etc/passwd', 'up-00000000-0000-4000-8000-000000000000', 'total-recall-2026-12-24-03-04.ndjson.gz/../../x']) assert.equal((await t.api('POST', '/api/backup/bring-back', { items: [{ ...gone, copy: name }] })).status, 404, name);
   assert.deepEqual(await back([{ type: 'note', id: '00000000-0000-4000-8000-000000000000', copy: gone.copy }]), { back: 0 }, 'something that was never removed'); assert.equal((await t.browser()('GET', '/api/backup/removed')).status, 401); assert.equal((await t.browser()('POST', '/api/backup/bring-back', { items: [gone] })).status, 401);
   const cut = await load(copy.subarray(0, copy.length - 40)); assert.match(cut.error, /cut off|damaged/); assert.match((await load(Buffer.from('hello'))).error, /damaged/);

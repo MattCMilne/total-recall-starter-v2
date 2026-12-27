@@ -4,10 +4,10 @@ import { setProblems, onLive, refreshSetup, loadChats } from '../app.js';
 import { auditBox, copyReport } from './audit.js';
 import { kindName } from './library.js';
 
-/** What you removed and a copy still has. Nothing is ticked: you removed it for a reason, or you didn't, and only you know. */
+/** What you removed and can still have back. Nothing is ticked: you removed it for a reason, or you didn't, and only you know. */
 function pickBack(items, words) {
-  const WHAT = { fact: 'Fact', person: 'Person', chat: 'Chat' };
-  const rows = items.map((x) => { const tick = h('input', { type: 'checkbox' }); return { x, tick, el: h('label.item', tick, h('span.grow', h('strong', x.title), h('small', [WHAT[x.type] || kindName(x.kind), x.date ? date(x.date) : '', `removed ${when(x.removed)}`].filter(Boolean).join(', ')))) }; });
+  const WHAT = { fact: 'Fact', person: 'Person', chat: 'Chat', task: 'On the list', run: 'Run of a job' };
+  const rows = items.map((x) => { const tick = h('input', { type: 'checkbox' }); return { x, tick, el: h('label.item', tick, h('span.grow', h('strong', x.title), h('small', [WHAT[x.type] || kindName(x.kind), x.date ? date(x.date) : '', `removed ${when(x.removed)}`].filter(Boolean).join(', ')), x.now ? h('small.fix', `Now it says: ${x.now.statement}, since ${date(`${x.now.since}T12:00`)}. Bring this back and both count as true.`) : null)) }; });
   const shut = dialog('Bring something back', h('div', h('p', words), h('div.rows.ticks', rows.map((r) => r.el)),
     h('div.row.end', h('button', { onclick: () => shut() }, 'Leave it out'), doing('button.primary', 'Bring back what is ticked', async () => {
       const picked = rows.filter((r) => r.tick.checked).map(({ x }) => ({ type: x.type, id: x.id, copy: x.copy })); if (!picked.length) return toast('Tick what should come back first.');
@@ -41,9 +41,9 @@ export async function show(main) {
     h('section', h('h2', 'Backups'), h('p', 'Every night your app and your agent each keep a copy of the other. Both copies live in your Railway project, so once a month download both and keep them on your own computer. This page reminds you.'), saved,
       h('div.row.wrapy', doing('button', 'Back up now', async () => { const r = await api('/api/backup', { method: 'POST' }); const bad = Object.values(r.result).filter((x) => x !== 'ok'); toast(bad.length ? bad.join(' ') : 'Backed up', { ms: 6000 }); await backups(); await look(true); }, 'Backing up…'),
         doing('button', 'Bring back something I removed', async () => {
-          const r = await api('/api/backup/removed'); if (r.items.length) return pickBack(r.items, `The nightly copies still have ${r.items.length === 1 ? 'this' : 'these'}.${r.missing ? ` ${plural(r.missing, 'more thing')} you removed ${r.missing === 1 ? 'is' : 'are'} in none of them.` : ''}`);
-          return toast(r.missing ? `What you removed is in none of the ${r.copies} nightly copies. A copy is made every night, so something from today isn’t in one yet.` : 'You removed nothing in the last nine days.', { ms: 8000 });
-        }, 'Looking through the copies…'),
+          const r = await api('/api/backup/removed'); if (r.items.length) return pickBack(r.items, `This is what you removed in the last nine days.${r.missing ? ` ${plural(r.missing, 'more thing')} ${r.missing === 1 ? 'is' : 'are'} gone for good: ${r.missing === 1 ? 'it is' : 'they are'} in none of the ${r.copies} nightly copies.` : ''}`);
+          return toast(r.missing ? `What you removed is in none of the ${r.copies} nightly copies, so it is gone for good.` : 'You removed nothing in the last nine days.', { ms: 8000 });
+        }, 'Looking…'),
         h('a.button', { href: '/api/backup/app', download: '' }, icon('download'), 'Download my app’s copy'), h('a.button', { href: '/api/backup/agent', download: '' }, icon('download'), 'Download my agent’s copy')),
       trial.el,
       h('details', h('summary', 'Load a copy'), h('p', 'Starting fresh somewhere else, or moving in an agent you already run? Load the copy here.'), h('div.row.wrapy', file('/api/backup/restore', 'Load an app copy (.gz)', '', load), file('/api/agent/restore', 'Load a Hermes backup (.zip)', '', load))))));

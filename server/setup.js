@@ -14,7 +14,7 @@ import { embedStatus } from './library/embed.js';
 import { accountFor } from './library/import.js';
 import { health } from './health.js';
 import { runBackup, backupStatus, exportApp, restoreApp, latestAgentBackup } from './backup.js';
-import { hold, takenAway, wasTaken, removedLately, bringBack } from './bringback.js';
+import { hold, takenAway, wasTaken, withNewer, removedLately, bringBack } from './bringback.js';
 import { emailStatus } from './email.js';
 import { publish } from './live.js';
 import { getAudits, stands } from './audit/store.js';
@@ -320,7 +320,7 @@ export function mountSetup(app, { wrap, requireUser }) {
       const away = await takenAway(req.user.id);
       const { added, removed } = await restoreApp(req.user.id, copy.open(), (t, r) => wasTaken(away, t, r)); keep = removed.length > 0;
       await audit(req.user.id, 'backup.restore', JSON.stringify(added).slice(0, 250));
-      res.json({ ok: true, added, removed: removed.slice(0, 500).map((x) => ({ ...x, copy: copy.id })) });
+      res.json({ ok: true, added, removed: (await withNewer(req.user.id, removed.slice(0, 500))).map((x) => ({ ...x, copy: copy.id })) });
     } finally { if (!keep) await copy.drop(); }
   }));
   // What you removed, and getting it back from a copy.

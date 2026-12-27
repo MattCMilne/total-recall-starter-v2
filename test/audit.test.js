@@ -108,7 +108,7 @@ test('an AI can’t sign a step off with “looks good”', opts, async () => {
   const r = await as('POST', '/builder/audit/10'); assert.equal(r.json.passed, true); assert.equal(r.json.look_yourself.length, 2);
   for (const saw of ['ok', 'Looks good.', ['Everything looks good to me.', 'It is all fine and as expected.'], ['Checked the quote about discounts and it is there word for word.'], ['I looked at the points and they are all really good ones.', 'It describes and does not flatter, as far as I can see.'], Array(2).fill('“no discounts, last time I regretted it” is in the library, word for word.')]) assert.equal((await sign(saw)).status, 400, JSON.stringify(saw));
   const s = await sign(['Looked up “no discounts, last time I regretted it” in the library. Same words, same day.', 'Both points say what Sam did. Neither one explains why or praises him for it.']); assert.equal(s.status, 200, JSON.stringify(s.json)); assert.equal(s.json.signed.by, 'Codex');
-  assert.match((await as('GET', '/builder/audit')).json.report, /signed by Codex/); assert.equal((await fetch(`${t.base}/api/audit/mirror`)).status, 401);
+  const help = (await as('GET', '/builder/audit')).json.report; assert.match(help, /signed by Codex/); assert.doesNotMatch(help, /no discounts|What Sam did|praises/i, 'what was said in the mirror stays out of the report for help'); assert.equal((await fetch(`${t.base}/api/audit/mirror`)).status, 401);
 });
 
 test('a test that waits for one that was skipped is skipped too, not broken', opts, async () => {

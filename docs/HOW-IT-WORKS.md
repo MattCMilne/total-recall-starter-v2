@@ -28,7 +28,7 @@ A search looks for meaning first ("who does my books" finds "Priya starts the bo
 
 Everything carries its day, in your time zone. A file without a day gets the one it came in, and says so until you put it right.
 
-Library can load the practice files of Sam, who doesn’t exist. No audit counts them, and one press takes them out. Your own imports come out the same way. An older copy asks before it brings back what you removed.
+Library can load the practice files of Sam, who doesn’t exist. No audit counts them, and one press takes them out, like any import. What you remove stays aside for nine days (`server/aside.js`). An older copy asks first.
 
 ## Connected apps
 
@@ -56,7 +56,7 @@ Where the guards end: commands run with the same rights as your agent. A program
 | `server/health.js` | System check |
 | `server/chat.js`, `hermes.js` | Sending, following and stopping answers |
 | `server/library/` | Saving, cutting, searching, importing |
-| `server/practice.js`, `bringback.js` | Taking things out, and back |
+| `server/practice.js`, `bringback.js` | Taking out, and back |
 | `server/mcp.js`, `oauth.js` | The door for your agent and your other AIs |
 | `server/apps.js`, `oks.js` | Connected apps, and the OK that only you can give |
 | `server/when.js`, `day.js` | Turns "tomorrow at 9am" into a schedule |

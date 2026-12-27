@@ -2,12 +2,14 @@
 // They come in through the same door as your own history, so what you see is how it really works. But they carry a mark:
 //   on your screen and for your agent, so nobody takes Sam's life for yours,
 //   and in Setup, so nothing gets a check mark because of them.
-// Taking them out leaves nothing behind. What you or your agent wrote down while they were in is yours to tick.
+// Taking them out leaves nothing of his behind. What you or your agent wrote down while they were in stays, unless you tick it,
+// and what you ticked can come back for nine days (aside.js).
 import { readFileSync } from 'node:fs';
 import { one, many, q, tx, audit } from './db.js';
 import { publish } from './live.js';
 import { removeFact } from './facts.js';
 import { removeSource } from './library/store.js';
+import { setAside } from './aside.js';
 
 const pack = JSON.parse(readFileSync(new URL('../public/practice/pack.json', import.meta.url), 'utf8'));
 const SAMS = new RegExp(`(?<![\\p{L}\\p{N}])(?:${pack.names.map((n) => n.replace(/\s+/g, '\\s+')).join('|')})(?![\\p{L}\\p{N}])`, 'iu');
@@ -16,7 +18,8 @@ const bad = (message, status = 400) => Object.assign(new Error(message), { statu
 export const practiceIn = async (userId) => Boolean(await one('SELECT 1 AS n FROM imports WHERE user_id = $1 AND practice > 0 LIMIT 1', [userId]));
 export const PRACTICE_FIRST = 'Sam’s practice files are still in your library, so this would test his things and not yours. Open Library and press “Take it all out”. Then audit again.';
 
-/** What came into being while practice was in. `sam` is a good guess that it belongs to practice too. The owner decides. */
+/** What came into being while practice was in. `sam` only says that a name from Sam's files is in it. Your roofer can be a Luis too,
+ *  so nothing goes because of a name. The owner decides. */
 const MADE = {
   fact: `SELECT id, subject || ': ' || statement AS text FROM facts WHERE user_id = $1 AND created_at >= $2 AND replaced_by IS NULL`,
   note: `SELECT id, title AS text, left(body, 4000) AS more FROM sources WHERE user_id = $1 AND created_at >= $2 AND deleted_at IS NULL AND import_id IS NULL AND kind NOT IN ('fact', 'chat')`,
@@ -38,7 +41,7 @@ const GONE = {
 export async function practiceState(userId) {
   const s = await one(`SELECT min(i.created_at) AS since, array_agg(DISTINCT i.practice) AS parts, (SELECT count(*)::int FROM sources s JOIN imports p ON p.id = s.import_id WHERE s.user_id = $1 AND p.practice > 0 AND s.deleted_at IS NULL) AS items FROM imports i WHERE i.user_id = $1 AND i.practice > 0`, [userId]);
   if (!s?.since) return { on: false, items: 0, parts: [], made: [] };
-  const made = (await Promise.all(Object.entries(MADE).map(async ([type, sql]) => (await many(`${sql} ORDER BY created_at DESC LIMIT 100`, [userId, s.since])).map((x) => ({ type, id: String(x.id), text: String(x.text || 'Untitled').slice(0, 200), sam: SAMS.test(`${x.text} ${x.more || ''}`) }))))).flat();
+  const made = (await Promise.all(Object.entries(MADE).map(async ([type, sql]) => (await many(`${sql} ORDER BY created_at DESC LIMIT 100`, [userId, s.since])).map((x) => ({ type, id: String(x.id), text: String(x.text || 'Untitled').slice(0, 200), sam: SAMS.test(`${x.text} ${x.more || ''}`) }))))).flat().sort((a, b) => b.sam - a.sam);
   return { on: true, since: s.since, items: s.items, parts: s.parts, made };
 }
 
@@ -59,7 +62,7 @@ export async function takeOutPractice(userId, also = []) {
   if (!state.on) return { removed: 0, also: 0 };
   // Only what is on the list goes. Nothing older, and nothing that belongs to something else.
   const listed = new Set(state.made.map((x) => `${x.type}:${x.id}`)); const picks = (Array.isArray(also) ? also : []).slice(0, 600).map((x) => ({ type: String(x?.type), id: String(x?.id) })).filter((x) => listed.has(`${x.type}:${x.id}`));
-  for (const { type, id } of picks) await GONE[type](userId, id, state.since);
+  for (const { type, id } of picks) { await setAside(userId, type === 'phone' ? 'note' : type, id); await GONE[type](userId, id, state.since); }
   let removed = 0; for (const i of await many('SELECT id FROM imports WHERE user_id = $1 AND practice > 0', [userId])) removed += await takeOutImport(userId, i.id);
   await audit(userId, 'practice.out', `${removed} and ${picks.length}`);
   publish(userId, { type: 'home' }); publish(userId, { type: 'setup' });

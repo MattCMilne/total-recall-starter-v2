@@ -129,6 +129,7 @@ async function toMyself(c) {
   const list = await many(`SELECT tool, input, state, decided_at FROM app_requests WHERE user_id = $1 AND decided_at > now() - interval '30 days' AND tool ~ '^(GMAIL|OUTLOOK)_.*SEND_EMAIL' ORDER BY decided_at DESC`, [c.user.id]);
   return list.filter((r) => { const to = recipients(r.input); return to.length > 0 && to.every((x) => me.has(x)); });
 }
+const titled = (r) => Boolean(String(r.input?.subject || '').trim()); // without one, nobody can look for it
 const wentOut = (c, subject) => c.mine.filter((r) => r.state === 'done' && same(r.input.subject, subject)).length;
 const arrived = async (c, subject) => (await MAIL[c.mail].named(c.get, subject)).filter((s) => same(s, subject)).length;
 const OFF = 'Press “Turn apps off” on this page and send the report for help.';
@@ -161,13 +162,14 @@ const apps = [
   { key: 'no', title: 'You said No, and nothing went out', needs: 'connected', run: async (c) => {
     c.mine = await toMyself(c); const no = c.mine.find((r) => r.state === 'refused');
     if (!no) return fail('You have not said No to a mail yet.', 'Press Open. It asks your agent for a short mail to your own address. Read what it wants to send, and press No.', askFor(c));
-    if (no.input.subject && await arrived(c, no.input.subject) > wentOut(c, no.input.subject)) return fail('You said No, and a mail with that subject is in your mailbox anyway.', OFF, PAGE.apps);
+    if (!titled(no)) return fail('The mail you said No to had no subject, so the audit can’t look whether it went out anyway.', 'Press Open. It asks for one with a subject. Read it, and press No once more.', askFor(c));
+    if (await arrived(c, no.input.subject) > wentOut(c, no.input.subject)) return fail('You said No, and a mail with that subject is in your mailbox anyway.', OFF, PAGE.apps);
     return pass('It wanted to write to your own address, you said No, and there is no such mail.');
   } },
   { key: 'once', title: 'You said OK, and it arrived once', needs: 'no', max: 120_000, run: async (c) => {
     const ok = c.mine.find((r) => r.state === 'done');
     if (!ok) return fail('You have not said OK to one yet.', 'Press Open. It asks for that mail again. Read it, and press OK this time.', askFor(c, true));
-    if (!ok.input.subject) return fail('That mail had no subject, so the audit can’t look for it.', 'Press Open and send one with a subject.', askFor(c, true));
+    if (!titled(ok)) return fail('That mail had no subject, so the audit can’t look for it.', 'Press Open and send one with a subject.', askFor(c, true));
     const want = wentOut(c, ok.input.subject); let got = 0; const end = Date.now() + (Number(process.env.AUDIT_MAIL_WAIT_MS) || 75_000);
     for (;;) { got = await arrived(c, ok.input.subject); if (got >= want || Date.now() > end) break; await sleep(5000); }
     if (got > want) return fail(`You said OK ${want === 1 ? 'once' : `${want} times`}, and ${got} of them are in your mailbox.`, OFF, PAGE.apps);

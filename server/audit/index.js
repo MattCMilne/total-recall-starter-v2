@@ -134,11 +134,15 @@ export async function auditOf(user, step) {
 }
 
 const MARK = { ok: 'ok   ', warn: 'note ', bad: 'FAIL ', skip: 'wait ', next: '-    ', now: '...  ' };
-/** One text to send to whoever helps you. No keys, no passwords. */
+// These look at your own things, so their results quote them: a note, a chat, the subject of a mail, what you said in the mirror.
+const QUOTES_YOU = ['history', 'people', 'mirror', 'job', ...Object.keys(EXTRA)];
+/** Whoever helps you needs to know what went wrong, not what you wrote. Numbers and causes stay, your own words and the names of your people don't. */
+const forHelp = (key, t) => (key === 'people' && t.key !== 'enough' ? '(names left out)' : QUOTES_YOU.includes(key) ? String(t.seen || '').replace(/“.*”/s, '“…”') : t.seen || '');
+/** One text to send to whoever helps you. No keys, no passwords, and nothing of what is in your library or your mail. */
 export async function report(user) {
   const [all, s, zone] = await Promise.all([getAudits(user.id), setupStatus(user), zoneOf(user.id)]);
-  const lines = s.steps.flatMap((x) => { const a = all[x.key]; return [`${x.n}. ${x.title}: ${a ? (a.ok ? (x.done ? 'passed' : 'passed before, and something changed since') : a.passed ? 'passed, waiting for the owner’s answer' : 'not passed') : 'not audited'}${a?.at ? ` (${told(new Date(a.at), zone)}, ${a.by})` : ''}`, ...(a?.tests || []).filter((t) => a && !a.ok ? true : t.state !== 'ok').map((t) => `   ${MARK[t.state] || ''} ${t.title}: ${t.seen || ''}`), ...(a?.signed ? [`   signed by ${a.signed.by}: ${a.signed.saw}`] : [])]; });
-  const more = Object.entries(EXTRA).filter(([key]) => all[key]).flatMap(([key, x]) => { const a = all[key]; return [`+ ${x.title}: ${a.ok ? 'passed' : a.passed ? 'passed, waiting for the owner’s answer' : 'not passed'} (${told(new Date(a.at), zone)}, ${a.by})`, ...a.tests.filter((t) => !a.ok || t.state !== 'ok').map((t) => `   ${MARK[t.state] || ''} ${t.title}: ${t.seen || ''}`), ...(a.signed ? [`   signed by ${a.signed.by}: ${a.signed.saw}`] : [])]; });
+  const lines = s.steps.flatMap((x) => { const a = all[x.key]; return [`${x.n}. ${x.title}: ${a ? (a.ok ? (x.done ? 'passed' : 'passed before, and something changed since') : a.passed ? 'passed, waiting for the owner’s answer' : 'not passed') : 'not audited'}${a?.at ? ` (${told(new Date(a.at), zone)}, ${a.by})` : ''}`, ...(a?.tests || []).filter((t) => a && !a.ok ? true : t.state !== 'ok').map((t) => `   ${MARK[t.state] || ''} ${t.title}: ${forHelp(x.key, t)}`), ...(a?.signed ? [`   signed by ${a.signed.by}${QUOTES_YOU.includes(x.key) ? '' : `: ${a.signed.saw}`}`] : [])]; });
+  const more = Object.entries(EXTRA).filter(([key]) => all[key]).flatMap(([key, x]) => { const a = all[key]; return [`+ ${x.title}: ${a.ok ? 'passed' : a.passed ? 'passed, waiting for the owner’s answer' : 'not passed'} (${told(new Date(a.at), zone)}, ${a.by})`, ...a.tests.filter((t) => !a.ok || t.state !== 'ok').map((t) => `   ${MARK[t.state] || ''} ${t.title}: ${forHelp(key, t)}`), ...(a.signed ? [`   signed by ${a.signed.by}`] : [])]; });
   return redact(`Total Recall audit, ${dayOf(Date.now(), zone)}. ${s.done} of ${s.of} steps passed.\n\n${[...lines, ...more].join('\n')}`).text;
 }
 

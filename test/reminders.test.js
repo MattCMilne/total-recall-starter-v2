@@ -15,7 +15,7 @@ test('once means once, on the day you said, on your own clock', () => {
 });
 
 test('what repeats, repeats the way you said it', () => {
-  const table = { 'weekdays at 7:30': '30 7 * * 1-5', 'every day at 9am': '0 9 * * *', 'every sunday at 5pm': '0 17 * * 0', 'every monday and thursday at 8am': '0 8 * * 1,4', 'the 1st of every month at 9am': '0 9 1 * *', 'monthly on the 1st at 9am': '0 9 1 * *', 'quarterly at 9am': '0 9 1 1,4,7,10 *', 'last day of every month at 5pm': '0 17 L * *', 'every 15 minutes': '*/15 * * * *', 'every 15 minutes between 8am and 6pm on weekdays': '*/15 8-17 * * 1-5', 'every january 1 at 9am': '0 9 1 1 *', '30 7 * * 1-5': '30 7 * * 1-5' };
+  const table = { 'On the 1st of every month at 9am': '0 9 1 * *', 'every Friday at 4pm': '0 16 * * 5' /* the course asks for these two, word for word */, 'weekdays at 7:30': '30 7 * * 1-5', 'every day at 9am': '0 9 * * *', 'every sunday at 5pm': '0 17 * * 0', 'every monday and thursday at 8am': '0 8 * * 1,4', 'the 1st of every month at 9am': '0 9 1 * *', 'monthly on the 1st at 9am': '0 9 1 * *', 'quarterly at 9am': '0 9 1 1,4,7,10 *', 'last day of every month at 5pm': '0 17 L * *', 'every 15 minutes': '*/15 * * * *', 'every 15 minutes between 8am and 6pm on weekdays': '*/15 8-17 * * 1-5', 'every january 1 at 9am': '0 9 1 1 *', '30 7 * * 1-5': '30 7 * * 1-5' };
   for (const [when, want] of Object.entries(table)) assert.ok([want, want === '*/15 * * * *' ? 'every 15m' : want].includes(read(when)), `${when}: ${read(when)}`);
 });
 
