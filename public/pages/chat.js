@@ -1,7 +1,7 @@
 // Talking to your agent.
 import { h, fill, icon, api, md, toast, oops, menu, dialog, confirmBox, copy, when, doing } from '../ui.js';
 import { app, go, onLive, loadChats, agentName } from '../app.js';
-import { okSlip } from './ok.js';
+import { okSlip, inFull } from './ok.js';
 
 const OPEN = ['running', 'waiting', 'queued'];
 const keep = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* private window */ } } };
@@ -62,7 +62,7 @@ export function approvalSlip(a, { chat, title } = {}) {
   const said = { once: 'You said OK', session: 'You said OK for this chat', always: 'You said always OK', deny: 'You said no', expired: 'Not answered in time' }[a.decision];
   const answer = (choice) => async () => { try { await api(`/api/approvals/${a.id}`, { body: { choice } }); } catch (err) { if (err.data?.approval) return; throw err; } };
   return h(`div.slip${a.decision ? '.done' : ''}`, { 'data-approval': a.id },
-    h('strong', a.decision ? said : `${agentName(true)} needs your OK`), h('p', what.charAt(0).toUpperCase() + what.slice(1)), detail ? h(/^[A-Z][\w ()/-]{1,40}:/.test(detail) ? 'div.letter' : 'pre', detail) : null, // a message reads like a message, a command like a command
+    h('strong', a.decision ? said : `${agentName(true)} needs your OK`), h('p', what.charAt(0).toUpperCase() + what.slice(1)), detail ? inFull(/^[A-Z][\w ()/-]{1,40}:/.test(detail) ? 'div.letter' : 'pre', detail, { open: !a.decision }) : null, // a message reads like a message, a command like a command
     a.decision ? null : h('div.row', doing('button.primary', 'OK, do it', answer('once'), 'Sending…'), a.choices.includes('session') ? doing('button', 'OK for this whole chat', answer('session'), 'Sending…') : null, doing('button', 'No', answer('deny'), 'Sending…'), chat ? h('a.quiet', { href: `/chat/${chat}` }, title ? `See the chat: ${title}` : 'See the chat') : null));
 }
 

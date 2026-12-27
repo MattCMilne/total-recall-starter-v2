@@ -13,13 +13,19 @@ const press = (r, yes, then) => async () => {
 const forJob = (r) => r.app === 'Your jobs'; // not one thing to do, but a site that a job may use from now on
 const buttons = (r, then, big = '') => [doing(`button.primary${big}`, forJob(r) ? 'OK, from now on' : 'OK, do it', press(r, true, then), 'Doing it…'), doing(`button${big}`, 'No', press(r, false, then), 'Sending…')];
 
+const LONG = 900;
+/** What you say OK to, every word of it. A box that ended early without a sign hid the last lines of a short mail. */
+export function inFull(tag, text, { open, page }) {
+  const long = open && text.length > LONG;
+  return [h(`${tag}${open && !long ? '.all' : ''}`, text), long ? (page ? h('a.quiet', { href: page }, `${num(text.length)} characters. Read all of it on one page`) : h('p.note', `${num(text.length)} characters. Scroll in the box to read all of it.`)) : null];
+}
+
 /** The slip in a chat and on Home. */
 export function okSlip(r, { chat, title } = {}) {
   const [what, detail] = parts(r); const open = r.state === 'waiting';
   const el = h(`div.slip${open ? '' : '.done'}`, { 'data-ok': r.id },
     h('strong', open ? `${agentName(true)} needs your OK` : SAID[r.state]), h('p', what, !open && r.finished_at ? h('small', ` ${when(r.finished_at)}`) : null),
-    r.note && ['failed', 'unsure'].includes(r.state) ? h('p', r.note) : null, detail ? h('div.letter', detail) : null,
-    open && detail.length > 900 ? h('a.quiet', { href: `/ok/${r.id}` }, `${num(detail.length)} characters. Read all of it on one page`) : null,
+    r.note && ['failed', 'unsure'].includes(r.state) ? h('p', r.note) : null, detail ? inFull('div.letter', detail, { open, page: `/ok/${r.id}` }) : null,
     open ? h('div.row', buttons(r, (row) => el.replaceWith(okSlip(row, { chat, title }))), chat ? h('a.quiet', { href: `/chat/${chat}` }, title ? `See the chat: ${title}` : 'See the chat') : null) : null);
   return el;
 }

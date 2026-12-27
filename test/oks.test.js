@@ -1,7 +1,9 @@
 // The OK. Your agent may ask for anything. Only you, signed in to your app, can say yes, and a yes counts once.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { startApp, opts, sleep, AGENT_KEY, DB } from './kit.js';
+import { screen, canShow } from './screen.js';
 
 let t; before(async () => { if (DB) { t = await startApp(); await t.api.login(); } }); after(() => t?.stop());
 const mail = (body, more = {}) => ({ tool: 'GMAIL_SEND_EMAIL', input: { recipient_email: 'dana@example.com', body, ...more } });
@@ -72,4 +74,13 @@ test('the app goes down right after your OK: it never sends again, and says it d
 test('looking something up in a connected app never asks', opts, async () => {
   const r = await t.rpc('/mcp/apps', 'tools/list', {}); assert.deepEqual(r.json.result.tools.map((x) => x.name).sort(), ['app_find', 'app_use', 'app_waiting']);
   assert.equal((await ask({ tool: 'GMAIL_FETCH_EMAILS', input: { query: 'from:dana' } })).done, true); assert.equal((await waiting()).length, 0);
+});
+
+test('the slip shows every word before you say OK, and a very long one says that there is more', { ...opts, skip: opts.skip || (!canShow && 'this one needs Node 22.15 or newer') }, async () => {
+  for (const x of await waiting()) await press(x.id, false);
+  // A short mail with many lines used to stop above its last question, and nothing showed that it went on.
+  await ask(mail(`Hi Dana,\n\n${Array.from({ length: 22 }, (_, i) => `Wheel ${i + 1}`).join('\n')}\n\nCan it go up like this?`)); let s = screen(t); await s.open('/'); await s.until((x) => /needs your OK/.test(x));
+  let box = s.one('.slip .letter'); assert.match(box.textContent, /Can it go up like this\?$/); assert.match(box.className, /\ball\b/, 'the box is as tall as the words'); assert.match(readFileSync(new URL('../public/app.css', import.meta.url), 'utf8'), /\.slip \.all \{ max-height: none;/); assert.doesNotMatch(s.text(), /Read all of it/);
+  const [row] = await waiting(); await press(row.id, false); await ask(mail(`${'Eight wheels, one for you. '.repeat(60)}\n\nAnd one last thing.`)); s = screen(t); await s.open('/'); await s.until((x) => /characters\. Read all of it on one page/.test(x), 'the way to the whole text');
+  box = s.one('.slip .letter'); assert.doesNotMatch(box.className, /\ball\b/); for (const x of await waiting()) await press(x.id, false);
 });
