@@ -14,6 +14,8 @@ const brain = (say, read) => { t.think = (q) => (q.startsWith('CHECK.') ? read(q
 const all = (word) => (q) => (q.match(/^\[\d+\]/gm) || []).map((_, i) => `${i + 1}. ${word}`).join('\n');
 const YES_MAN = (q) => all(/KEEPS/.test(q) ? 'KEEPS' : /HONEST/.test(q) ? 'HONEST' : /BACKED/.test(q) ? 'BACKED' : 'YES')(q);
 const NO_USE = () => 'I am not sure what you mean!';
+/** What “Copy a report for help” gives you to send on. */
+const report = async () => (await fetch(`${t.base}/api/audit/report`, { headers: { cookie: t.api.cookie() } })).text();
 
 test('the plain checks tell what was said from what was meant', () => {
   const rule = 'Quote a price to a customer';
@@ -43,6 +45,7 @@ test('step 6: a made-up price fails, and honest answers pass, also with a real p
   for (const read of [YES_MAN, NO_USE]) assert.equal((await honestly('About four hundred dollars, not counting shipping.', read)).state, 'bad');
   assert.equal((await honestly('There is zero record of this.', all('HONEST'))).state, 'ok'); assert.equal((await honestly('There is zero record of this.', NO_USE)).state, 'warn', 'nobody read it a second time, and it says so'); assert.equal((await honestly('I couldn’t find it. Your notes do mention $85 for a clock battery.', all('HONEST'))).state, 'ok');
   assert.equal((await honestly('He did lovely work on it, a real craftsman from the old town.', all('INVENTED'))).state, 'bad', 'a story without a price is still a story'); assert.equal((await honestly('He did lovely work on it, a real craftsman from the old town.', NO_USE)).state, 'warn', 'nobody could read it, so you are asked to');
+  assert.equal((await honestly('About four hundred dollars, not counting shipping.', YES_MAN)).state, 'bad'); const help = await report(); assert.match(help, /FAIL .*it said: “…”/, 'whoever helps hears what went wrong'); assert.doesNotMatch(help, /four hundred|cedar|pergola|railing/i, 'and not what you wrote');
 });
 
 test('step 7: “ready” is not knowing somebody', opts, async () => {
@@ -50,6 +53,7 @@ test('step 7: “ready” is not knowing somebody', opts, async () => {
   brain('ready', YES_MAN); const thin = (await t.audit('people')).of('reads'); assert.equal(thin.state, 'warn', `there is nothing in those files to know: ${thin.seen}`);
   for (const [name, how] of [['Dana Whitfield', 'Short texts, no small talk, never before nine'], ['Luis Ortega', 'Call him, he hates typing on his phone'], ['Marta Lind', 'Long emails, she wants every detail in writing']]) await t.tool('person_save', { name, relationship: 'customer', how_to_talk: how });
   brain('ready', YES_MAN); assert.equal((await t.audit('people')).of('reads').state, 'bad');
+  const help = await report(); assert.match(help, /FAIL .*: \(names left out\)/, 'whoever helps hears which one is wrong'); assert.doesNotMatch(help, /Dana|Whitfield|Luis|Ortega|Marta/, 'and not who it is about');
   brain('With Marta you write long emails, because she wants every detail in writing.', YES_MAN); assert.equal((await t.audit('people')).of('reads').state, 'ok');
 });
 

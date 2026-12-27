@@ -71,8 +71,8 @@ test('your own things stay, also when a name from Sam’s files is in them. And 
   await t.sql(`DELETE FROM conversations`); await t.sql(`DELETE FROM job_runs`); await t.sql(`DELETE FROM people`); await t.sql(`DELETE FROM tasks WHERE title ILIKE '%Luis%'`); await t.sql(`DELETE FROM facts WHERE subject = 'Back slope'`); await t.sql(`DELETE FROM sources WHERE id::text <> ALL('{${[...old].join(',')}}'::text[])`);
 });
 test('and it can all start again', opts, async () => {
-  const s = screen(t); await s.open('/library'); await s.until((x) => /2 things saved/.test(x)); s.press('Bring things in'); await load(s, 1); s.press('Close'); await t.sql(`UPDATE sources SET deleted_at = now() WHERE title LIKE '3 Email%'`);
-  s.press('Take it all out'); await s.until((x) => /Practice is out\. What is here is yours\./.test(x), 'nothing was written down, so nothing is asked'); await s.until((x) => /2 things saved/.test(x)); assert.equal(await count('sources', `title LIKE '3 Email%'`), 0, 'also what was removed by hand');
+  const s = screen(t); await s.open('/library'); await s.until((x) => /2 things saved/.test(x)); s.press('Bring things in'); await load(s, 1); s.press('Close'); const [mail] = await t.sql(`SELECT id FROM sources WHERE title LIKE '3 Email%'`); await t.api('DELETE', `/api/library/${mail.id}`);
+  s.press('Take it all out'); await s.until((x) => /Practice is out\. What is here is yours\./.test(x), 'nothing was written down, so nothing is asked'); await s.until((x) => /2 things saved/.test(x)); assert.equal(await count('sources', `id = '${mail.id}'`), 0, 'also what was removed by hand'); assert.ok(!(await t.api('GET', '/api/backup/removed')).json.items.some((x) => x.id === mail.id), 'and Bring back doesn’t offer you Sam’s mail');
 });
 test('somebody can’t take out more than what is on the list', opts, async () => {
   const s = screen(t); await s.open('/library'); await s.until((x) => /2 things saved/.test(x)); s.press('Bring things in'); await load(s, 1); const [old] = await t.sql(`SELECT id FROM sources WHERE title = 'The porch'`); const [task] = await t.sql('SELECT id FROM tasks');
