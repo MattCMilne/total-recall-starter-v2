@@ -1,6 +1,6 @@
 // What you remove is set aside for nine days, whole, so one wrong press costs nothing. Nobody finds it in here: not your
 // agent, no search, and no copy takes it along. “Bring back” (bringback.js) puts it where it was. After nine days it is gone.
-import { many, q } from './db.js';
+import { pool, many, q } from './db.js';
 
 export const ASIDE = 'aside';
 /** The rows behind one thing, in the shape a copy has them. */
@@ -23,5 +23,6 @@ export async function setAside(userId, type, id) {
   const rows = await many(ROWS[type], [userId, id]); if (!rows.length) return;
   await q(`INSERT INTO set_aside (user_id, type, thing, rows) VALUES ($1, $2, $3, $4) ON CONFLICT (user_id, type, thing) DO UPDATE SET rows = EXCLUDED.rows, removed_at = now()`, [userId, type, id, JSON.stringify(rows)]);
 }
-export async function* asideRows(userId) { for (const x of await many('SELECT rows FROM set_aside WHERE user_id = $1 ORDER BY removed_at DESC', [userId])) yield* x.rows; }
+/** `c` is the connection you already hold. Asking for a second one in the middle of a change can leave the app waiting for itself. */
+export async function* asideRows(userId, c = pool) { for (const x of (await c.query('SELECT rows FROM set_aside WHERE user_id = $1 ORDER BY removed_at DESC', [userId])).rows) yield* x.rows; }
 export const pruneAside = () => q(`DELETE FROM set_aside WHERE removed_at < now() - interval '9 days'`);

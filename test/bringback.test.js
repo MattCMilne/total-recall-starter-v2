@@ -2,6 +2,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { gunzipSync } from 'node:zlib';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { startApp, opts as needs, sleep, DB } from './kit.js';
 import { screen, canShow } from './screen.js';
 
@@ -48,6 +50,12 @@ test('what you remove can come back for nine days, also when no copy ever had it
   assert.deepEqual(await titles('harbor blue door'), ['Paint colors']); assert.equal((await t.api('GET', `/api/library/${x}`)).json.day, '2026-05-04'); assert.ok((await t.api('GET', '/api/facts')).json.some((y) => y.statement === '4471')); assert.ok((await t.api('GET', '/api/people')).json.some((y) => y.name === 'Marta Lind'));
   // After nine days it is gone, and nothing pretends otherwise.
   await t.api('DELETE', `/api/library/${x}`); await t.sql(`UPDATE set_aside SET removed_at = now() - interval '10 days'`); await t.sql(`UPDATE sources SET deleted_at = now() - interval '10 days' WHERE id = '${x}'`); assert.ok(!(await t.api('GET', '/api/backup/removed')).json.items.some((y) => y.id === x));
+});
+test('bringing something back gets by on one connection, so the app never waits for itself', opts, async () => {
+  const x = await note('Side gate', 'The side gate sticks when it rains.'); await t.api('DELETE', `/api/library/${x}`); const [{ id: me }] = await t.sql('SELECT id FROM users LIMIT 1');
+  const code = `import { pool } from './server/db.js'; pool.options.max = 1; const { bringBack } = await import('./server/bringback.js'); console.log(JSON.stringify(await bringBack('${me}', [{ type: 'note', id: '${x}', copy: 'aside' }]))); process.exit(0);`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, DATABASE_URL: DB, DATABASE_SCHEMA: t.schema }, timeout: 20_000, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+  assert.match(out, /\{"back":1\}/); assert.deepEqual(await titles('side gate sticks'), ['Side gate']);
 });
 test('a fact that comes back says so when you wrote down a newer one since', opts, async () => {
   const old = (await t.api('POST', '/api/facts', { subject: 'Kiln delivery', statement: 'June 3', as_of: '2026-04-22' })).json; await t.api('DELETE', `/api/facts/${old.id}`); await t.api('POST', '/api/facts', { subject: 'kiln delivery', statement: 'June 17', as_of: '2026-05-12' });

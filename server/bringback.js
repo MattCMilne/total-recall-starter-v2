@@ -51,7 +51,7 @@ async function openCopy(name) {
   if (!COPY.test(name)) throw bad('That copy is not here any more. Load it again.', 404);
   return openAgentFile(`${NIGHTLY}/${name}`);
 }
-async function* rowsIn(userId, copy) { yield* copy === ASIDE ? asideRows(userId) : rowsOf(await openCopy(copy)); }
+async function* rowsIn(userId, copy, c) { yield* copy === ASIDE ? asideRows(userId, c) : rowsOf(await openCopy(copy)); }
 
 /** A fact that comes back is true again. Did you write down another one about the same thing since? Then you hear that before you tick it. */
 export async function withNewer(userId, items) {
@@ -89,7 +89,7 @@ export async function bringBack(userId, items) {
     const c = await pool.connect();
     try {
       await c.query('BEGIN'); const cols = await columns(c); const talks = new Set(); const words = new Set(); const later = []; const older = [];
-      for await (const { t, r } of rowsIn(userId, copy)) {
+      for await (const { t, r } of rowsIn(userId, copy, c)) {
         const own = wasTaken(away, t, r); const hit = own && keys.has(`${own.type}:${own.id}`);
         if (t === 'conversations' && hit) talks.add(r.id);
         if (t === 'messages' && talks.has(r.conversation_id)) words.add(r.id);
