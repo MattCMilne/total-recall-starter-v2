@@ -19,11 +19,11 @@ const json = (res, status, o) => { res.writeHead(status, { 'content-type': 'appl
 /** think(text, run) is the agent's brain: it returns what it says. `run` holds session_id and instructions. */
 export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admin = false } = {}) {
   const schema = `tr_test_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-  const t = { log: '', heard: [], checked: [], left: [], jobs: [], phones: [], letIn: [], skills: {}, files: {}, sessions: {}, logs: [], config: {}, env: {}, restarts: 0, disk: {}, schema, think }; let n = 0; const runs = new Map();
+  const t = { log: '', heard: [], checked: [], left: [], jobs: [], phones: [], letIn: [], skills: {}, files: {}, sessions: {}, logs: [], config: {}, env: {}, restarts: 0, restartTakes: 0, awayUntil: 0, disk: {}, schema, think }; let n = 0; const runs = new Map();
 
   // The agent: takes a message, thinks, answers.
   const agent = await listen(async (req, res) => {
-    const u = new URL(req.url, 'http://x');
+    const u = new URL(req.url, 'http://x'); if (Date.now() < t.awayUntil) return json(res, 503, {});
     if (u.pathname === '/v1/capabilities') return json(res, 200, { features: { run_submission: true, run_events_sse: true, run_approval_response: true, run_unknown_resolution: true } });
     if (u.pathname === '/v1/runs' && req.method === 'POST') {
       const b = JSON.parse(await read(req)); const id = `run_${++n}`; const said = typeof b.input === 'string' ? b.input : b.input.filter((x) => x.type === 'text' || x.type === 'input_text').map((x) => x.text).join('\n') || JSON.stringify(b.input);
@@ -40,6 +40,7 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
   // Its settings door: jobs, skills, files, logs. Only what the app uses.
   const door = await listen(async (req, res) => {
     const u = new URL(req.url, 'http://x'); const p = u.pathname; const raw = await read(req); const body = () => JSON.parse(raw.toString() || '{}'); const job = p.match(/^\/api\/cron\/jobs\/([^/]+)(\/trigger)?$/);
+    if (Date.now() < t.awayUntil) return json(res, 503, {});
     if (p === '/api/status') return json(res, 200, { gateway_running: true, gateway_state: 'running', version: '1.0.8', disk: { used_percent: t.agentDisk || 12 }, memory: { boot_id: `b${t.restarts}`, pressure: 'ok' } });
     if (p === '/api/cron/jobs' && req.method === 'GET') return json(res, 200, t.jobs);
     if (p === '/api/cron/jobs') { const b = body(); const once = /^\d{4}-/.test(b.schedule); const every = b.schedule.match(/^(?:every )?(\d+)m$/); const j = { id: `job${++n}`, ...b, enabled: true, state: 'scheduled', schedule: once ? { kind: 'once', run_at: b.schedule } : every ? { kind: 'interval', minutes: Number(every[1]) } : { kind: 'cron', expr: b.schedule }, asked: b.schedule, next_run_at: new Date(Date.now() + 3600_000).toISOString() }; t.jobs.push(j); return json(res, 200, j); }
@@ -58,7 +59,7 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     if (p === '/api/pairing') return json(res, 200, { pending: [], approved: t.letIn });
     if (p === '/api/config') { if (req.method === 'PUT') Object.assign(t.config, body().config); return json(res, 200, { ok: true, config: t.config }); }
     if (p === '/api/env' && req.method === 'PUT') { const b = body(); t.env[b.key] = b.value; return json(res, 200, { ok: true }); }
-    if (p === '/api/gateway/restart') { t.restarts++; return json(res, 200, { ok: true }); }
+    if (p === '/api/gateway/restart') { t.restarts++; t.awayUntil = Date.now() + t.restartTakes; return json(res, 200, { ok: true }); } // the real one is gone for half a minute
     if (p === '/api/model/info') return json(res, 200, { provider: 'custom', model: 'model-1' });
     if (p === '/api/profiles/default/soul') { if (req.method === 'PUT') t.soul = body().content; return json(res, 200, { content: t.soul || '' }); }
     json(res, 404, {});

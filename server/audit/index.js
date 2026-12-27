@@ -9,6 +9,7 @@ import { zoneOf } from '../settings.js';
 import { dayOf, told } from '../day.js';
 import { agentState, forgetState } from '../state.js';
 import { waitForAgent, adminConfigured } from '../agent-admin.js';
+import { waking, settled } from '../waking.js';
 import { getPlan } from '../plan.js';
 import { setupStatus } from '../setup.js';
 import { practiceIn, PRACTICE_FIRST } from '../practice.js';
@@ -60,6 +61,7 @@ function runAudit(user, step, { by = 'you', base, cameThrough = null }) {
   running = job;
   job.promise = (async () => {
     const t0 = Date.now();
+    if (waking()) { Object.assign(result.tests[0], { state: 'now', seen: 'Waiting for your agent to wake up.' }); tell(); await settled(); }
     if (adminConfigured() && (await agentState({ fresh: true })).api.state !== 'connected') { Object.assign(result.tests[0], { state: 'now', seen: 'Waiting for your agent to wake up.' }); tell(); await waitForAgent(100_000); }
     forgetState();
     const [s, plan, marks, setup, before] = await Promise.all([agentState({ fresh: true }), getPlan(user.id), getKv(user.id, 'setup_marks'), setupStatus(user), getAudits(user.id)]);

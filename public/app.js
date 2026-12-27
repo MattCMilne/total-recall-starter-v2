@@ -115,6 +115,7 @@ export function drawFrame() {
 /** What your agent is doing right now, in a few words. */
 export function presence() {
   if (!app.online) return { cls: 'off', words: 'No connection' };
+  if (app.setup?.waking) return { cls: 'busy', words: 'Back in a moment' };
   if (app.setup && !app.setup.steps[0].works) return { cls: 'off', words: 'Away right now' };
   if (app.working.size) return { cls: 'busy', words: app.doing || 'Working on it' };
   return { cls: 'on', words: 'At the desk' };

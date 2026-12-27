@@ -9,7 +9,11 @@ import { syncPhoneChats } from './sync.js';
 import { runBackup } from './backup.js';
 import { pruneFiles } from './files.js';
 import { pruneOks } from './oks.js';
-import { adminConfigured, agentStatus, restartAgent, agentZone, setAgentZone } from './agent-admin.js';
+import { adminConfigured, agentStatus, restartAndWait, agentZone, setAgentZone } from './agent-admin.js';
+import { quietly } from './waking.js';
+import { forgetState } from './state.js';
+import { auditRunning } from './audit/index.js';
+import { publish } from './live.js';
 import { memoryDoor, toolsMark } from './mcp.js';
 
 const timers = [];
@@ -43,6 +47,9 @@ async function nightly() {
  * It also remembers the old list of tools after the app is updated. Both are fixed by one restart,
  * which this does by itself when your agent is not in the middle of something.
  */
+/** Restarts your agent without anybody noticing. Whatever needs it in the meantime waits (waking.js). */
+async function restartQuietly(userId) { try { await quietly(() => restartAndWait()); } finally { forgetState(); publish(userId, { type: 'setup' }); } }
+
 const bootedAt = Date.now();
 let nudges = 0;
 let nudgedAt = 0;
@@ -56,11 +63,11 @@ async function reconnect() {
   const current = known?.mark === toolsMark();
   if (current && memoryDoor().ok && known.boot !== boot) await setKv(me.id, 'agent_tools', { ...known, boot });
   if (current && (memoryDoor().ok || known.boot === boot)) return; // all is well
-  if (s.busy || (!memoryDoor().ok && Date.now() - bootedAt < 45_000)) return;
+  if (s.busy || auditRunning() || (!memoryDoor().ok && Date.now() - bootedAt < 45_000)) return;
   nudges++;
   nudgedAt = Date.now();
   console.log('[jobs] restarting your agent once so it picks up the library');
-  await restartAgent();
+  await restartQuietly(me.id);
 }
 
 /**
@@ -74,8 +81,8 @@ export async function agentClock() {
   const s = zone && await agentStatus().catch(() => null);
   if (!s?.running || s.state !== 'running') return;
   const now = `${zone} ${s.memory?.boot_id || ''}`; // a new start can be a new disk, so then it looks again
-  if (clock === now || s.busy) return; // busy: the next minute will do
-  if ((await agentZone()) !== zone) { await setAgentZone(zone); await restartAgent(); } else clock = now;
+  if (clock === now || s.busy || auditRunning()) return; // in the middle of something: the next minute will do
+  if ((await agentZone()) !== zone) { await setAgentZone(zone); await restartQuietly(me.id); } else clock = now;
 }
 
 async function catchUpChats() {

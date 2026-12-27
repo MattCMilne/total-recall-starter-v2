@@ -93,6 +93,17 @@ test('the first browser says where you live, and your agent’s clock follows it
   await t.api('PUT', '/api/settings', { brand: { timeZone: 'America/Los_Angeles' } }); await sleep(400); assert.equal(t.restarts, 1, 'told once is enough');
   assert.equal((await t.tool('tasks_list', {})).today, dayOf(Date.now(), 'America/Los_Angeles'));
 });
+test('getting your clock goes unnoticed: a finished step keeps its check, an audit waits, and a message still gets its answer', opts, async () => {
+  const [me] = await t.sql('SELECT id FROM users LIMIT 1'); await t.sql(`INSERT INTO kv (user_id, key, data) VALUES ($1, 'audits', $2) ON CONFLICT (user_id, key) DO UPDATE SET data = excluded.data`, [me.id, JSON.stringify({ live: { ok: true, passed: true, at: new Date().toISOString(), by: 'you', about: null, tests: [] } })]);
+  const now = async () => (await t.api('GET', '/api/setup?fresh=1')).json; assert.equal((await now()).steps[0].done, true); const n = t.restarts; t.restartTakes = 4000;
+  await t.api('PUT', '/api/settings', { brand: { timeZone: 'America/Denver' } }); for (let i = 0; i < 50 && t.restarts === n; i++) await sleep(50); assert.equal(t.restarts, n + 1); await sleep(300);
+  const s = await now(); assert.equal(s.waking, true); assert.equal(s.steps[0].done, true, 'the app restarts it itself, so nothing is wrong');
+  const chat = (await t.api('POST', '/api/conversations', {})).json.id; const [audit, said] = await Promise.all([t.audit('live'), t.say(chat, 'are you there')]);
+  assert.equal(audit.of('agent').state, 'ok', audit.of('agent').seen); assert.equal(said.status, 'done'); assert.equal((await now()).waking, false); t.restartTakes = 0;
+  // And the other way round: while an audit is busy, the clock waits.
+  let clocked = false; t.think = async (q) => { if (/^Who are you/.test(q)) { await t.api('PUT', '/api/settings', { brand: { timeZone: 'America/Chicago' } }); await sleep(600); clocked = t.restarts > n + 1; } return 'I am Ruby. I work for Sam.'; };
+  await t.api('POST', '/api/setup/plan', { plan: { owner: { name: 'Sam' }, agent: { name: 'Ruby' }, rules: { never: ['Quote a price'], ask: [], alone: [] } } }); await t.audit('you'); assert.equal(clocked, false, 'not in the middle of an audit');
+});
 
 test('a call transcript reads like a conversation, and not a word of it is lost', async () => {
   const { asTalk } = await import('../server/library/talk.js');

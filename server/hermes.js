@@ -9,6 +9,8 @@
 //   POST /v1/runs/{id}/resolve-unknown  frees a chat whose answer was lost in a crash
 // The agent's key never leaves this server.
 
+import { settled } from './waking.js';
+
 const base = () => (process.env.HERMES_API_URL || '').replace(/\/+$/, '');
 const key = () => process.env.HERMES_API_KEY || '';
 
@@ -57,6 +59,7 @@ export async function hermesStatus() {
 }
 
 export async function startRun({ input, sessionId, idempotencyKey, instructions }) {
+  await settled(); // it is just getting your clock: half a minute, and then this goes out
   return call('POST', '/v1/runs', { input, session_id: sessionId, instructions }, {
     timeoutMs: 45000,
     // Every chat gets its own memory lane, so a new chat never drags the old ones along.

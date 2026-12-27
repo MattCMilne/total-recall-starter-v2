@@ -8,6 +8,7 @@ import { askOnce } from './hermes.js';
 import { agentState, forgetState } from './state.js';
 import { savePlan, getPlan, cleanPlan, fetchBlueprint, writeAgentText, versions, LIMITS } from './plan.js';
 import { saveJob, removeJob, phoneChannel, runJobNow, jobs } from './schedule.js';
+import { waking } from './waking.js';
 import { libraryStats } from './library/search.js';
 import { embedStatus } from './library/embed.js';
 import { accountFor } from './library/import.js';
@@ -34,7 +35,8 @@ export async function setupStatus(user, { fresh = false } = {}) {
     backupStatus(user.id), getAudits(user.id), accountFor(user.id),
   ]);
   const name = plan?.agent?.name || 'your agent';
-  const online = s.api.state === 'connected' && s.admin;
+  const back = waking(); // the app restarts it on its own account and it is back in half a minute: that is not "away"
+  const online = (s.api.state === 'connected' && s.admin) || back;
   const saved = stats.sources - (stats.kinds.find((k) => k.kind === 'chat')?.n || 0) - facts.practice; // Sam's things are not yours
   const job = (n) => s.jobs.find((j) => j.name === n);
   const brief = job(BRIEF);
@@ -60,7 +62,7 @@ export async function setupStatus(user, { fresh = false } = {}) {
   });
   const next = steps.find((x) => !x.done && !m.skipped?.includes(x.key));
   return {
-    agent: name, owner: plan?.owner?.name || user.name || '', steps, next: next?.key || null, done: steps.filter((x) => x.done).length, of: steps.length, skipped: m.skipped || [],
+    agent: name, waking: back, owner: plan?.owner?.name || user.name || '', steps, next: next?.key || null, done: steps.filter((x) => x.done).length, of: steps.length, skipped: m.skipped || [],
     brain: { provider: s.model?.provider || null, model: s.model?.model || null, chatgpt: Boolean(s.model?.chatgptSignedIn), test: brain ? { ok: brain.ok, ms: brain.ms, at: brain.at, error: brain.error || null } : null, backup: brain?.backup || null },
     phone: s.phone, email: mail, jobs: s.jobs.map(({ prompt, ...j }) => j), plan, backups: { app: backups.lastGoodApp, agent: backups.lastGoodAgent },
   };
