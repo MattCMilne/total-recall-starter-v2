@@ -86,6 +86,7 @@ test('setup separates the operator AI from the one builder and hands off before 
   const setup = read('public/pages/setup.js');
   const guide = read('server/builder.js');
   assert.match(setup, /Connect the AI your operator will use.*separate from signing in to your builder/);
+  assert.doesNotMatch(read('server/setup.js'), /already pay for/, 'Home and the list of steps don’t promise that a plan covers it either');
   assert.match(setup, /Choose one builder, Codex or Claude Code, to build and test/);
   assert.match(setup, /Build and test my first job.*two different real cases.*latest result needs no changes.*Run its audit with me/);
   assert.match(setup, /Use the saved skill.*missing.*go back to my builder/);

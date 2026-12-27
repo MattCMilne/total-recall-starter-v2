@@ -45,7 +45,7 @@ export async function setupStatus(user, { fresh = false } = {}) {
   const brainOk = Boolean(s.model?.model && brain?.ok && brain.model === s.model.model);
   const steps = [
     { key: 'live', title: 'Put it online', done: online, now: online ? 'Your app, your agent and your library are running.' : s.api.state === 'connected' ? s.adminProblem : s.api.detail },
-    { key: 'brain', title: 'Give it a brain', done: brainOk, now: brainOk ? `Thinking with ${s.model.model}.` : s.model?.model ? (brain?.error || `${s.model.model} is chosen but not tested yet.`) : 'Connect the AI account you already pay for.' },
+    { key: 'brain', title: 'Give it a brain', done: brainOk, now: brainOk ? `Thinking with ${s.model.model}.` : s.model?.model ? (brain?.error || `${s.model.model} is chosen but not tested yet.`) : 'Connect the AI your operator will use.' },
     { key: 'you', title: 'Make it yours', done: Boolean(plan), now: plan ? `${name} knows who you are and what your rules are.` : 'Give it a name, a voice and your rules.' },
     { key: 'hello', title: 'Say hello', done: facts.chatted, now: facts.chatted ? 'You have talked.' : `Send ${name} its first message.` },
     { key: 'phone', title: 'Put it on your phone', done: Boolean(s.phone?.state === 'connected' && m.phone_tested), now: s.phone ? (s.phone.state === 'connected' ? (m.phone_tested ? `${s.phone.name} works.` : `${s.phone.name} is connected. Send the test message.`) : `${s.phone.name} is not connected yet.`) : 'Text it like you text anyone else.' },
