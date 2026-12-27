@@ -66,9 +66,9 @@ export async function show(main, id, params) {
       const now = await api('/api/practice'); if (!now.made.length) return done([]);
       const WHAT = { fact: 'Fact', note: 'Saved', person: 'Person', task: 'On the list', chat: 'Chat', phone: 'Chat on your phone', run: 'Run of a job' };
       const rows = now.made.map((x) => { const tick = h('input', { type: 'checkbox' }); return { x, tick, el: h('label.item', tick, h('span.grow', h('strong', x.text), h('small', `${WHAT[x.type]}${x.sam ? ', with a name from Sam’s files' : ''}`))) }; });
-      const shut = dialog('Take practice out', h('div', h('p', `${plural(now.items, 'thing')} of Sam’s ${now.items === 1 ? 'goes' : 'go'}. This is what you and ${agentName()} wrote down in the meantime. Tick what was only for practice. The rest is yours and stays.`), h('div.rows.ticks', rows.map((r) => r.el)),
+      const shut = dialog('Take practice out', h('div', h('p', `${plural(now.items, 'thing')} of Sam’s ${now.items === 1 ? 'goes' : 'go'}. This is what you and ${agentName()} wrote down in the meantime. Tick what was only for practice, and it goes too. The rest is yours and stays.`), h('div.rows.ticks', rows.map((r) => r.el)),
         now.made.some((x) => ['chat', 'phone'].includes(x.type)) ? h('p.note', `Did ${agentName()} put something about Sam in its own notes? Say in a chat: “Forget everything about Sam Rivera and his clients.”`) : null,
-        h('div.row.end', h('button', { onclick: () => shut() }, 'Cancel'), doing('button.primary', 'Take it all out', async () => { await done(rows.filter((r) => r.tick.checked).map((r) => ({ type: r.x.type, id: r.x.id }))); shut(); }, 'Taking it out…'))));
+        h('div.row.end', h('button', { onclick: () => shut() }, 'Cancel'), doing('button.primary', 'Take Sam’s files out', async () => { await done(rows.filter((r) => r.tick.checked).map((r) => ({ type: r.x.type, id: r.x.id }))); shut(); }, 'Taking it out…'))));
     };
     return h('div.hint.practice', h('p', h('strong', 'Practice is on. '), `${plural(sam.items, 'thing')} in here ${sam.items === 1 ? 'is' : 'are'} Sam’s, made up to practice with. ${agentName(true)} knows that too.`),
       h('div.row', sam.parts.includes(2) ? null : doing('button', 'Add the call and the texts', more, 'Adding…'), doing('button.primary', 'Take it all out', out_, 'One moment…')));
