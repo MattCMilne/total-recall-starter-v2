@@ -29,6 +29,8 @@ export function auditBox(step, cx) {
       a.signed ? h('p.signed', icon('check'), h('span', h('strong', `Signed off by ${a.signed.by}, ${when(a.signed.at)}. `), a.signed.saw)) : null,
       h('div.row.wrapy', a.at ? again('Run it again', bad || old ? '.primary' : '') : again('Audit this step', works ? '.primary.big' : ''), bad ? doing('button', 'Copy a report for help', copyReport, 'Copying…') : null, !a.at && COST[key] ? h('span.note', COST[key]) : null, notes && !bad && a.at ? h('span.note', 'Amber is worth knowing. It doesn’t hold you up.') : null));
   }
+  /** You see the box? Then it says so itself. A note on top of it would lie on the button for the next step. */
+  const inSight = () => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
   api(`/api/audit/${key}`).then((x) => { a = x; open = x.running; draw(); }).catch(oops);
-  return { el, look: draw, show: (ev) => { const was = a?.running; a = { ...ev.audit, running: ev.running }; draw(); if (was && !ev.running) { loadChats(); cx.refresh(); if (a.passed) toast(a.ok ? 'Passed' : 'All tests passed. One question left.'); } } };
+  return { el, look: draw, show: (ev) => { const was = a?.running; a = { ...ev.audit, running: ev.running }; draw(); if (was && !ev.running) { loadChats(); cx.refresh(); if (a.passed && !inSight()) toast(a.ok ? 'Passed' : 'All tests passed. One question left.'); } } };
 }

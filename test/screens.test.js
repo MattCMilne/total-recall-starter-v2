@@ -71,3 +71,10 @@ test('the menu says what your agent is doing: two questions in a row keep it bus
     const [row] = (await t.api('GET', '/api/home')).json.oks; await t.api('POST', `/api/ok/${row.id}`, { yes: false }); await s.until(() => doing() === 'At the desk', 'and not a moment longer');
   } finally { s.close(); t.think = (text) => `You said: ${text}`; }
 });
+test('an audit that passes says so in its own box, and no note lies on the button for the next step', opts, async () => {
+  const [me] = await t.sql('SELECT id FROM users LIMIT 1'); await t.sql(`DELETE FROM kv WHERE key = 'audits'`); const s = screen(t); await s.open('/setup/live'); await s.until((x) => /Audit this step/.test(x));
+  const audit = { ok: true, passed: true, at: new Date().toISOString(), by: 'app', tests: [{ key: 'x', title: 'It opens from the internet', state: 'ok', seen: 'It answered.' }] };
+  s.hear({ type: 'audit', step: 'live', running: true, audit: { tests: [{ ...audit.tests[0], state: 'now' }] } }); await s.until((x) => /Every line is a real test/.test(x), 'it runs');
+  await t.sql(`INSERT INTO kv (user_id, key, data) VALUES ($1, 'audits', $2) ON CONFLICT (user_id, key) DO UPDATE SET data = excluded.data`, [me.id, JSON.stringify({ live: audit })]); s.hear({ type: 'audit', step: 'live', running: false, audit });
+  await s.until((x) => /Next: Give it a brain/.test(x), 'the button for the next step'); assert.match(s.text(), /Audit passed/); assert.deepEqual(s.all('.toast').map((x) => x.textContent), []);
+});

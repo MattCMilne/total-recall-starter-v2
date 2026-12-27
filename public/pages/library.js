@@ -92,7 +92,7 @@ async function open(id, words, after) {
   const head = h('div.about');
   const save = async (what) => { Object.assign(s, await api(`/api/library/${id}`, { method: 'PATCH', body: what })); const h2 = head.closest('.dialog')?.querySelector('h2'); if (h2) h2.textContent = s.title; about(); toast('Saved'); after?.(); };
   function about() {
-    fill(head, h('p.note', [kindName(s.kind), s.project, dayOf(s), s.removedSecrets ? `${s.removedSecrets} passwords or numbers taken out` : ''].filter(Boolean).join(', ')),
+    fill(head, h('p.note', [s.practice ? 'Practice' : '', kindName(s.kind), s.project, dayOf(s), s.removedSecrets ? `${s.removedSecrets} passwords or numbers taken out` : ''].filter(Boolean).join(', ')),
       s.dateFrom ? h('div.hint', h('p', s.dateFrom === 'today' ? 'It doesn’t say which day it is from, so it carries the day it came in, and your agent takes that for a guess. Is it from another day? Press Change.' : 'That is only the day on the file. Did this happen on another day? Press Change.'), h('button', { onclick: () => save({ date: s.day }).catch(oops) }, 'This day is right')) : null);
     foot.hidden = false;
   }
@@ -103,7 +103,7 @@ async function open(id, words, after) {
     fill(head, h('form.change', { onsubmit: (e) => { e.preventDefault(); save({ title: title.value, project: project.value, ...(on.value && on.value !== s.day ? { date: on.value } : {}) }).catch(oops); } }, field('Title', title), h('div.pair', field('Day', on, 'The day it happened, or was written.'), field('Project', project)), names, h('div.row.end', h('button', { type: 'button', onclick: about }, 'Cancel'), h('button.primary', 'Save'))));
     foot.hidden = true; title.focus(); fill(names, (await api('/api/library/projects').catch(() => [])).map((x) => h('option', { value: x })));
   }
-  const foot = h('div.row.end', s.url ? h('a.button', { href: s.url, target: '_blank', rel: 'noopener' }, icon('link'), 'Open the original') : null, h('button', { onclick: change }, icon('pencil'), 'Change'),
+  const foot = h('div.row.end', s.url && !s.practice ? h('a.button', { href: s.url, target: '_blank', rel: 'noopener' }, icon('link'), 'Open the original') : null, h('button', { onclick: change }, icon('pencil'), 'Change'),
       h('button', { onclick: async () => { if (await confirmBox('Remove this from your library?', 'Your agent will not find it any more, even if you bring the same export in again. Wrong one after all? System check brings back what last night’s copy still has.', 'Remove', { danger: true })) { await api(`/api/library/${id}`, { method: 'DELETE' }).catch(oops); shut(); toast('Removed'); after?.(); } } }, icon('trash'), 'Remove'));
   about();
   const shut = dialog(s.title || 'Untitled', h('div', head, text, s.next ? more : null, foot), { wide: true });

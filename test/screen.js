@@ -34,6 +34,7 @@ export class Node {
   click() { if (this.disabled) return; const e = this.fire('click'); if (e.defaultPrevented) return; const form = this.closest('form'); if (this.tag === 'button' && form && this.type !== 'button') form.fire('submit'); if (this.type === 'checkbox') { this.checked = !this.checked; this.fire('change'); } }
   focus() {} blur() {} select() {} scrollIntoView() {} getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }; }
 }
+Node.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 40, left: 0, right: 40, width: 40, height: 40 }); // everything is in sight
 class Words extends Node { constructor(v) { super('#words'); this.v = String(v); } get textContent() { return this.v; } get seen() { return this.v; } }
 
 /** One browser window on the test app. `t` is what startApp gave you, already signed in through t.api. */
@@ -52,12 +53,12 @@ export function screen(t, { zone = 'America/New_York', phone = false, cookie = t
   set('document', doc); set('Node', Node); set('location', { get pathname() { return place.pathname; }, get search() { return place.search; }, get host() { return place.host; }, get origin() { return place.origin; }, get href() { return place.href; }, reload() {}, assign() {} });
   set('history', { pushState: (_s, _t, to) => { place.href = new URL(to, place).href; }, replaceState: (_s, _t, to) => { place.href = new URL(to, place).href; } });
   set('localStorage', { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }); set('matchMedia', (q) => ({ matches: phone ? /max-width|hover: none/.test(q) : /min-width|hover: hover/.test(q), addEventListener() {} }));
-  set('addEventListener', (k, fn) => (windowHeard[k] ||= []).push(fn)); set('removeEventListener', () => {}); set('innerHeight', 800); set('innerWidth', phone ? 390 : 1280); set('requestAnimationFrame', (fn) => setTimeout(fn, 0)); set('EventSource', live ? Line : class { close() {} });
+  set('addEventListener', (k, fn) => (windowHeard[k] ||= []).push(fn)); set('removeEventListener', () => {}); set('innerHeight', 800); set('innerWidth', phone ? 390 : 1280); set('requestAnimationFrame', (fn) => setTimeout(fn, 0)); set('EventSource', live ? Line : class extends Line { listen() { return Promise.resolve(); } });
   set('fetch', (path, o = {}) => (String(path).startsWith('/') ? outside(t.base + path, { ...o, headers: { ...o.headers, origin: t.base, cookie: cookie() } }) : outside(path, o)));
   g.realZone ||= Intl.DateTimeFormat.prototype.resolvedOptions; Intl.DateTimeFormat.prototype.resolvedOptions = function here() { return { ...g.realZone.call(this), timeZone: zone }; }; // where this person sits
   const read = () => body.seen.replace(/[ \t]+/g, ' ').replace(/ *\n[ \n]*/g, '\n').trim();
   const s = {
-    body, place, text: read, close() { for (const l of [...lines]) l.close(); }, all: (sel) => body.querySelectorAll(sel), one: (sel) => body.querySelector(sel),
+    body, place, text: read, close() { for (const l of [...lines]) l.close(); }, /** As if the app had said this on the line. */ hear(ev) { for (const l of [...lines]) l.onmessage?.({ data: JSON.stringify(ev) }); }, all: (sel) => body.querySelectorAll(sel), one: (sel) => body.querySelector(sel),
     /** Starts the app the way index.html does. Every call is a fresh window. */
     async open(path) { place.href = new URL(path, t.base).href; app.replaceChildren(); layer.replaceChildren(); for (const k of Object.keys(heard)) delete heard[k]; windows++; await import(new URL('../public/app.js', import.meta.url).href); await s.until(() => body.querySelector('main')?.kids.length || body.querySelector('form'), 'a page'); },
     async until(ok, what = 'it', ms = 8000) { const end = Date.now() + ms; for (;;) { const r = ok(read()); if (r) return r; if (Date.now() > end) throw new Error(`${what} never came. On the screen:\n${read().slice(0, 1500)}`); await sleep(25); } },

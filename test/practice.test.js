@@ -28,9 +28,10 @@ test('your agent sees the mark, on the hit and on the open page', opts, async ()
   const r = await t.tool('library_search', { query: 'when does the second pottery room open' }); const hit = r.results.find((x) => /Email from Dana/.test(x.title)); assert.equal(hit.practice, true); assert.match(r.note, /made up for a lesson, not the owner’s own life/); assert.equal((await t.tool('library_open', { id: hit.id })).practice, true);
   const own = await t.tool('library_search', { query: 'rain pipes over the porch' }); assert.equal(own.results[0].title, 'The porch'); assert.equal(own.results[0].practice, undefined);
   const s = screen(t); await s.open(`/library?q=${encodeURIComponent('second pottery room')}`); await s.until((x) => /Practice, Document, Apr 22, 2026/.test(x), 'the mark on the screen');
+  s.all('button.item').find((b) => /Headline for the pottery room/.test(b.textContent)).click(); await s.until(() => s.one('.dialog .about'), 'the window'); assert.match(s.one('.dialog .about').textContent, /^Practice, ChatGPT, May 5, 2026$/, 'and in its own window'); assert.equal(s.has('Open the original'), false, 'Sam’s chats were never on ChatGPT’s own site');
 });
 test('no check mark comes from Sam: the step stays open, and its audit asks you to put him away first', opts, async () => {
-  const step = async (k) => (await t.api('GET', '/api/setup?fresh=1')).json.steps.find((x) => x.key === k); assert.equal((await step('history')).works, false); assert.match((await step('history')).now, /^1 things? saved|don’t count here/);
+  const step = async (k) => (await t.api('GET', '/api/setup?fresh=1')).json.steps.find((x) => x.key === k); assert.equal((await step('history')).works, false); assert.match((await step('history')).now, /^1 thing saved\./);
   for (const k of ['history', 'people', 'mirror', 'job']) { const r = await t.api('POST', `/api/audit/${k}`, {}, { 'x-forwarded-for': `198.51.100.${k.length}` }); assert.equal(r.status, 409, k); assert.match(r.json.error, /Take it all out/); }
   assert.equal((await (await t.builder())('POST', '/builder/audit/history')).status, 409, 'for your builder too'); assert.equal((await t.audit('live')).tests.length > 3, true, 'a step that doesn’t look in the library is fine');
 });
