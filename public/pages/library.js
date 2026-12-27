@@ -30,9 +30,10 @@ export async function show(main, id, params) {
     // Search by meaning sleeps when nobody needs it. While it wakes up only the exact words count, so "nothing" isn't true yet.
     const waking = Boolean(r.waking) && tries < 15; if (waking) timer = setTimeout(() => search(tries + 1), 1000);
     if (waking && !r.results.length && !r.facts.length) return fill(out, h('p.loading', h('i.dot.live'), 'Search is waking up. That takes a few seconds.'));
-    fill(out, r.facts.length ? h('div.facts', r.facts.map((f) => h('div.fact', h('strong', f.subject), h('span', f.statement), h('small', `true since ${day(f.as_of)}`)))) : null,
+    // On top, because the first result may be another one in a moment.
+    fill(out, waking ? h('p.note', h('i.dot.live'), 'So far by exact words. Search by meaning is waking up.') : r.waking ? h('p.note', 'Only exact words were searched this time. Search by meaning did not wake up. Try again in a few minutes.') : null,
+      r.facts.length ? h('div.facts', r.facts.map((f) => h('div.fact', h('strong', f.subject), h('span', f.statement), h('small', `true since ${day(f.as_of)}`)))) : null,
       r.results.length ? h('div.rows', r.results.map((x) => h('button.item.hit', { onclick: () => open(x.id, text, again) }, h('span.grow', h('strong', x.title), h('span.snip', x.snippet.replace(/\s+/g, ' ')), h('small', [x.practice ? 'Practice' : '', kindName(x.kind), x.project, dayOf(x)].filter(Boolean).join(', ')))))) : empty('Nothing found', `Try other words, or ask ${agentName()}: it searches several ways at once.`, h('button', { onclick: () => go(`/chat?say=${encodeURIComponent(`Look in my library: ${text}`)}`) }, `Ask ${agentName()}`)),
-      waking ? h('p.note', h('i.dot.live'), 'So far by exact words. Search by meaning is waking up.') : r.waking ? h('p.note', 'Only exact words were searched this time. Search by meaning did not wake up. Try again in a few minutes.') : null,
       h('p.note', `${plural(r.results.length, 'result')} in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} seconds`}`));
   }
   async function overview() {
