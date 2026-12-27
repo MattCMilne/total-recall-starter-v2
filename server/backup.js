@@ -109,8 +109,10 @@ export async function putRow(c, cols, { t, r }, userId) {
 }
 
 /** Loads a backup into this app. Things that are already here are left alone, so running it twice is safe.
- *  `taken(table, row)` says what the owner removed since that copy was made. That stays out, and comes back as a list to tick (server/bringback.js). */
+ *  `taken(table, row)` says what the owner removed since that copy was made. That stays out, and comes back as a list to tick (server/bringback.js).
+ *  Sam's practice files that were taken out here stay out too. They come back with one press, never with a copy. */
 export async function restoreApp(userId, stream, taken = () => null) {
+  const { at: samLeft } = await one(`SELECT max(created_at) AS at FROM audit_log WHERE user_id = $1 AND action = 'practice.out'`, [userId]); const sams = new Set();
   const c = await pool.connect();
   const added = {}; const removed = []; const chats = new Set(); const messages = new Set();
   try {
@@ -121,6 +123,8 @@ export async function restoreApp(userId, stream, taken = () => null) {
       if (gone) { if (!removed.some((x) => x.type === gone.type && x.id === gone.id)) removed.push(gone); if (t === 'conversations') chats.add(r.id); continue; }
       if (t === 'messages' && chats.has(r.conversation_id)) { messages.add(r.id); continue; } // the words of a chat that stays out
       if (t === 'approvals' && messages.has(r.message_id)) continue;
+      if (t === 'imports' && r.practice > 0 && samLeft > new Date(r.created_at)) { sams.add(r.id); continue; }
+      if (t === 'sources' && sams.has(r.import_id)) continue;
       added[t] = (added[t] || 0) + await putRow(c, cols, { t, r }, userId);
     }
     await c.query('COMMIT');
