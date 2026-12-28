@@ -118,8 +118,8 @@ export const modelOptions = (refresh = false) => admin('GET', `/api/model/option
 /** A sensible model for an account, chosen by Hermes. Never the priciest one by surprise. */
 export const recommendedModel = async (provider) => (await admin('GET', `/api/model/recommended-default?provider=${encodeURIComponent(provider)}`, undefined, { timeoutMs: 45000 })).model || '';
 export const setModel = (provider, model, extra = {}) => admin('POST', '/api/model/set', { scope: 'main', provider, model, confirm_expensive_model: true, ...extra }, { timeoutMs: 40000 });
-export const startChatgptSignIn = () => admin('POST', '/api/providers/oauth/openai-codex/start', {}, { timeoutMs: 30000 });
-export const pollChatgptSignIn = (id) => admin('GET', `/api/providers/oauth/openai-codex/poll/${encodeURIComponent(id)}`);
+export const startSignIn = (provider) => admin('POST', `/api/providers/oauth/${encodeURIComponent(provider)}/start`, {}, { timeoutMs: 30000 });
+export const pollSignIn = (provider, id) => admin('GET', `/api/providers/oauth/${encodeURIComponent(provider)}/poll/${encodeURIComponent(id)}`);
 export const setEnv = (key, value, extra = {}) => admin('PUT', '/api/env', { key, value, ...extra }, { timeoutMs: 40000 });
 export const removeEnv = (key) => admin('DELETE', '/api/env', { key }).catch((err) => { if (err.status !== 404) throw err; });
 export const checkKey = (key, value) => admin('POST', '/api/providers/validate', { key, value }, { timeoutMs: 20000 });

@@ -2,6 +2,7 @@
 import { h, fill, icon, api, md, toast, oops, menu, dialog, confirmBox, copy, when, doing } from '../ui.js';
 import { app, go, onLive, loadChats, agentName } from '../app.js';
 import { okSlip, inFull } from './ok.js';
+import { modelButton } from './model.js';
 
 const OPEN = ['running', 'waiting', 'queued'];
 const keep = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* private window */ } } };
@@ -47,7 +48,7 @@ export function composer({ chat = null, placeholder, onsent, autofocus }) {
   box.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); attach(f); } });
   picker.addEventListener('change', () => { attach(picker.files); picker.value = ''; });
   send.addEventListener('click', go1);
-  const el = h('div.composer', chips, h('div.composer-row', h('button.ghost.round', { type: 'button', 'aria-label': 'Add a photo or file', onclick: () => picker.click() }, icon('clip')), box, send), picker);
+  const el = h('div.composer', chips, h('div.composer-row', h('button.ghost.round', { type: 'button', 'aria-label': 'Add a photo or file', onclick: () => picker.click() }, icon('clip')), box, send), h('div.composer-foot', modelButton()), picker);
   el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('drop'); });
   el.addEventListener('dragleave', () => el.classList.remove('drop'));
   el.addEventListener('drop', (e) => { e.preventDefault(); el.classList.remove('drop'); attach(e.dataTransfer.files); });

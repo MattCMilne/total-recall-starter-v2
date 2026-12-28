@@ -4,10 +4,11 @@ import { auditBox } from './audit.js';
 import { app, go, onLive, refreshSetup, drawFrame } from '../app.js';
 import { bringPanel } from './library.js';
 import { personForm } from './people.js';
+import { chooseModel, switchModel } from './model.js';
 
 const WHY = {
   live: 'Railway hosts your app, agent and database. AI Command Center has your interview, blueprint and lessons. It tracks progress once you connect your app.',
-  brain: 'Connect the AI your operator will use. This is separate from signing in to your builder, Codex or Claude Code. A chat subscription may not cover API usage.',
+  brain: 'Connect the AI your operator will use. This is separate from signing in to your builder. ChatGPT and Grok connect with your normal sign-in. A key is billed by how much you use it.',
   you: 'A name, a voice and your rules. This is what makes it yours instead of another chatbot.',
   hello: 'Try it the way you will really use it.',
   phone: 'Text it like you text anyone. It texts you back, and your morning brief lands there too.',
@@ -15,7 +16,7 @@ const WHY = {
   people: 'Your agent reads someone’s page before it writes to them. Start with the people you talk to most.',
   mirror: 'It reads your whole history and tells you what it sees. Every point comes with your own words and the date.',
   mornings: 'One short text before your day starts, and one health check a week so problems never sit quietly.',
-  job: 'Choose one builder, Codex or Claude Code, to build and test this job with you. Your operator does the work. You review each result and decide what happens next.',
+  job: 'Choose one builder, Claude or Codex, to build and test this job with you. Your operator does the work. You review each result and decide what happens next.',
 };
 const AI = {
   you: 'the name, the voice and the rules', people: 'your people', job: 'your first real job', mirror: 'the Mirror', history: 'your history', phone: 'your phone', brain: 'the AI account', hello: 'your first chat', mornings: 'your mornings', live: 'the connection',
@@ -56,7 +57,7 @@ export async function show(main, id) {
 /** The same step, done together with Claude or Codex. And the other way round: you did it, they check it. */
 function withAi(step) {
   const what = `step ${step.n} (${AI[step.key]})`; const read = `Read ${location.origin}/builder/help first and pair with my app.`;
-  const box = (title, text, line) => h('div.ai-line', h('strong', title), h('p', text), h('div.copybox', h('code', line), h('button', { onclick: () => copy(line, 'Copied. Paste it into Claude Code or Codex') }, icon('copy'), 'Copy')));
+  const box = (title, text, line) => h('div.ai-line', h('strong', title), h('p', text), h('div.copybox', h('code', line), h('button', { onclick: () => copy(line, 'Copied. Paste it into Claude or Codex, in the desktop app') }, icon('copy'), 'Copy')));
   if (step.key === 'job') {
     const prompt = `Build and test my first job with me in Step ${step.n}, “${step.title}”. ${read} Confirm the app and job from my plan, then agree on the rules and what needs my OK. Save one skill. Guide me through two different real cases in my operator chat. Wait for my review after each. Have me record each run there. Fix the skill and retest until the latest result needs no changes. Run its audit with me. No sending, scheduling or deployment.`;
     return h('details.withai', { open: true }, h('summary', 'First, hand the job to your builder'),
@@ -64,8 +65,8 @@ function withAi(step) {
       h('p.note', 'Already paired? Continue in that same builder conversation. Keep passwords and keys out of chat.'),
       h('details', h('summary', 'Already built it with your builder?'), box('Check the job together', 'Ask that same builder to verify the saved skill and reviewed cases.', `Audit ${what} with me. ${read} Check the skill, both reviewed cases and my approval rules. Show me what passed. Ask before changing anything.`)));
   }
-  return h('details.withai', h('summary', 'Work on this step with Codex or Claude Code'),
-    h('p.note', 'Use one builder for this course. Open Codex or Claude Code and paste one of these prompts.'),
+  return h('details.withai', h('summary', 'Work on this step with Claude or Codex'),
+    h('p.note', 'Use one builder for this course. Open Claude or Codex in its desktop app, not the website, and paste one of these prompts.'),
     box('Help me do it', 'It sees where you are and walks you through, one small thing at a time.', `Help me with ${what} of my Total Recall setup. ${read} Look at where I am, then take me through it one small step at a time. Audit it with me at the end.`),
     box('Audit what I did', 'A second pair of eyes. It runs the same tests, looks at what a test can’t see, and signs the step off.', `Audit ${what} of my Total Recall. ${read} Run the audit, then check yourself what the tests can’t see. Tell me in plain words what passed and what didn’t. Ask me before you change anything. Sign it off only if it is right.`));
 }
@@ -87,7 +88,8 @@ const STEPS = {
     const draw = () => {
       const b = c.s.brain;
       const choose = h('div.choices',
-        h('button.choice', { onclick: chatgpt }, h('strong', 'I pay for ChatGPT'), h('span', 'Check what your plan covers before signing in. Then use a code to connect.')),
+        h('button.choice', { onclick: () => signIn('chatgpt') }, h('strong', 'I pay for ChatGPT'), h('span', 'Check what your plan covers before signing in. Then use a code to connect.')),
+        h('button.choice', { onclick: () => signIn('grok') }, h('strong', 'I pay for Grok'), h('span', 'Connects with your normal sign-in. Better as a second AI than as your main one.')),
         h('button.choice', { onclick: () => key('anthropic') }, h('strong', 'I use Claude'), h('span', 'Use a Claude API key. Verify API costs and available credits in your provider’s account.')),
         h('button.choice', { onclick: () => key('openrouter') }, h('strong', 'Neither, or I want to choose'), h('span', 'Check your model’s rates and set a spending limit on your OpenRouter key.')));
       if (!b.model) return fill(el, choose);
@@ -97,20 +99,21 @@ const STEPS = {
       h('div.row', b.backup ? doing('button', 'Remove the backup', async () => { await api('/api/setup/brain/backup', { body: { provider: null } }); await c.refresh(); draw(); }, 'Removing…') : null, h('button', { onclick: () => addBackup(b) }, b.backup ? 'Change it' : 'Add a backup')),
       h('details', h('summary', 'Connect another account'), choose));
     };
-    async function chatgpt() {
-      const box = h('div'); const shut = dialog('Sign in with ChatGPT', box);
+    async function signIn(who) {
+      const name = { chatgpt: 'ChatGPT', grok: 'Grok' }[who];
+      const box = h('div'); const shut = dialog(`Sign in with ${name}`, box);
       fill(box, h('p.note', 'Getting your code…'));
       try {
-        const r = await api('/api/setup/brain/chatgpt', { method: 'POST' });
-        fill(box, h('ol.how', h('li', 'Copy this code. ', h('button.code', { onclick: () => copy(r.code, 'Code copied') }, r.code, icon('copy'))), h('li', h('a.button.primary', { href: r.url, target: '_blank', rel: 'noopener' }, 'Open the ChatGPT sign-in page')), h('li', 'Paste the code there and press Continue. Then come back here.')), h('p.note', h('i.dot.live'), 'Waiting for you to finish over there.'));
+        const r = await api(`/api/setup/brain/${who}`, { method: 'POST' });
+        fill(box, h('ol.how', h('li', 'Copy this code. ', h('button.code', { onclick: () => copy(r.code, 'Code copied') }, r.code, icon('copy'))), h('li', h('a.button.primary', { href: r.url, target: '_blank', rel: 'noopener' }, `Open the ${name} sign-in page`)), h('li', 'Paste the code there and press Continue. Then come back here.')), h('p.note', h('i.dot.live'), 'Waiting for you to finish over there.'));
         clearInterval(timer);
         timer = setInterval(async () => {
           if (!box.isConnected) return clearInterval(timer);
-          const p = await api(`/api/setup/brain/chatgpt/${r.id}`).catch((err) => ({ status: 'error', error: err.message }));
+          const p = await api(`/api/setup/brain/${who}/${r.id}`).catch((err) => ({ status: 'error', error: err.message }));
           if (p.status === 'waiting') return;
           clearInterval(timer);
-          if (p.status !== 'done') { fill(box, h('p', p.error || 'That did not finish. Start again.'), h('div.row', h('button.primary', { onclick: () => { shut(); chatgpt(); } }, 'Try again'))); return; }
-          shut(); toast(p.brain?.ok === false ? p.brain.error : 'ChatGPT is connected', { ms: 5000 }); await c.refresh(); draw();
+          if (p.status !== 'done') { fill(box, h('p', p.error || 'That did not finish. Start again.'), h('div.row', h('button.primary', { onclick: () => { shut(); signIn(who); } }, 'Try again'))); return; }
+          shut(); toast(p.brain?.ok === false ? p.brain.error : `${name} is connected`, { ms: 5000 }); await c.refresh(); draw();
         }, 3000);
       } catch (err) { fill(box, h('p', err.message), h('p.note', 'You can also connect with a key instead.')); }
     }
@@ -130,13 +133,8 @@ const STEPS = {
           toast(r.brain?.ok === false ? r.brain.error : `${info.name} is connected`, { ms: 5000 }); await c.refresh(); draw();
         }, 'Checking the key…'))));
     }
-    async function models(title, note, use) {
-      const box = h('div', h('p.note', 'Asking your accounts what they offer…')); const shut = dialog(title, box);
-      const list = await api('/api/setup/brain/options').catch((err) => { fill(box, h('p', err.message)); return null; });
-      if (!list) return;
-      fill(box, h('p', note), list.map((p) => h('div', h('h3', p.name), h('div.rows', p.models.map((m) => doing('button.item', m, async () => { await use(p.slug, m); shut(); await c.refresh(); draw(); }, 'Switching…'))))), list.length ? null : h('p.note', 'No account is connected yet.'));
-    }
-    const pick = () => models('Choose a model', 'Check the model’s rates and limits before switching.', async (provider, model) => { const r = await api('/api/setup/brain/model', { body: { provider, model } }); toast(r.ok ? `Now thinking with ${model}` : r.error, { ms: 5000 }); });
+    const models = (title, note, use) => chooseModel(title, note, async (provider, model) => { await use(provider, model); await c.refresh(); draw(); });
+    const pick = () => models('Choose a model', 'Check the model’s rates and limits before switching.', switchModel);
     const addBackup = (b) => {
       const others = [['anthropic', 'A Claude key'], ['openrouter', 'An OpenRouter key'], ['openai-api', 'An OpenAI key']].filter(([p]) => p !== b.provider);
       const shut = dialog('Add a backup brain', h('div', h('p', 'Choose a different company than your main one, so one outage never stops both.'), h('div.choices', others.map(([p, label]) => h('button.choice', { onclick: () => { shut(); key(p, async (which) => { await api('/api/setup/brain/backup', { body: { provider: which } }); toast('Backup ready'); await c.refresh(); draw(); }); } }, h('strong', label))), h('button.choice', { onclick: () => { shut(); models('Backup model', 'It only steps in when the main one is out.', (provider, model) => api('/api/setup/brain/backup', { body: { provider, model } })); } }, h('strong', 'An account I already connected')))));

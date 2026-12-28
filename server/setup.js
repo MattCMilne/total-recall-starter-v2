@@ -89,10 +89,14 @@ const ACCOUNTS = {
   'openai-api': { env: 'OPENAI_API_KEY', name: 'OpenAI', looks: /^sk-(?!ant-|or-)/ },
 };
 
+/** Accounts you connect with your normal sign-in and a short code. They use your plan and its limits, not a key. */
+const SIGN_INS = { chatgpt: { slug: 'openai-codex', name: 'ChatGPT' }, grok: { slug: 'xai-oauth', name: 'Grok' } };
+const signInName = (slug) => Object.values(SIGN_INS).find((x) => x.slug === slug)?.name;
+
 /** Every model the connected accounts offer, as one short list. */
 export async function brainOptions(refresh = false) {
   const r = await agent.modelOptions(refresh);
-  return (r.providers || []).filter((p) => p.models?.length && p.slug !== 'moa').map((p) => ({ slug: p.slug, name: p.slug === 'openai-codex' ? 'ChatGPT' : ACCOUNTS[p.slug]?.name || p.name || p.slug, models: p.models.map((x) => (typeof x === 'string' ? x : x.id || x.name)).filter(Boolean).slice(0, 60) }));
+  return (r.providers || []).filter((p) => p.models?.length && p.slug !== 'moa').map((p) => ({ slug: p.slug, name: signInName(p.slug) || ACCOUNTS[p.slug]?.name || p.name || p.slug, models: p.models.map((x) => (typeof x === 'string' ? x : x.id || x.name)).filter(Boolean).slice(0, 60) }));
 }
 
 async function useAccount(userId, provider, by) {
@@ -142,14 +146,15 @@ export async function connectKey(userId, provider, key, by = 'owner') {
   if (current?.model && current.provider !== provider) return { connected: true, brain: null }; // a second account: keep the first one as it is
   return { connected: true, brain: await useAccount(userId, provider, by) };
 }
-export async function pollChatgpt(userId, id) {
-  const r = await agent.pollChatgptSignIn(id);
+export async function pollSignIn(userId, who, id) {
+  const { slug } = SIGN_INS[who];
+  const r = await agent.pollSignIn(slug, id);
   const status = r.status === 'approved' || r.status === 'success' || r.logged_in ? 'done' : ['pending', 'waiting', 'starting'].includes(r.status) ? 'waiting' : r.status;
   if (status !== 'done') return { status, error: r.error_message || r.error || null };
   forgetState();
   const current = (await agentState({ fresh: true })).model;
-  if (current?.model && current.provider !== 'openai-codex') return { status, brain: null };
-  return { status, brain: await useAccount(userId, 'openai-codex', 'owner') };
+  if (current?.model && current.provider !== slug) return { status, brain: null }; // a second account: keep the first one as it is
+  return { status, brain: await useAccount(userId, slug, 'owner') };
 }
 export async function setBackupBrain(userId, provider, model) {
   if (provider && !model) model = await agent.recommendedModel(provider);
@@ -261,8 +266,8 @@ export function mountSetup(app, { wrap, requireUser }) {
 
   get('/api/setup/brain/options', (req) => brainOptions(req.query.refresh === '1'));
   post('/api/setup/brain/key', (req) => connectKey(req.user.id, req.body?.provider, req.body?.key));
-  post('/api/setup/brain/chatgpt', async () => { const r = await agent.startChatgptSignIn(); return { id: r.session_id, code: r.user_code || null, url: r.verification_url || r.auth_url || r.url, expiresIn: r.expires_in || 900 }; });
-  get('/api/setup/brain/chatgpt/:id', (req) => pollChatgpt(req.user.id, req.params.id));
+  post('/api/setup/brain/:who(chatgpt|grok)', async (req) => { const r = await agent.startSignIn(SIGN_INS[req.params.who].slug); return { id: r.session_id, code: r.user_code || null, url: r.verification_url || r.auth_url || r.url, expiresIn: r.expires_in || 900 }; });
+  get('/api/setup/brain/:who(chatgpt|grok)/:id', (req) => pollSignIn(req.user.id, req.params.who, req.params.id));
   post('/api/setup/brain/model', (req) => chooseBrain(req.user.id, String(req.body?.provider || ''), String(req.body?.model || '')));
   post('/api/setup/brain/test', (req) => testBrain(req.user.id));
   post('/api/setup/brain/backup', (req) => setBackupBrain(req.user.id, req.body?.provider || null, req.body?.model || null));

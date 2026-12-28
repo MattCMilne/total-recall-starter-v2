@@ -12,7 +12,7 @@
 
 You need your own copy on GitHub first. On Railway, open the App service, then Settings, then Source, and press **Eject**. Railway makes a private copy in your GitHub account. From then on, a change on `main` goes live by itself in about three minutes.
 
-Then open Claude Code or Codex in that copy and say what you want. It reads [AGENTS.md](../AGENTS.md) and knows the rest. Good first changes:
+Then open Claude or Codex (the desktop app) in that copy and say what you want. It reads [AGENTS.md](../AGENTS.md) and knows the rest. Good first changes:
 
 - a new screen: copy `public/pages/projects.js`, add it to `public/app.js` and `server/settings.js`
 - a new skill for your agent: a folder in `agent/skills/`
