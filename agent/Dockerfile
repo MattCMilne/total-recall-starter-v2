@@ -14,6 +14,9 @@ COPY --chown=root:root providers/ /opt/hermes/plugins/model-providers/
 # npm 12 skips install scripts unless they are named. This one puts the program itself in place.
 RUN npm install -g --prefix /usr/local --no-audit --no-fund --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.358 && /usr/local/bin/claude --version
 ENV DISABLE_AUTOUPDATER=1
+# One fixed folder on the volume for that sign-in. Hermes signs in with another home folder than it answers with, so
+# without this line the sign-in is saved in one place and looked for in the other.
+ENV CLAUDE_CONFIG_DIR=/opt/data/claude-login
 COPY --chown=root:root --chmod=755 undo/service/ /etc/s6-overlay/s6-rc.d/undo/
 COPY --chown=root:root --chmod=755 undo/undo /usr/local/bin/undo
 RUN touch /etc/s6-overlay/s6-rc.d/user/contents.d/undo

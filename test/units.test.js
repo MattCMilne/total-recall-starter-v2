@@ -158,3 +158,8 @@ test('what an AI has to read stays short', () => {
   assert.ok(size('../AGENTS.md') < 5000); assert.ok(size('../docs/HOW-IT-WORKS.md') < 6000);
   for (const f of readdirSync(new URL('../agent/skills/', import.meta.url))) assert.ok(size(`../agent/skills/${f}/SKILL.md`) < 4500, f);
 });
+
+test('the Claude sign-in has one folder on the volume, for signing in and for answering', () => {
+  // On a real server Hermes signed in with one home folder and answered with another, so the account looked signed out.
+  assert.match(readFileSync(new URL('../agent/Dockerfile', import.meta.url), 'utf8'), /^ENV CLAUDE_CONFIG_DIR=\/opt\/data\/claude-login$/m);
+});

@@ -104,3 +104,15 @@ test('Grok shows a code to take along, and the other accounts have no door for a
   s.all('button.choice').find((b) => b.textContent.includes('I pay for Grok')).click(); await s.until((x) => /ABCD-1234/.test(x) && /Open the Grok sign-in page/.test(x), 'the code');
   t.signIns['xai-oauth'].status = 'approved'; await s.until((x) => /Grok is connected/.test(x), 'the end of it');
 });
+test('the first time, it says to pick one, Claude is on top, and Claude starts on the newest Opus', opts, async () => {
+  const slug = 'claude-subscription-directsdk-experimental'; t.brainless = true; t.chosen = null;
+  t.offers = [{ slug, name: 'Claude', models: ['claude-sonnet-5-6[1m]', 'claude-opus-5-5[1m]', 'claude-opus-5-6[1m]', 'claude-haiku-4-5-20251001'] }];
+  try {
+    const look = await fetch(`${t.base}/api/setup?fresh=1`, { headers: { cookie: t.api.cookie() } }); assert.equal((await look.json()).brain.model, null, 'a new install has no model yet');
+    const s = screen(t); await s.open('/setup/brain'); await s.until((x) => /Pick one/.test(x) && /You only need one, even if you pay for all of them/.test(x), 'what to do');
+    assert.deepEqual(s.all('button.choice strong').slice(0, 3).map((b) => b.textContent), ['I pay for Claude (our pick)', 'I pay for ChatGPT', 'I pay for Grok']);
+    s.all('button.choice')[0].click(); await s.until((x) => /Open the Claude sign-in page/.test(x), 'the sign-in page');
+    s.type('Paste the code here', 'right-code'); s.press('Connect'); await s.until(() => t.chosen, 'a model');
+    assert.equal(t.chosen.provider, slug); assert.equal(t.chosen.model, 'claude-opus-5-6[1m]', 'not the smaller one that Hermes suggests');
+  } finally { t.brainless = false; t.chosen = null; t.offers = null; }
+});

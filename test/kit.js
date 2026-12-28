@@ -78,7 +78,10 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
       if (what === 'submit') { const b = body(); s.codes.push([b.session_id, b.code]); if (b.code === 'right-code') s.status = 'approved'; else s.said = 'That code was not accepted.'; return json(res, 200, { ok: true, status: 'pending' }); }
       return json(res, 200, { status: s.status, auth_url: claude ? 'https://claude.example.com/sign-in' : null, cli_message: s.said || null });
     }
-    if (p === '/api/model/info') return json(res, 200, { provider: 'custom', model: 'model-1' });
+    if (p === '/api/model/options' && t.offers) return json(res, 200, { providers: t.offers });
+    if (p === '/api/model/recommended-default') return json(res, 200, { model: 'claude-sonnet-5-6[1m]' });
+    if (p === '/api/model/set') { t.chosen = body(); return json(res, 200, { ok: true }); }
+    if (p === '/api/model/info') return json(res, 200, t.chosen ? { provider: t.chosen.provider, model: t.chosen.model } : t.brainless ? {} : { provider: 'custom', model: 'model-1' });
     if (p === '/api/profiles/default/soul') { if (req.method === 'PUT') t.soul = body().content; return json(res, 200, { content: t.soul || '' }); }
     json(res, 404, {});
   });
