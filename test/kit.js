@@ -74,7 +74,7 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     if (p === '/api/messaging/telegram/onboarding/p1/apply') { t.phones = [{ id: 'telegram', name: 'Telegram', enabled: true, configured: true, state: 'connected', env_vars: [{ key: 'TELEGRAM_ALLOWED_USERS', is_set: true, value: body().allowed_user_ids.join() }] }]; return json(res, 200, { ok: true, bot_username: 'x_bot' }); }
     if (p === '/api/messaging/platforms/telegram' && req.method === 'PUT') { const e = body().env || {}; if (e.TELEGRAM_BOT_TOKEN) t.phones = [{ id: 'telegram', name: 'Telegram', enabled: true, configured: true, state: 'connected', env_vars: [] }]; if (e.TELEGRAM_ALLOWED_USERS) t.phones[0].env_vars = [{ key: 'TELEGRAM_ALLOWED_USERS', is_set: true, value: e.TELEGRAM_ALLOWED_USERS }]; return json(res, 200, { ok: true }); }
     if (p === '/api/config') { if (req.method === 'PUT') Object.assign(t.config, body().config); return json(res, 200, { ok: true, config: t.config }); }
-    if (p === '/api/env' && req.method === 'PUT') { const b = body(); t.env[b.key] = b.value; return json(res, 200, { ok: true }); }
+    if (p === '/api/env' && req.method === 'PUT') { const b = body(); t.env[b.key] = b.value; if (b.key === 'TELEGRAM_HOME_CHANNEL' && t.phones[0]) t.phones[0].home_channel = { chat_id: b.value }; return json(res, 200, { ok: true }); }
     if (p === '/api/gateway/restart') { t.restarts++; t.awayUntil = Date.now() + t.restartTakes; return json(res, 200, { ok: true }); } // the real one is gone for half a minute
     // Signing in. Claude gives a page and waits for the code it shows you. The others give you a code to take there.
     const sign = p.match(/^\/api\/providers\/oauth\/([^/]+)\/(start|submit|poll)(?:\/([^/]+))?$/);

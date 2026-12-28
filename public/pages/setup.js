@@ -224,8 +224,8 @@ const STEPS = {
     /** Its bot is on, but it doesn't know you yet. This stays on the page until you say who you are, also after you closed a window. */
     function waiting() {
       stop(); const who = h('div', h('p.note', h('i.dot.live'), 'Waiting for your message.'));
-      fill(el, h('h2', 'One more thing: show it who you are'), h('p', 'Your bot is on, but it won’t talk to anyone until you say which one is you.'),
-        h('ol.how', h('li', 'Open your new bot in Telegram. The link to it is in the message from BotFather.'), h('li', 'Press Start and send it “hi”. If it sends you a code, you don’t need it.'), h('li', 'Come back to this page and press ', h('strong', 'That’s me'), '.')), who,
+      fill(el, h('h2', 'One more thing: show it who you are'), h('p', 'Your bot is on, but it won’t talk to anyone until it knows you.'),
+        h('ol.how', h('li', 'Open your new bot in Telegram. The link to it is in the message from BotFather.'), h('li', 'Press Start and send it “hi”. If it sends you a code, you don’t need it.'), h('li', 'Come back to this page. Your name shows up here with a button, ', h('strong', 'That’s me'), '. Press it.')), who,
         h('details', h('summary', 'Start again with a different bot'), choices()));
       let shown = '';
       const look = async () => {
@@ -234,7 +234,7 @@ const STEPS = {
         if (!d || !who.isConnected) return;
         if (d.someone) { stop(); await c.refresh(); return connected(); }
         const key = d.requests.map((r) => r.id).join(); if (key === shown) return; shown = key;
-        fill(who, !d.requests.length ? h('p.note', h('i.dot.live'), 'Waiting for your message.') : [h('p', 'Someone wrote to your bot. Is this you?'), h('div.rows', d.requests.map((r) => h('div.item', h('span.grow', r.name || r.userId), doing('button.primary', 'That’s me', async () => { stop(); try { await api(`/api/setup/phone/requests/${r.id}`, { method: 'POST' }); } catch (err) { waiting(); throw err; } toast('Your phone is connected'); await c.refresh(); connected(); }, 'Letting you in…'))))]);
+        fill(who, !d.requests.length ? h('p.note', h('i.dot.live'), 'Waiting for your message.') : [h('p', 'Someone wrote to your bot. Is this you? If it isn’t, don’t press the button.'), h('div.rows', d.requests.map((r) => h('div.item', h('span.grow', r.name || r.userId), doing('button.primary', 'That’s me', async () => { stop(); try { await api(`/api/setup/phone/requests/${r.id}`, { method: 'POST' }); } catch (err) { waiting(); throw err; } toast('Your phone is connected'); await c.refresh(); connected(); }, 'Letting you in…'))))]);
       };
       look(); timer = setInterval(look, 3000);
     }
@@ -253,7 +253,7 @@ const STEPS = {
           onPhone ? h('li', h('a', { href: r.link, target: '_blank', rel: 'noopener' }, 'Tap here to open Telegram'), '.') : h('li', 'Point your phone’s camera at this code. Telegram on this computer? ', h('a', { href: r.link, target: '_blank', rel: 'noopener' }, 'Open it here'), '.'),
           h('li', 'Telegram asks if you want to make a new bot. Press Create, then come back here.')),
         onPhone ? null : h('img.qr', { src: `/api/qr?text=${encodeURIComponent(r.qr)}`, alt: 'QR code for Telegram' }), h('p.note', h('i.dot.live'), 'Waiting for Telegram.'),
-        h('button.quiet', { onclick: () => fill(box, byToken(shut)) }, 'It does not work? Do it another way'));
+        h('button.quiet', { onclick: () => fill(box, byToken(shut)) }, 'Not working? Do it another way'));
         stop(); const mine = turn;
         // One question at a time. The bot is handed over once, so a second question on the way would hear that the code is used up.
         const look = async () => {
@@ -273,12 +273,13 @@ const STEPS = {
       stop();
       const input = h('input', { type: 'password', autocomplete: 'off', placeholder: '1234567890:AA…' });
       const steps = h('div', h('ol.how', onPhone ? null : h('li', 'Open ', h('a', { href: 'https://web.telegram.org/', target: '_blank', rel: 'noopener' }, 'Telegram on this computer'), ' and sign in with your phone.'),
-        h('li', 'In Telegram, search for ', h('strong', '@BotFather'), ' (blue check mark) and send it ', h('strong', '/newbot'), '. Already made one? Send it ', h('strong', '/mybots'), ', choose your bot and press API Token.'),
-        h('li', 'Give it a name and a username that ends in “bot”.'), h('li', 'Copy the long token it gives you, come back here and paste it.')), field('Bot token', input),
+        h('li', 'In Telegram, search for ', h('strong', '@BotFather'), ' (blue check mark) and send it ', h('strong', '/newbot'), '.'),
+        h('li', 'Give your bot a name and a username that ends in “bot”.'), h('li', 'Copy the long token it gives you, come back here and paste it.')),
+        h('p.note', 'Already made a bot? Send @BotFather ', h('strong', '/mybots'), ' instead, choose your bot and press API Token.'), field('Bot token', input),
       doing('button.primary', 'Connect', async () => { await api('/api/setup/phone/token', { body: { token: input.value } }); shut(); toast('Your bot is on'); await c.refresh(); waiting(); }, 'Connecting… about half a minute'));
       if (onPhone) return steps;
-      const box = h('div', h('p', h('strong', 'Do this part on your phone.'), ' Then nothing has to get from your phone to this computer.'),
-        h('ol.how', h('li', 'Point your phone’s camera at this code. It opens this page on your phone.'), h('li', 'Sign in there with the same email and password.'), h('li', 'Follow the steps on your phone.')),
+      const box = h('div', h('p', h('strong', 'Do this part on your phone.'), ' That way you never have to move anything from your phone to this computer.'),
+        h('ol.how', h('li', 'Point your phone’s camera at this code. It opens this page on your phone.'), h('li', 'Sign in there with the email and password you use for this app.'), h('li', 'Follow the steps on your phone.')),
         h('img.qr', { src: `/api/qr?text=${encodeURIComponent(`${location.origin}/setup/phone?bot=1`)}`, alt: 'QR code that opens this page on your phone' }), h('details', h('summary', 'Do it all on this computer instead'), steps));
       // Done on the phone? Then this window closes by itself.
       if (!c.s.phone) timer = setInterval(async () => { if (!box.isConnected) return stop(); const mine = turn; await c.refresh(); if (mine === turn && box.isConnected && c.s.phone) { shut(); show(); } }, 4000);

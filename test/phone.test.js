@@ -11,7 +11,7 @@ beforeEach(async () => { if (!t) return; t.phones = []; t.knocks = []; t.letIn =
 const start = async (s) => { await s.until((x) => /ready in two minutes/.test(x), 'the choices'); s.all('button.choice')[0].click(); await s.until((x) => /Waiting for Telegram/.test(x), 'the code'); };
 
 test('on a computer the second way opens this page on your phone, and the window closes when the phone is done', opts, async () => {
-  const s = screen(t); await s.open('/setup/phone'); await start(s); s.press('It does not work? Do it another way');
+  const s = screen(t); await s.open('/setup/phone'); await start(s); s.press('Not working? Do it another way');
   await s.until((x) => /Do this part on your phone/.test(x)); const qr = decodeURIComponent(s.one('.dialog img.qr').getAttribute('src')); assert.ok(qr.endsWith(`${t.base}/setup/phone?bot=1`), qr);
   assert.doesNotMatch(s.text(), /Copy the long token/, 'the other way is folded away'); await t.api('POST', '/api/setup/phone/token', { token: TOKEN });
   await s.until((x) => /show it who you are/.test(x), 'the next step', 15000); assert.equal(s.all('.dialog').length, 0);
@@ -19,7 +19,7 @@ test('on a computer the second way opens this page on your phone, and the window
 test('on the phone that link goes straight to the token, and closing everything loses nothing', opts, async () => {
   const s = screen(t, { phone: true }); await s.open('/setup/phone?bot=1'); await s.until((x) => /Copy the long token/.test(x), 'the steps'); assert.equal(s.all('.dialog img.qr').length, 0, 'nobody scans their own screen');
   s.type('Bot token', TOKEN); s.press('Connect'); await s.until((x) => /show it who you are/.test(x), 'the next step', 15000);
-  await sleep(8100); const later = screen(t); await later.open('/setup/phone'); await later.until((x) => /Waiting for your message/.test(x), 'the same step, on another screen'); assert.ok(!later.has('Send me a test message'));
+  await sleep(8100); const later = screen(t); await later.open('/setup/phone'); await later.until((x) => /Waiting for your message/.test(x), 'the same step, on another screen'); assert.ok(!later.has('Send me a test message')); assert.match(later.text(), /Now show it who you are/); assert.doesNotMatch(later.text(), /Send the test message/);
   t.knocks = [{ request_id: 'k1', platform: 'telegram', user_id: '7770001', user_name: 'Sam' }]; await later.until((x) => /Is this you\?/.test(x), 'the question'); later.press('That’s me');
   await later.until((x) => /Send me a test message/.test(x), 'connected', 15000); assert.equal(t.env.TELEGRAM_HOME_CHANNEL, '7770001'); assert.equal(t.phones[0].env_vars[0].value, '7770001');
 });
