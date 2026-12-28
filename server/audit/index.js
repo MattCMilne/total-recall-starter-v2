@@ -1,7 +1,7 @@
 // The audit. A step gets its check mark when its tests pass, not when somebody says it is done.
 //   You press one button on the step's own page.
 //   Claude Code or Codex can run the same tests, look at what a test can't see, and sign the step off.
-//   Three more audits belong to a page instead of a step (extra.js). They run and report the same way.
+//   Four more audits belong to a page instead of a step (extra.js). They run and report the same way.
 // Nothing here changes your setup. Whatever a test makes (a note, a file, a chat) it takes away again.
 import { audit as log, getKv } from '../db.js';
 import { publish } from '../live.js';
@@ -18,6 +18,7 @@ import { redact } from '../library/redact.js';
 import { getAudits, saveAudit } from './store.js';
 import * as steps from './tests.js';
 import { EXTRA } from './extra.js';
+import { MODEL } from '../library/embed.js';
 import { takeCopy } from './copies.js';
 
 const bad = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -28,13 +29,13 @@ const TESTS = plus(steps.TESTS, 'tests'); const ASK = plus(steps.ASK, 'ask'); co
 export function stepKey(v) {
   const t = String(v ?? '').toLowerCase().replace(/^step\s*/, '').trim();
   const key = Object.hasOwn(TESTS, t) ? t : STEPS[Number(t) - 1];
-  if (!key) throw bad(`There are ten steps: ${STEPS.join(', ')}. And three more audits: ${Object.keys(EXTRA).join(', ')}.`, 404);
+  if (!key) throw bad(`There are ten steps: ${STEPS.join(', ')}. And four more audits: ${Object.keys(EXTRA).join(', ')}.`, 404);
   return key;
 }
 /** The page an audit is on. */
 const pageOf = (key) => EXTRA[key]?.page || `/setup/${key}`;
-/** What the result is about. Change the AI model, the phone app or its address, and that one needs a new audit. */
-const aboutOf = (key, s, mail) => (key === 'brain' ? s.model?.model : key === 'phone' ? s.phone?.id : key === 'email' ? mail?.address : null) || null;
+/** What the result is about. Change the AI model, the phone app, its address or the search model, and that one needs a new audit. */
+const aboutOf = (key, s, mail) => (key === 'brain' ? s.model?.model : key === 'phone' ? s.phone?.id : key === 'email' ? mail?.address : key === 'memory' ? MODEL : null) || null;
 const settle = (r, key) => { const passed = r.tests.length > 0 && r.tests.every((t) => ['ok', 'warn'].includes(t.state)); return { ...r, passed, ok: passed && (!ASK[key] || r.answer === 'yes') }; };
 
 const AWAY = /fetch failed|ECONN|EAI_AGAIN|socket|terminated|could not be reached|took too long to answer|HTTP 50[234]/i;

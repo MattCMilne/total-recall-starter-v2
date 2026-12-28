@@ -50,7 +50,7 @@ Where the guards end: commands run with the same rights as your agent. A program
 | Folder or file | What it does |
 |---|---|
 | `server/setup.js` | The ten steps |
-| `server/audit/` | The audits: `tests.js` for the steps, `extra.js` for your copies, your mail and its address. `index.js` runs them |
+| `server/audit/` | The audits: `tests.js` for the steps, `extra.js` for copies, mail, its address and memory. `index.js` runs them |
 | `server/secondapp.js` | An empty app that tries out your copy, then goes |
 | `agent/plugins/ask-first/` | Asks before a command deletes or sends, and puts lost files back |
 | `server/health.js` | System check |

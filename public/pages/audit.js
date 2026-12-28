@@ -3,7 +3,7 @@ import { h, fill, icon, api, toast, oops, doing, copy, plural, when } from '../u
 import { loadChats } from '../app.js';
 
 const DOT = { ok: 'ok', warn: 'warn', bad: 'bad', now: 'live' };
-const COST = { live: 'Takes under a minute.', brain: 'Two short questions to your AI.', you: 'Two short questions to your AI.', hello: 'Four short chats with your agent. They clean up after themselves.', history: 'Two questions to your AI.', people: 'One question to your AI.', mornings: 'It sends today’s brief if it never ran. Up to five minutes.', backup: 'Takes about a minute.', apps: 'One question to your AI.', email: 'Takes a few seconds.' };
+const COST = { memory: 'One question to your AI.', live: 'Takes under a minute.', brain: 'Two short questions to your AI.', you: 'Two short questions to your AI.', hello: 'Four short chats with your agent. They clean up after themselves.', history: 'Two questions to your AI.', people: 'One question to your AI.', mornings: 'It sends today’s brief if it never ran. Up to five minutes.', backup: 'Takes about a minute.', apps: 'One question to your AI.', email: 'Takes a few seconds.' };
 
 export const testRows = (a, here) => h('ul.tests', a.tests.map((t) => h(`li.${t.state}`, h(`i.dot${DOT[t.state] ? `.${DOT[t.state]}` : ''}`), h('span', h('strong', t.title), t.seen && t.state !== 'skip' ? h('small', t.seen) : null, (t.links || []).map((l) => h('small', l.go ? h('a', { href: l.go }, `Open the chat: ${l.text}`) : `${l.text}: ${l.on}`)), t.fix && t.state !== 'ok' ? h('small.fix', t.fix) : null), t.go && t.go !== here && ['bad', 'warn'].includes(t.state) ? h('a.button', { href: t.go }, 'Open') : null)));
 

@@ -155,12 +155,12 @@ test('its own address: two subjects, two chats, one answer each, and nothing for
 
 // ---------- for your builder, the program page and the screens ----------
 test('your builder runs them by name, and the program page hears which passed', opts, async () => {
-  const build = await t.builder(); const no = await build('GET', '/builder/audit/backups'); assert.equal(no.status, 404); assert.match(no.json.error, /three more audits: backup, apps, email/); assert.equal((await build('GET', '/builder/audit/constructor')).status, 404);
+  const build = await t.builder(); const no = await build('GET', '/builder/audit/backups'); assert.equal(no.status, 404); assert.match(no.json.error, /four more audits: backup, apps, email, memory/); assert.equal((await build('GET', '/builder/audit/constructor')).status, 404);
   const empty = await build('POST', '/builder/audit/backup'); assert.equal(empty.json.passed, false); assert.match(empty.json.say, /^Not passed/); assert.match(empty.json.tests[0].fix, /press “Choose both files”/);
   const p = await (await fetch(`${t.base}/builder/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'AI Command Center', scope: 'progress' }) })).json(); await t.api('POST', `/api/pairings/${p.code}`, { allow: true }); const { key } = await (await fetch(p.check)).json(); const progress = async () => (await fetch(`${t.base}/builder/progress`, { headers: { authorization: `Bearer ${key}` } })).json();
   assert.deepEqual((await progress()).extra, []); assert.equal((await tries(await mine(), await agentZip())).ok, true); const now = await progress(); assert.deepEqual([now.extra, now.of], [['backup'], 10], 'ten steps stay ten');
   const signed = await build('POST', '/builder/audit/backup/sign', { saw: ['Both files are in Documents, in a folder called Ruby copies, and she knows where that is.', 'The search for the spare key gave the same sentence as the note in her app, word for word.'] }); assert.equal(signed.json.signed.by, 'Claude Code'); assert.match(await (await fetch(`${t.base}/api/audit/report`, { headers: { cookie: t.api.cookie() } })).text(), /\+ Get your data back: passed/);
-  assert.match(await (await fetch(`${t.base}/builder/help`)).text(), /THREE MORE, BESIDE THE TEN/);
+  assert.match(await (await fetch(`${t.base}/builder/help`)).text(), /FOUR MORE, BESIDE THE TEN/);
 });
 
 test('System check: you choose both files, and read what happened', { ...opts, skip: opts.skip || (!canShow && 'this one needs Node 22.15 or newer') }, async () => {

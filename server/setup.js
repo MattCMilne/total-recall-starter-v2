@@ -62,7 +62,7 @@ export async function setupStatus(user, { fresh = false } = {}) {
   });
   const next = steps.find((x) => !x.done && !m.skipped?.includes(x.key));
   // Audits that belong to a page instead of a step (audit/extra.js). Another address of its own is another audit.
-  const extra = ['backup', 'apps', 'email'].filter((key) => stands(audits[key], key === 'email' ? mail.address : null));
+  const extra = ['backup', 'apps', 'email', 'memory'].filter((key) => stands(audits[key], key === 'email' ? mail.address : key === 'memory' ? search.model : null)); // search switched off has no model, so that check mark goes
   return {
     agent: name, waking: back, owner: plan?.owner?.name || user.name || '', steps, next: next?.key || null, done: steps.filter((x) => x.done).length, of: steps.length, extra, skipped: m.skipped || [],
     brain: { provider: s.model?.provider || null, model: s.model?.model || null, chatgpt: Boolean(s.model?.chatgptSignedIn), test: brain ? { ok: brain.ok, ms: brain.ms, at: brain.at, error: brain.error || null } : null, backup: brain?.backup || null },

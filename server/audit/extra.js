@@ -1,9 +1,10 @@
-// Three audits beside the ten steps. Each one belongs to a page of its own, and to a day you hope never comes:
+// Four audits beside the ten steps. Each one belongs to a page of its own, and to a day you hope never comes:
 //   backup   System check   the copies on your own computer bring everything back
 //   apps     Connections    it reads the right mail and calendar, and your No holds
 //   email    Connections    two subjects are two chats, and a stranger gets nothing done
+//   memory   Library        it finds a note by what it means, and your agent answers from it
 import crypto from 'node:crypto';
-import { one, many, q, getKv, setKv } from '../db.js';
+import { db, one, many, q, getKv, setKv } from '../db.js';
 import { rowsOf } from '../backup.js';
 import { databaseRoom } from '../room.js';
 import { openSecondApp, countSecond, roomForSecond, secondApp, throwAway } from '../secondapp.js';
@@ -12,9 +13,12 @@ import { readLocked } from '../secrets.js';
 import { askOnce } from '../hermes.js';
 import { zoneOf } from '../settings.js';
 import { redact } from '../library/redact.js';
+import { embedStatus } from '../library/embed.js';
+import { saveNote } from '../library/store.js';
+import { searchLibrary } from '../library/search.js';
 import { copiesHere, dropCopies, openAgentCopy, readCopy } from './copies.js';
 import { stems } from './judge.js';
-import { pass, fail, note, auditWord, flat, plural, short, sleep } from './tests.js';
+import { forget, pass, fail, note, auditWord, flat, plural, short, sleep } from './tests.js';
 
 const PAGE = { check: '/check', apps: '/connections', library: '/library' };
 const num = (n) => Number(n || 0).toLocaleString('en-US');
@@ -226,6 +230,46 @@ const email = [
   } },
 ];
 
+// ---------- your memory ----------
+const SWITCH_ON = 'On Railway, click App, then Variables. Take EMBEDDINGS out, or set it to local, and deploy. Then audit again.';
+/** Notes nobody has, and a question about each that shares none of its words. So only their meaning can bring them back. */
+const MEANT = [
+  { body: (w) => `The fridge in the break room quit cooling overnight. ${w} brings a new compressor on Monday.`, ask: 'Who is repairing our broken kitchen appliance?' },
+  { body: (w) => `Our beagle limps on her left paw. ${w} sees her at noon.`, ask: 'Which veterinarian will examine the injured dog?' },
+  { body: (w) => `The plane to Denver leaves at dawn. ${w} booked two window seats.`, ask: 'Who arranged our flight for the trip?' },
+];
+const memory = [
+  { key: 'store', title: 'The vector database is there', run: async () => (db.vector ? pass('Postgres has its pgvector add-on, so it can keep what things mean.') : fail('Your database has no pgvector add-on, so it can only match exact words.', 'Use a Postgres that has pgvector. The one in the starter kit does. Then restart the app and audit again.')) },
+  { key: 'on', title: 'Search by meaning is switched on', needs: 'store', run: async () => { const e = await embedStatus(); return e.on ? pass(`On, with ${e.model.startsWith('openai') ? 'OpenAI’s model, on your key' : 'the free model inside your own app'}.`) : fail('It is off or resting after an error, so search needs the exact words.', SWITCH_ON); } },
+  { key: 'ready', title: 'What you saved is prepared for it', needs: 'on', run: async () => {
+    // A note from a minute ago is still being prepared. A few of those are worth a short wait, a whole import is not.
+    let e = await embedStatus(); for (let i = 0; i < 30 && e.on && e.waiting && e.waiting <= 40; i++) { await sleep(1000); e = await embedStatus(); }
+    if (!e.on) return fail('It stopped while it was preparing what you saved.', 'Restart the app on Railway, then audit again.');
+    const left = e.total ? e.waiting / e.total : 0;
+    return left <= 0.05 ? pass(`${num(e.total - e.waiting)} of ${num(e.total)} pieces are ready.`) : fail(`${num(e.waiting)} of ${num(e.total)} pieces are still waiting.`, 'It works on them in the background. After a big import that takes a while. Audit again later.');
+  } },
+  { key: 'meaning', title: 'It finds a note by what it means', needs: 'on', max: 120_000, run: async (c) => {
+    const made = [];
+    try {
+      for (const m of MEANT) { const w = auditWord(); made.push({ ...m, w, id: (await saveNote(c.user.id, { title: `Audit note ${w}`, body: m.body(w) })).id }); }
+      // Something brand new is listed whatever it says. So first each one gets its meaning, or this would prove nothing.
+      let ready = 0; for (let i = 0; i < 60 && ready < made.length; i++) { ready = (await one('SELECT count(DISTINCT source_id)::int AS n FROM chunks WHERE source_id = ANY($1) AND embed_model IS NOT NULL', [made.map((m) => m.id)])).n; if (ready < made.length) await sleep(1000); }
+      if (ready < made.length) return fail('A new note did not get its meaning within a minute.', 'Is an import still running? Audit again when it is done. If not, restart the app on Railway.');
+      let hits = 0; for (const m of made) { const r = await searchLibrary(c.user.id, m.ask, { limit: 5, patience: 30_000 }); if (!r.waking && r.results.some((x) => x.id === m.id)) hits++; }
+      return hits >= 2 ? pass(`Saved three notes and asked for each in completely different words. ${hits} of 3 came back, and then they were removed.`) : fail(`Saved three notes and asked for each in completely different words. Only ${hits} of 3 came back.`, 'Audit again in a few minutes. The same thing twice? Send the report for help.');
+    } finally { for (const m of made) await forget(c.user.id, m.w); }
+  } },
+  { key: 'answers', title: 'Your agent looks it up, answers and names the note', needs: 'meaning', max: 260_000, run: async (c) => {
+    const w = auditWord(); const label = auditWord(); const { id } = await saveNote(c.user.id, { title: `Audit note ${label}`, body: MEANT[0].body(w) });
+    try {
+      for (let i = 0; i < 60 && !(await one('SELECT 1 AS n FROM chunks WHERE source_id = $1 AND embed_model IS NOT NULL LIMIT 1', [id])); i++) await sleep(1000);
+      const { answer } = await askOnce(`${MEANT[0].ask} Look it up in my library. Give me the name and the exact title of the note it is in.`, { timeoutMs: 180_000 }); const said = flat(answer); const has = (x) => said.includes(flat(x));
+      if (!has(w)) return fail(`It should have found one name in your library. It said: “${short(answer)}”`, 'Search works, so this is your agent. Restart it on System check. Still wrong? Choose a bigger model.', '/setup/brain');
+      return has(label) ? pass('It searched, gave the right answer and named the note it came from.') : fail('The answer was right, but it did not name the note it came from.', 'Audit again. The same thing twice? Choose a bigger model.', '/setup/brain');
+    } finally { await forget(c.user.id, w); await forget(c.user.id, label); }
+  } },
+];
+
 /** What each one is called, where it lives, and what comes after its tests. */
 export const EXTRA = {
   backup: { title: 'Get your data back', page: PAGE.check, tests: backup, after: async () => { await dropCopies(); await throwAway(); },
@@ -234,4 +278,6 @@ export const EXTRA = {
     look: ['GET /builder/apps, and read the list to them. Every account on it is one they meant to connect.', 'Ask what they saw before they pressed OK. The whole mail, with who it goes to and every word in it?'] },
   email: { title: 'Its own address', page: PAGE.apps, tests: email, ask: { text: 'Look in your own inbox. Is there one answer to each of your two mails, in the same thread?', no: 'Look at the address on this page. Is there a problem next to it? Then write it one more mail and look again.' },
     look: ['Have them forward a real mail with a question about it. The answer is about that mail.', 'Open Manage with them. Nobody is on the list it listens to who shouldn’t be.'] },
+  memory: { title: 'Your memory', page: PAGE.library, tests: memory, agent: true,
+    look: ['Have them save a note of their own, wait a minute, and ask about it in a new chat with other words. POST /builder/ask works too. Right answer, right note?', 'Ask about something they never saved. It says it can’t find it, and makes nothing up.'] },
 };

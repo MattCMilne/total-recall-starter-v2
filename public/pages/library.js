@@ -3,6 +3,7 @@ import { h, fill, icon, api, toast, oops, doing, field, dialog, confirmBox, date
 import { go, onLive, agentName, loadChats } from '../app.js';
 import { dropped } from '../import/parts.js';
 import { samsFiles } from '../import/practice.js';
+import { auditBox } from './audit.js';
 
 const KIND = { chatgpt: 'ChatGPT', claude: 'Claude', 'claude-code': 'Claude Code', codex: 'Codex', chat: 'My agent', note: 'Note', document: 'Document', meeting: 'Meeting', email: 'Email', text: 'Texts', web: 'Web page', gemini: 'Gemini', grok: 'Grok', other: 'Could not be read' };
 export const kindName = (k) => KIND[k] || k;
@@ -15,7 +16,8 @@ export async function show(main, id, params) {
   const q = h('input.search', { type: 'search', placeholder: 'Find anything you ever said, asked or saved', 'aria-label': 'Search your library', value: params.get('q') || '' });
   const kind = h('select', { 'aria-label': 'Kind' }, h('option', { value: '' }, 'Everything'));
   const out = h('div');
-  const drop = h('div.wrap', h('div.title-row', h('h1', 'Library'), h('div.row', h('button', { onclick: note }, icon('pencil'), 'Write a note'), h('button.primary', { onclick: bring }, icon('upload'), 'Bring things in'))), h('div.search-row', icon('search'), q, kind), out);
+  const proof = auditBox({ key: 'memory' }, { here: '/library', words: { title: 'Does your memory work?', passed: 'Your memory works', go: 'Audit my memory', text: `Your app saves three notes, asks for them in completely different words, has ${agentName()} answer from one, and takes them out again.` } });
+  const drop = h('div.wrap', h('div.title-row', h('h1', 'Library'), h('div.row', h('button', { onclick: note }, icon('pencil'), 'Write a note'), h('button.primary', { onclick: bring }, icon('upload'), 'Bring things in'))), h('div.search-row', icon('search'), q, kind), out, proof.el);
   fill(main, drop);
   let timer = null; let turn = 0;
   let samIn = true; // practice files are in, or nobody looked yet
@@ -79,7 +81,7 @@ export async function show(main, id, params) {
   drop.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files') && !document.querySelector('.veil')) { e.preventDefault(); bring(); } });
   await (q.value ? search() : overview());
   if (matchMedia('(hover: hover)').matches) q.focus();
-  const off = onLive((ev) => { if (ev.type === 'back' && !q.value) overview().catch(() => {}); });
+  const off = onLive((ev) => { if (ev.type === 'back' && !q.value) overview().catch(() => {}); if (ev.type === 'audit' && ev.step === 'memory') proof.show(ev); });
 
   return { leave: () => { off(); clearTimeout(timer); } };
 }

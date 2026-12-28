@@ -239,7 +239,7 @@ async function chatFor(c, fn) {
   }
 }
 /** Takes every trace of a test word out again: notes, facts, tasks and the agent's own notes. */
-async function forget(userId, w) {
+export async function forget(userId, w) {
   await q(`DELETE FROM sources WHERE user_id = $1 AND (body ILIKE $2 OR title ILIKE $2)`, [userId, `%${w}%`]);
   await q(`DELETE FROM facts WHERE user_id = $1 AND (statement ILIKE $2 OR subject ILIKE $2)`, [userId, `%${w}%`]);
   await q(`DELETE FROM tasks WHERE user_id = $1 AND (title ILIKE $2 OR detail ILIKE $2)`, [userId, `%${w}%`]);
@@ -411,7 +411,7 @@ const history = [
     return hits >= asked.length - 1 ? pass(`${hits} of ${asked.length} found, for example “${short(asked[0][1], 80)}”`) : hits >= asked.length / 2 ? note(`${hits} of ${asked.length} found. Missed: “${short(missed[0], 80)}”`, 'Your agent asks in several ways at once, so it does better than this. Audit again when search by meaning is ready.') : fail(`${hits} of ${asked.length} found. Missed: “${short(missed[0], 80)}”`, 'Give search by meaning time to finish, then audit again.');
   } },
   { key: 'meaning', title: 'Search by meaning is ready', needs: 'balance', run: async () => {
-    const e = await embedStatus(); if (!e.on) return note('It is switched off, so search needs the exact words.', 'See docs/ENV.md under EMBEDDINGS.');
+    const e = await embedStatus(); if (!e.on) return fail('It is switched off, so search needs the exact words.', 'Open Library and run “Does your memory work?”. It says what to do.', '/library');
     const done = e.total ? Math.floor((1 - e.waiting / e.total) * 100) : 100;
     return done >= 95 ? pass(`${num(e.total)} pieces, all ready.`) : note(`${done}% ready. It works on the rest in the background.`, 'You can go on. Audit this step once more later today.');
   } },
