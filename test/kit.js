@@ -66,7 +66,13 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     if (/^\/api\/sessions\/[^/]+\/messages$/.test(p)) return json(res, 200, { messages: t.sessions[decodeURIComponent(p.split('/')[3])] || [] });
     if (p === '/api/logs') return json(res, 200, { lines: t.logs.filter((l) => l.includes(u.searchParams.get('search') || '')) });
     if (p === '/api/messaging/platforms') return json(res, 200, { platforms: t.phones });
-    if (p === '/api/pairing') return json(res, 200, { pending: [], approved: t.letIn });
+    if (p === '/api/pairing') return json(res, 200, { pending: t.knocks || [], approved: t.letIn });
+    if (p === '/api/pairing/approve') { const b = body(); const k = (t.knocks || []).find((x) => x.request_id === b.request_id); if (!k) return json(res, 404, {}); t.knocks = t.knocks.filter((x) => x !== k); t.letIn.push({ platform: k.platform, user_id: k.user_id }); return json(res, 200, { ok: true }); }
+    // Telegram's quick way: t.telegram(what) says what the code is doing, as [status, answer].
+    if (p === '/api/messaging/telegram/onboarding/start') return json(res, 200, { pairing_id: 'p1', deep_link: 'https://t.me/newbot/x', qr_payload: 'https://t.me/newbot/x', suggested_username: 'x_bot', expires_at: new Date(Date.now() + 600_000).toISOString() });
+    if (p === '/api/messaging/telegram/onboarding/p1') { const [code, out] = await t.telegram('poll'); return json(res, code, out); }
+    if (p === '/api/messaging/telegram/onboarding/p1/apply') { t.phones = [{ id: 'telegram', name: 'Telegram', enabled: true, configured: true, state: 'connected', env_vars: [{ key: 'TELEGRAM_ALLOWED_USERS', is_set: true, value: body().allowed_user_ids.join() }] }]; return json(res, 200, { ok: true, bot_username: 'x_bot' }); }
+    if (p === '/api/messaging/platforms/telegram' && req.method === 'PUT') { const e = body().env || {}; if (e.TELEGRAM_BOT_TOKEN) t.phones = [{ id: 'telegram', name: 'Telegram', enabled: true, configured: true, state: 'connected', env_vars: [] }]; if (e.TELEGRAM_ALLOWED_USERS) t.phones[0].env_vars = [{ key: 'TELEGRAM_ALLOWED_USERS', is_set: true, value: e.TELEGRAM_ALLOWED_USERS }]; return json(res, 200, { ok: true }); }
     if (p === '/api/config') { if (req.method === 'PUT') Object.assign(t.config, body().config); return json(res, 200, { ok: true, config: t.config }); }
     if (p === '/api/env' && req.method === 'PUT') { const b = body(); t.env[b.key] = b.value; return json(res, 200, { ok: true }); }
     if (p === '/api/gateway/restart') { t.restarts++; t.awayUntil = Date.now() + t.restartTakes; return json(res, 200, { ok: true }); } // the real one is gone for half a minute

@@ -203,6 +203,11 @@ export async function telegramToken(userId, token) {
 export async function phoneRequests() {
   return (await agent.doorRequests()).map((r) => ({ id: r.request_id || r.id, platform: r.platform, name: r.user_name || r.name || r.user_id, userId: r.user_id }));
 }
+/** Did you say which one is you? Until then a bot of your own answers nobody. */
+export async function phoneDoor() {
+  const [who, requests] = await Promise.all([agent.whoMayText('telegram'), phoneRequests()]);
+  return { someone: who.anyone || who.people.length > 0, requests: requests.filter((r) => r.platform === 'telegram') };
+}
 export async function letMeIn(userId, id) {
   const r = (await phoneRequests()).find((x) => x.id === id);
   if (!r) throw bad('That request is gone. Send your bot another message.', 404);
@@ -299,6 +304,7 @@ export function mountSetup(app, { wrap, requireUser }) {
     res.type('image/svg+xml').send(await QR.toString(String(req.query.text || '').slice(0, 600), { type: 'svg', margin: 2, errorCorrectionLevel: 'M' }));
   }));
   get('/api/setup/phone/requests', () => phoneRequests());
+  get('/api/setup/phone/door', () => phoneDoor());
   post('/api/setup/phone/requests/:id', (req) => letMeIn(req.user.id, req.params.id));
   post('/api/setup/phone/test', (req) => testPhone(req.user.id));
 

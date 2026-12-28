@@ -207,9 +207,10 @@ const STEPS = {
 
   // ---------- 5 ----------
   phone(el, c) {
-    let timer = null; const stop = () => clearInterval(timer);
+    let timer = null; let turn = 0; const stop = () => { turn++; clearInterval(timer); };
+    const onPhone = matchMedia('(hover: none)').matches;
     const connected = () => {
-      const p = c.s.phone;
+      const p = c.s.phone || { name: 'Telegram', state: 'starting' };
       stop();
       if (p.state !== 'connected') timer = setInterval(async () => { await c.refresh(); if (el.isConnected && c.s.phone?.state === 'connected') connected(); }, 4000);
       fill(el, h('div.result', h(`i.dot.${p.state === 'connected' ? 'ok' : 'warn'}`), h('div.grow', h('strong', p.name), h('small', p.state === 'connected' ? 'Connected.' : p.error || 'Connecting. This can take a minute.')),
@@ -220,43 +221,71 @@ const STEPS = {
     };
     const choices = () => h('div.choices', h('button.choice', { onclick: telegram }, h('strong', 'Telegram'), h('span', 'Free, works on every phone, ready in two minutes. Best choice for most people.')),
       h('button.choice', { onclick: () => dialog('iMessage', h('div', h('p', 'Your agent can text you in the blue bubbles app you already use. It takes a little longer, and you have to text it first.'), h('p', 'Ask your agent: “Connect iMessage. Use the connect-imessage skill.” It walks you through it.'), h('div.row.end', h('a.button.primary', { href: `/chat?say=${encodeURIComponent('Connect iMessage. Use the connect-imessage skill and take me through it one step at a time.')}` }, 'Ask it now')))) }, h('strong', 'iMessage'), h('span', 'iPhone only. Takes about ten minutes.')));
+    /** Its bot is on, but it doesn't know you yet. This stays on the page until you say who you are, also after you closed a window. */
+    function waiting() {
+      stop(); const who = h('div', h('p.note', h('i.dot.live'), 'Waiting for your message.'));
+      fill(el, h('h2', 'One more thing: show it who you are'), h('p', 'Your bot is on, but it won’t talk to anyone until you say which one is you.'),
+        h('ol.how', h('li', 'Open your new bot in Telegram. The link to it is in the message from BotFather.'), h('li', 'Press Start and send it “hi”. If it sends you a code, you don’t need it.'), h('li', 'Come back to this page and press ', h('strong', 'That’s me'), '.')), who,
+        h('details', h('summary', 'Start again with a different bot'), choices()));
+      let shown = '';
+      const look = async () => {
+        if (!el.isConnected) return stop();
+        const d = await api('/api/setup/phone/door').catch(() => null);
+        if (!d || !who.isConnected) return;
+        if (d.someone) { stop(); await c.refresh(); return connected(); }
+        const key = d.requests.map((r) => r.id).join(); if (key === shown) return; shown = key;
+        fill(who, !d.requests.length ? h('p.note', h('i.dot.live'), 'Waiting for your message.') : [h('p', 'Someone wrote to your bot. Is this you?'), h('div.rows', d.requests.map((r) => h('div.item', h('span.grow', r.name || r.userId), doing('button.primary', 'That’s me', async () => { stop(); try { await api(`/api/setup/phone/requests/${r.id}`, { method: 'POST' }); } catch (err) { waiting(); throw err; } toast('Your phone is connected'); await c.refresh(); connected(); }, 'Letting you in…'))))]);
+      };
+      look(); timer = setInterval(look, 3000);
+    }
+    async function show() {
+      const p = c.s.phone; if (!p) return fill(el, choices());
+      if (p.id === 'telegram' && !p.home) { const d = await api('/api/setup/phone/door').catch(() => null); if (d && !d.someone) return waiting(); }
+      connected();
+    }
     async function telegram() {
       const box = h('div', h('p.note', 'Making your code…')); const shut = dialog('Connect Telegram', box);
+      const again = (text, label) => fill(box, h('p', text), h('div.row', h('button.primary', { onclick: () => { shut(); telegram(); } }, label), h('button', { onclick: () => fill(box, byToken(shut)) }, 'Do it another way')));
       const finish = async (id, ownerId) => { fill(box, h('p.note', h('i.dot.live'), 'Got you. Turning it on, this takes about half a minute.')); await api(`/api/setup/phone/telegram/${id}/finish`, { body: { ownerId } }); shut(); toast('Your phone is connected'); await c.refresh(); connected(); };
       try {
         const r = await api('/api/setup/phone/telegram', { method: 'POST' });
-        const qr = h('img.qr', { src: `/api/qr?text=${encodeURIComponent(r.qr)}`, alt: 'QR code for Telegram' });
-        fill(box, h('ol.how', h('li', 'No Telegram yet? Get it from the App Store or Google Play and sign up with your number.'), h('li', 'Point your phone’s camera at this code, or on your phone ', h('a', { href: r.link, target: '_blank', rel: 'noopener' }, 'tap here'), '.'), h('li', 'Telegram asks if you want to make a new bot. Press Create.')), qr, h('p.note', h('i.dot.live'), 'Waiting for Telegram.'),
-          h('details', h('summary', 'The code does not work?'), byToken(shut)));
-        stop();
-        timer = setInterval(async () => {
-          if (!box.isConnected) return stop();
-          const p = await api(`/api/setup/phone/telegram/${r.id}`).catch((err) => ({ status: 'error', error: err.message }));
-          if (p.status === 'waiting') return;
+        fill(box, h('ol.how', h('li', 'No Telegram yet? Get it from the App Store or Google Play and sign up with your number.'),
+          onPhone ? h('li', h('a', { href: r.link, target: '_blank', rel: 'noopener' }, 'Tap here to open Telegram'), '.') : h('li', 'Point your phone’s camera at this code. Telegram on this computer? ', h('a', { href: r.link, target: '_blank', rel: 'noopener' }, 'Open it here'), '.'),
+          h('li', 'Telegram asks if you want to make a new bot. Press Create, then come back here.')),
+        onPhone ? null : h('img.qr', { src: `/api/qr?text=${encodeURIComponent(r.qr)}`, alt: 'QR code for Telegram' }), h('p.note', h('i.dot.live'), 'Waiting for Telegram.'),
+        h('button.quiet', { onclick: () => fill(box, byToken(shut)) }, 'It does not work? Do it another way'));
+        stop(); const mine = turn;
+        // One question at a time. The bot is handed over once, so a second question on the way would hear that the code is used up.
+        const look = async () => {
+          if (mine !== turn || !box.isConnected) return;
+          const p = await api(`/api/setup/phone/telegram/${r.id}`).catch((err) => ([404, 410].includes(err.status) ? { status: 'over', error: err.message } : { status: 'waiting' }));
+          if (mine !== turn || !box.isConnected) return;
+          if (p.status === 'waiting') { timer = setTimeout(look, 2500); return; }
           stop();
-          if (p.status === 'ready' && p.ownerId) return finish(r.id, p.ownerId).catch((err) => fill(box, h('p', err.message), h('div.row', h('button.primary', { onclick: () => { shut(); telegram(); } }, 'Try again'))));
-          fill(box, h('p', p.error || 'That code ran out.'), h('div.row', h('button.primary', { onclick: () => { shut(); telegram(); } }, 'Get a new code')));
-        }, 2500);
-      } catch (err) { fill(box, h('p', `${err.message} You can still do it by hand:`), byToken(shut)); }
+          if (p.status === 'ready' && p.ownerId) return finish(r.id, p.ownerId).catch((err) => again(err.message, 'Try again'));
+          again(p.status === 'ready' ? 'Telegram made your bot, but did not say who you are.' : p.error || 'That code ran out.', 'Get a new code');
+        };
+        timer = setTimeout(look, 2500);
+      } catch (err) { fill(box, h('p', `${err.message} You can still do it another way:`), byToken(shut)); }
     }
+    /** The second way in: you make the bot yourself. Its token is on your phone, so on a computer the way in is this same page on your phone. */
     function byToken(shut) {
+      stop();
       const input = h('input', { type: 'password', autocomplete: 'off', placeholder: '1234567890:AA…' });
-      const box = h('div', h('ol.how', h('li', 'In Telegram, search for ', h('strong', '@BotFather'), ' (blue check mark) and send it ', h('strong', '/newbot'), '.'), h('li', 'Give it a name and a username that ends in “bot”.'), h('li', 'Copy the long token it gives you and paste it here.')), field('Bot token', input),
-        doing('button.primary', 'Connect', async () => {
-          await api('/api/setup/phone/token', { body: { token: input.value } });
-          fill(box, h('p', 'Good. Now open your new bot in Telegram, press Start and send it any message.'), h('p.note', h('i.dot.live'), 'Waiting for your message.'));
-          stop();
-          timer = setInterval(async () => {
-            if (!box.isConnected) return stop();
-            const list = await api('/api/setup/phone/requests').catch(() => []);
-            if (!list.length) return;
-            stop();
-            fill(box, h('p', 'Someone wrote to your bot. Is this you?'), h('div.rows', list.map((x) => h('div.item', h('span.grow', x.name || x.userId), doing('button.primary', 'That’s me', async () => { await api(`/api/setup/phone/requests/${x.id}`, { method: 'POST' }); shut(); toast('Your phone is connected'); await c.refresh(); connected(); }, 'Letting you in…')))));
-          }, 3000);
-        }, 'Connecting…'));
+      const steps = h('div', h('ol.how', onPhone ? null : h('li', 'Open ', h('a', { href: 'https://web.telegram.org/', target: '_blank', rel: 'noopener' }, 'Telegram on this computer'), ' and sign in with your phone.'),
+        h('li', 'In Telegram, search for ', h('strong', '@BotFather'), ' (blue check mark) and send it ', h('strong', '/newbot'), '. Already made one? Send it ', h('strong', '/mybots'), ', choose your bot and press API Token.'),
+        h('li', 'Give it a name and a username that ends in “bot”.'), h('li', 'Copy the long token it gives you, come back here and paste it.')), field('Bot token', input),
+      doing('button.primary', 'Connect', async () => { await api('/api/setup/phone/token', { body: { token: input.value } }); shut(); toast('Your bot is on'); await c.refresh(); waiting(); }, 'Connecting… about half a minute'));
+      if (onPhone) return steps;
+      const box = h('div', h('p', h('strong', 'Do this part on your phone.'), ' Then nothing has to get from your phone to this computer.'),
+        h('ol.how', h('li', 'Point your phone’s camera at this code. It opens this page on your phone.'), h('li', 'Sign in there with the same email and password.'), h('li', 'Follow the steps on your phone.')),
+        h('img.qr', { src: `/api/qr?text=${encodeURIComponent(`${location.origin}/setup/phone?bot=1`)}`, alt: 'QR code that opens this page on your phone' }), h('details', h('summary', 'Do it all on this computer instead'), steps));
+      // Done on the phone? Then this window closes by itself.
+      if (!c.s.phone) timer = setInterval(async () => { if (!box.isConnected) return stop(); const mine = turn; await c.refresh(); if (mine === turn && box.isConnected && c.s.phone) { shut(); show(); } }, 4000);
       return box;
     }
-    if (c.s.phone) connected(); else fill(el, choices());
+    show();
+    if (onPhone && !c.s.phone && new URLSearchParams(location.search).has('bot')) { const box = h('div'); const shut = dialog('Connect Telegram', box); fill(box, byToken(shut)); }
     return stop;
   },
 
