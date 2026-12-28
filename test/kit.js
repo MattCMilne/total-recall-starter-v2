@@ -70,6 +70,14 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     if (p === '/api/config') { if (req.method === 'PUT') Object.assign(t.config, body().config); return json(res, 200, { ok: true, config: t.config }); }
     if (p === '/api/env' && req.method === 'PUT') { const b = body(); t.env[b.key] = b.value; return json(res, 200, { ok: true }); }
     if (p === '/api/gateway/restart') { t.restarts++; t.awayUntil = Date.now() + t.restartTakes; return json(res, 200, { ok: true }); } // the real one is gone for half a minute
+    // Signing in. Claude gives a page and waits for the code it shows you. The others give you a code to take there.
+    const sign = p.match(/^\/api\/providers\/oauth\/([^/]+)\/(start|submit|poll)(?:\/([^/]+))?$/);
+    if (sign) {
+      const [, who, what] = sign; const claude = who.startsWith('claude-'); const s = (t.signIns ||= {})[who] ||= { status: 'pending', codes: [] };
+      if (what === 'start') { t.signIns[who] = { status: 'pending', codes: [] }; return json(res, 200, claude ? { session_id: 's1', flow: 'cli_login', expires_in: 900 } : { session_id: 's1', user_code: 'ABCD-1234', verification_url: 'https://example.com/device', expires_in: 900 }); }
+      if (what === 'submit') { const b = body(); s.codes.push([b.session_id, b.code]); if (b.code === 'right-code') s.status = 'approved'; else s.said = 'That code was not accepted.'; return json(res, 200, { ok: true, status: 'pending' }); }
+      return json(res, 200, { status: s.status, auth_url: claude ? 'https://claude.example.com/sign-in' : null, cli_message: s.said || null });
+    }
     if (p === '/api/model/info') return json(res, 200, { provider: 'custom', model: 'model-1' });
     if (p === '/api/profiles/default/soul') { if (req.method === 'PUT') t.soul = body().content; return json(res, 200, { content: t.soul || '' }); }
     json(res, 404, {});

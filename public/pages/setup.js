@@ -8,7 +8,7 @@ import { chooseModel, switchModel } from './model.js';
 
 const WHY = {
   live: 'Railway hosts your app, agent and database. AI Command Center has your interview, blueprint and lessons. It tracks progress once you connect your app.',
-  brain: 'Connect the AI your operator will use. This is separate from signing in to your builder. ChatGPT and Grok connect with your normal sign-in. A key is billed by how much you use it.',
+  brain: 'Connect the AI your operator will use. This is separate from signing in to your builder. Claude, ChatGPT and Grok connect with your normal sign-in. A key is billed by how much you use it.',
   you: 'A name, a voice and your rules. This is what makes it yours instead of another chatbot.',
   hello: 'Try it the way you will really use it.',
   phone: 'Text it like you text anyone. It texts you back, and your morning brief lands there too.',
@@ -90,7 +90,7 @@ const STEPS = {
       const choose = h('div.choices',
         h('button.choice', { onclick: () => signIn('chatgpt') }, h('strong', 'I pay for ChatGPT'), h('span', 'Check what your plan covers before signing in. Then use a code to connect.')),
         h('button.choice', { onclick: () => signIn('grok') }, h('strong', 'I pay for Grok'), h('span', 'Connects with your normal sign-in. Better as a second AI than as your main one.')),
-        h('button.choice', { onclick: () => key('anthropic') }, h('strong', 'I use Claude'), h('span', 'Use a Claude API key. Verify API costs and available credits in your provider’s account.')),
+        h('button.choice', { onclick: () => signIn('claude') }, h('strong', 'I pay for Claude'), h('span', 'Connects with your normal sign-in. It uses your plan, and your plan has limits.')),
         h('button.choice', { onclick: () => key('openrouter') }, h('strong', 'Neither, or I want to choose'), h('span', 'Check your model’s rates and set a spending limit on your OpenRouter key.')));
       if (!b.model) return fill(el, choose);
       fill(el, h('div.result', h(`i.dot.${b.test?.ok ? 'ok' : b.test ? 'bad' : 'warn'}`), h('div.grow', h('strong', b.model), h('small', b.test?.ok ? `Answered in ${(b.test.ms / 1000).toFixed(1)} seconds, ${when(b.test.at)}.` : b.test?.error || 'Not tested yet.')),
@@ -100,27 +100,34 @@ const STEPS = {
       h('details', h('summary', 'Connect another account'), choose));
     };
     async function signIn(who) {
-      const name = { chatgpt: 'ChatGPT', grok: 'Grok' }[who];
+      const name = { claude: 'Claude', chatgpt: 'ChatGPT', grok: 'Grok' }[who]; let page = null; const said = h('p.note');
       const box = h('div'); const shut = dialog(`Sign in with ${name}`, box);
-      fill(box, h('p.note', 'Getting your code…'));
+      fill(box, h('p.note', who === 'claude' ? 'Getting your sign-in page…' : 'Getting your code…'));
       try {
         const r = await api(`/api/setup/brain/${who}`, { method: 'POST' });
-        fill(box, h('ol.how', h('li', 'Copy this code. ', h('button.code', { onclick: () => copy(r.code, 'Code copied') }, r.code, icon('copy'))), h('li', h('a.button.primary', { href: r.url, target: '_blank', rel: 'noopener' }, `Open the ${name} sign-in page`)), h('li', 'Paste the code there and press Continue. Then come back here.')), h('p.note', h('i.dot.live'), 'Waiting for you to finish over there.'));
+        if (who !== 'claude') fill(box, h('ol.how', h('li', 'Copy this code. ', h('button.code', { onclick: () => copy(r.code, 'Code copied') }, r.code, icon('copy'))), h('li', h('a.button.primary', { href: r.url, target: '_blank', rel: 'noopener' }, `Open the ${name} sign-in page`)), h('li', 'Paste the code there and press Continue. Then come back here.')), h('p.note', h('i.dot.live'), 'Waiting for you to finish over there.'));
         clearInterval(timer);
         timer = setInterval(async () => {
           if (!box.isConnected) return clearInterval(timer);
           const p = await api(`/api/setup/brain/${who}/${r.id}`).catch((err) => ({ status: 'error', error: err.message }));
-          if (p.status === 'waiting') return;
+          if (p.status === 'waiting') { if (who === 'claude') { if (p.url && !page) { page = p.url; claudePage(box, r.id, page, said); } said.textContent = p.note || ''; } return; }
           clearInterval(timer);
           if (p.status !== 'done') { fill(box, h('p', p.error || 'That did not finish. Start again.'), h('div.row', h('button.primary', { onclick: () => { shut(); signIn(who); } }, 'Try again'))); return; }
           shut(); toast(p.brain?.ok === false ? p.brain.error : `${name} is connected`, { ms: 5000 }); await c.refresh(); draw();
         }, 3000);
       } catch (err) { fill(box, h('p', err.message), h('p.note', 'You can also connect with a key instead.')); }
     }
+    /** Claude works the other way round: you sign in over there, it shows you a code, and the code comes back here. */
+    function claudePage(box, id, url, said) {
+      const code = h('input', { type: 'password', autocomplete: 'off', placeholder: 'The code from the Claude page' });
+      fill(box, h('ol.how', h('li', h('a.button.primary', { href: url, target: '_blank', rel: 'noopener' }, 'Open the Claude sign-in page')), h('li', 'Sign in and allow it. Claude shows you a code. Copy it.'), h('li', 'Come back and paste it here.')),
+        field('Paste the code here', code, 'Only here. Never in a chat.'), said,
+        h('div.row.end', doing('button.primary', 'Connect', async () => { await api(`/api/setup/brain/claude/${id}/code`, { body: { code: code.value.trim() } }); code.value = ''; said.textContent = 'Checking the code…'; }, 'Sending the code…')));
+    }
     function key(which, then) {
       const info = {
         anthropic: { name: 'Claude', where: 'https://platform.claude.com/settings/keys', hint: 'Starts with sk-ant-', steps: [
-          'Open the Claude Console. Choose the organization you want to use and check its billing, limits and available credits.',
+          'A key is billed by how much you use it, apart from your Claude plan. Verify API costs and available credits in the Claude Console, in the organization you want to use.',
           'Create a key in that organization and copy it. Paste it only into the key field in your own app.'] },
         openrouter: { name: 'OpenRouter', where: 'https://openrouter.ai/settings/keys', hint: 'Starts with sk-or-', steps: ['Open OpenRouter and sign in.', 'Press Create key, set a monthly limit you are comfortable with, and copy the key.', 'Check the model’s rates and your available credits before connecting.'] },
         'openai-api': { name: 'OpenAI', where: 'https://platform.openai.com/api-keys', hint: 'Starts with sk-', steps: ['Check API costs and available credits in your OpenAI account, then open the key page.', 'Press Create new secret key and copy it.'] },

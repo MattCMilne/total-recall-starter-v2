@@ -88,3 +88,19 @@ test('while search is still waking up, the page says so above the results, becau
   globalThis.fetch = async (path, o) => { const res = await real(path, o); if (!/library\/search/.test(path) || looks++) return res; return new Response(JSON.stringify({ ...(await res.json()), waking: true })); };
   await s.open('/library?q=rain%20pipes'); const early = await s.until((x) => /Search by meaning is waking up/.test(x) && x, 'the note'); assert.ok(early.indexOf('waking up') < early.indexOf('The porch') && early.includes('The porch'), 'on top'); await s.until((x) => /The porch/.test(x) && !/waking up/.test(x), 'and then the real list');
 });
+
+test('Claude connects with your normal sign-in: its page, the code it shows you, and a wrong code says so', opts, async () => {
+  const s = screen(t); await s.open('/setup/brain'); await s.until((x) => /Connect another account/.test(x), 'the step');
+  const pick = (words) => s.all('button.choice').find((b) => b.textContent.includes(words));
+  assert.ok(pick('I pay for ChatGPT') && pick('I pay for Grok')); pick('I pay for Claude').click();
+  await s.until((x) => /Open the Claude sign-in page/.test(x), 'the sign-in page'); assert.equal(s.all('a.button').find((b) => /Claude sign-in page/.test(b.textContent)).href, 'https://claude.example.com/sign-in');
+  const slug = 'claude-subscription-directsdk-experimental';
+  s.type('Paste the code here', 'wrong-code'); s.press('Connect'); await s.until((x) => /That code was not accepted/.test(x), 'what was wrong');
+  s.type('Paste the code here', ' right-code '); s.press('Connect'); await s.until((x) => /Claude is connected/.test(x), 'the end of it');
+  assert.deepEqual(t.signIns[slug].codes, [['s1', 'wrong-code'], ['s1', 'right-code']]); assert.doesNotMatch(t.log, /right-code/, 'the code is in no log');
+});
+test('Grok shows a code to take along, and the other accounts have no door for a pasted one', opts, async () => {
+  const s = screen(t); await s.open('/setup/brain'); await s.until((x) => /Connect another account/.test(x), 'the step');
+  s.all('button.choice').find((b) => b.textContent.includes('I pay for Grok')).click(); await s.until((x) => /ABCD-1234/.test(x) && /Open the Grok sign-in page/.test(x), 'the code');
+  t.signIns['xai-oauth'].status = 'approved'; await s.until((x) => /Grok is connected/.test(x), 'the end of it');
+});

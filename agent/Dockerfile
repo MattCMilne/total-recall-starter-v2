@@ -8,6 +8,11 @@ COPY --chown=root:root managed/ /etc/hermes/
 # Asks you before something is deleted or sent, and puts back what got lost anyway. It sits in the image, so nothing on
 # the volume can change it. The undo service keeps its copies in a folder your agent cannot open.
 COPY --chown=root:root plugins/ /opt/hermes/plugins/
+# Lets your agent run on your own Claude plan with a normal sign-in. The official Nous Research plugin (MIT), version 0.5.12,
+# commit f534b5bbc1d2f16037f3a773dd5b8a60e5f82bb0, and the Claude Code it signs in with. Both are fixed: nothing updates itself.
+COPY --chown=root:root providers/ /opt/hermes/plugins/model-providers/
+RUN npm install -g --prefix /usr/local --no-audit --no-fund @anthropic-ai/claude-code@2.1.358 && /usr/local/bin/claude --version
+ENV DISABLE_AUTOUPDATER=1
 COPY --chown=root:root --chmod=755 undo/service/ /etc/s6-overlay/s6-rc.d/undo/
 COPY --chown=root:root --chmod=755 undo/undo /usr/local/bin/undo
 RUN touch /etc/s6-overlay/s6-rc.d/user/contents.d/undo

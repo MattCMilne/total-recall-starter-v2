@@ -90,7 +90,7 @@ const ACCOUNTS = {
 };
 
 /** Accounts you connect with your normal sign-in and a short code. They use your plan and its limits, not a key. */
-const SIGN_INS = { chatgpt: { slug: 'openai-codex', name: 'ChatGPT' }, grok: { slug: 'xai-oauth', name: 'Grok' } };
+const SIGN_INS = { claude: { slug: 'claude-subscription-directsdk-experimental', name: 'Claude' }, chatgpt: { slug: 'openai-codex', name: 'ChatGPT' }, grok: { slug: 'xai-oauth', name: 'Grok' } };
 const signInName = (slug) => Object.values(SIGN_INS).find((x) => x.slug === slug)?.name;
 
 /** Every model the connected accounts offer, as one short list. */
@@ -150,7 +150,7 @@ export async function pollSignIn(userId, who, id) {
   const { slug } = SIGN_INS[who];
   const r = await agent.pollSignIn(slug, id);
   const status = r.status === 'approved' || r.status === 'success' || r.logged_in ? 'done' : ['pending', 'waiting', 'starting'].includes(r.status) ? 'waiting' : r.status;
-  if (status !== 'done') return { status, error: r.error_message || r.error || null };
+  if (status !== 'done') return { status, error: r.error_message || r.error || null, url: r.auth_url || null, note: r.cli_message || null };
   forgetState();
   const current = (await agentState({ fresh: true })).model;
   if (current?.model && current.provider !== slug) return { status, brain: null }; // a second account: keep the first one as it is
@@ -266,8 +266,9 @@ export function mountSetup(app, { wrap, requireUser }) {
 
   get('/api/setup/brain/options', (req) => brainOptions(req.query.refresh === '1'));
   post('/api/setup/brain/key', (req) => connectKey(req.user.id, req.body?.provider, req.body?.key));
-  post('/api/setup/brain/:who(chatgpt|grok)', async (req) => { const r = await agent.startSignIn(SIGN_INS[req.params.who].slug); return { id: r.session_id, code: r.user_code || null, url: r.verification_url || r.auth_url || r.url, expiresIn: r.expires_in || 900 }; });
-  get('/api/setup/brain/:who(chatgpt|grok)/:id', (req) => pollSignIn(req.user.id, req.params.who, req.params.id));
+  post('/api/setup/brain/:who(claude|chatgpt|grok)', async (req) => { const r = await agent.startSignIn(SIGN_INS[req.params.who].slug); return { id: r.session_id, code: r.user_code || null, url: r.verification_url || r.auth_url || r.url, expiresIn: r.expires_in || 900 }; });
+  get('/api/setup/brain/:who(claude|chatgpt|grok)/:id', (req) => pollSignIn(req.user.id, req.params.who, req.params.id));
+  post('/api/setup/brain/claude/:id/code', async (req) => { const code = String(req.body?.code || '').trim(); if (!code || code.length > 2000 || /\s/.test(code)) throw bad('Copy the whole code from the Claude page and paste it here.'); await agent.submitSignIn(SIGN_INS.claude.slug, req.params.id, code); return { ok: true }; });
   post('/api/setup/brain/model', (req) => chooseBrain(req.user.id, String(req.body?.provider || ''), String(req.body?.model || '')));
   post('/api/setup/brain/test', (req) => testBrain(req.user.id));
   post('/api/setup/brain/backup', (req) => setBackupBrain(req.user.id, req.body?.provider || null, req.body?.model || null));

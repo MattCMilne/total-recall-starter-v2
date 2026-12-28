@@ -181,10 +181,11 @@ HOW TO HELP
 
 3. THE TEN STEPS       (each one has its own page: ${base}/setup/<name>)
   live      It runs if you can read this. Audit it.
-  brain     The operator needs its own AI connection, separate from your builder sign-in. Have the owner choose one AI account on the page. For ChatGPT, tell them: “Check what your plan covers before signing in.” Then they use a code.
+  brain     The operator needs its own AI connection, separate from your builder sign-in. Have the owner choose one AI account on the page. For ChatGPT, tell them: “Check what your plan covers before signing in.” Then they use a code. Grok works the same way.
+            For Claude, they sign in with their normal Claude account on the page it opens, copy the code Claude shows, and paste it into their own app. It uses their plan and its limits. No key needed.
             For an API key, tell them: “Verify API costs and available credits in your provider’s account.” A chat subscription may not cover API usage.
-            For Claude, check the Console organization before creating a key. For OpenRouter, check the model’s rates and set a spending limit.
-            Only the owner should sign in or paste a key into their own app. Never ask them to share a key in chat.
+            A Claude key is only for someone who wants to pay by use. For OpenRouter, check the model’s rates and set a spending limit.
+            Only the owner should sign in or paste a key or code into their own app. Never ask them to share a key or code in chat.
             Then POST /builder/brain/test. If refused, check the account and reconnect. If there is no credit, check billing or choose another account.
   you       They have a blueprint from AI Command Center? POST /builder/blueprint with its link and read it back in five short lines.
             No blueprint? Ask one question at a time: your name and what you do. What will you call it. How should it talk (get one example).

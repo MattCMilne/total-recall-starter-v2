@@ -120,6 +120,8 @@ export const recommendedModel = async (provider) => (await admin('GET', `/api/mo
 export const setModel = (provider, model, extra = {}) => admin('POST', '/api/model/set', { scope: 'main', provider, model, confirm_expensive_model: true, ...extra }, { timeoutMs: 40000 });
 export const startSignIn = (provider) => admin('POST', `/api/providers/oauth/${encodeURIComponent(provider)}/start`, {}, { timeoutMs: 30000 });
 export const pollSignIn = (provider, id) => admin('GET', `/api/providers/oauth/${encodeURIComponent(provider)}/poll/${encodeURIComponent(id)}`);
+/** Claude shows you a code after you sign in. This hands it to the sign-in that is waiting for it. */
+export const submitSignIn = (provider, id, code) => admin('POST', `/api/providers/oauth/${encodeURIComponent(provider)}/submit`, { session_id: id, code }, { timeoutMs: 30000 });
 export const setEnv = (key, value, extra = {}) => admin('PUT', '/api/env', { key, value, ...extra }, { timeoutMs: 40000 });
 export const removeEnv = (key) => admin('DELETE', '/api/env', { key }).catch((err) => { if (err.status !== 404) throw err; });
 export const checkKey = (key, value) => admin('POST', '/api/providers/validate', { key, value }, { timeoutMs: 20000 });
