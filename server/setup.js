@@ -104,7 +104,7 @@ export const newestOpus = (models) => models.map((id) => ({ id, v: /^claude-opus
   .sort((a, b) => b.v[1] - a.v[1] || (b.v[2] || 0) - (a.v[2] || 0) || b.id.endsWith('[1m]') - a.id.endsWith('[1m]'))[0]?.id || '';
 
 async function useAccount(userId, provider, by) {
-  const opus = provider === SIGN_INS.claude.slug ? newestOpus((await brainOptions(true)).find((p) => p.slug === provider)?.models || []) : '';
+  const opus = provider === SIGN_INS.claude.slug ? newestOpus((await brainOptions(true).catch(() => [])).find((p) => p.slug === provider)?.models || []) : '';
   const model = opus || await agent.recommendedModel(provider);
   if (!model) throw bad('The account is connected, but it offers no models. Check that it is active and has credit.', 409);
   return chooseBrain(userId, provider, model, by);
@@ -133,7 +133,7 @@ export async function testBrain(userId) {
   return result;
 }
 function plainError(m) {
-  if (/^The run ended as/.test(m)) return 'Your agent got no answer from this AI account. Connect the account again below, then press Test.';
+  if (/^The run ended as/.test(m)) return 'This AI account didn’t answer. Sign in to it again, and your app tests it for you.';
   if (/isn.t signed in|not logged in|401|invalid.*(key|token)|unauthori|authentication/i.test(m)) return 'The AI account refused the sign-in. Connect it again.';
   if (/insufficient|credit|billing|payment|402/i.test(m)) return 'The AI account has no credit left. Add some, or connect another account.';
   if (/429|rate.?limit|quota|usage limit/i.test(m)) return 'The AI account hit its limit. Try later, or connect another account.';

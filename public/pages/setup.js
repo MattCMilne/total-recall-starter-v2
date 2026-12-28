@@ -92,9 +92,12 @@ const STEPS = {
         h('button.choice', { onclick: () => signIn('chatgpt') }, h('strong', 'I pay for ChatGPT'), h('span', 'Check what your plan covers before signing in. Then use a code to connect.')),
         h('button.choice', { onclick: () => signIn('grok') }, h('strong', 'I pay for Grok'), h('span', 'Connects with your normal sign-in. Better as a second AI than as your main one.')),
         h('button.choice', { onclick: () => key('openrouter') }, h('strong', 'Neither, or I want to choose'), h('span', 'Check your model’s rates and set a spending limit on your OpenRouter key.')));
+      // An account that doesn't answer gets its way back right here, not in a list further down.
+      const who = { 'claude-subscription-directsdk-experimental': 'claude', 'openai-codex': 'chatgpt', 'xai-oauth': 'grok' }[b.provider];
+      const again = who && b.test && !b.test.ok ? h('div.row', h('button.primary', { onclick: () => signIn(who) }, `Sign in to ${{ claude: 'Claude', chatgpt: 'ChatGPT', grok: 'Grok' }[who]} again`)) : null;
       if (!b.model) return fill(el, h('h2', 'Pick one'), h('p', 'You only need one, even if you pay for all of them. If you have Claude, we suggest that. You can add another later.'), choose);
       fill(el, h('div.result', h(`i.dot.${b.test?.ok ? 'ok' : b.test ? 'bad' : 'warn'}`), h('div.grow', h('strong', b.model), h('small', b.test?.ok ? `Answered in ${(b.test.ms / 1000).toFixed(1)} seconds, ${when(b.test.at)}.` : b.test?.error || 'Not tested yet.')),
-        doing('button', 'Test', async () => { const r = await api('/api/setup/brain/test', { method: 'POST' }); toast(r.ok ? 'It answers' : r.error, { ms: 5000 }); await c.refresh(); draw(); }, 'Asking it…'), h('button', { onclick: pick }, 'Change model')),
+        doing('button', 'Test', async () => { const r = await api('/api/setup/brain/test', { method: 'POST' }); toast(r.ok ? 'It answers' : r.error, { ms: 5000 }); await c.refresh(); draw(); }, 'Asking it…'), h('button', { onclick: pick }, 'Change model')), again,
       h('h2', 'A backup brain'), h('p', b.backup ? `When ${b.model} is out, ${b.backup.model} takes over.` : 'If your AI account hits its limit, your agent goes quiet until it resets. Connect a second account and it carries on.'),
       h('div.row', b.backup ? doing('button', 'Remove the backup', async () => { await api('/api/setup/brain/backup', { body: { provider: null } }); await c.refresh(); draw(); }, 'Removing…') : null, h('button', { onclick: () => addBackup(b) }, b.backup ? 'Change it' : 'Add a backup')),
       h('details', h('summary', 'Connect another account'), h('p.note', 'Optional. One is enough to go on with the next step.'), choose));

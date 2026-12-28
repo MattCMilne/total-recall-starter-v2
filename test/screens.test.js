@@ -116,3 +116,13 @@ test('the first time, it says to pick one, Claude is on top, and Claude starts o
     assert.equal(t.chosen.provider, slug); assert.equal(t.chosen.model, 'claude-opus-5-6[1m]', 'not the smaller one that Hermes suggests');
   } finally { t.brainless = false; t.chosen = null; t.offers = null; }
 });
+test('an account that doesn’t answer has its sign-in button right there', opts, async () => {
+  const slug = 'claude-subscription-directsdk-experimental'; const think = t.think; t.chosen = { provider: slug, model: 'claude-opus-5-6[1m]' };
+  try {
+    t.think = () => { throw new Error('no answer'); }; await t.api('POST', '/api/setup/brain/test', {});
+    const s = screen(t); await s.open('/setup/brain'); await s.until((x) => /Sign in to Claude again/.test(x), 'the button, without opening anything');
+    t.think = think; s.press('Sign in to Claude again'); await s.until((x) => /Open the Claude sign-in page/.test(x), 'the sign-in page');
+    s.type('Paste the code here', 'right-code'); s.press('Connect'); await s.until((x) => /Claude is connected/.test(x), 'connected');
+    await s.until((x) => /Answered in/.test(x) && !/Sign in to Claude again/.test(x), 'a green card, and the button gone');
+  } finally { t.think = think; t.chosen = null; }
+});
