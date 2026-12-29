@@ -45,7 +45,7 @@ export async function show(main, id) {
   const refresh = async () => { const n = await refreshSetup(true); if (n) { s = n; drawSide(); drawNow(); audit.look(); } return s; };
   const body = h('div.step-body');
   const audit = auditBox(step, { get step() { return s.steps.find((x) => x.key === key); }, refresh });
-  fill(pane, h('p.step-of', `Step ${step.n} of ${s.of}`), h('h1', step.title), h('p.lead', WHY[key]), s.course ? h('p.note', 'Following the course? Your lesson tells you what to do here. ', h('a', { href: s.course, target: '_blank', rel: 'noopener' }, 'Open my lesson')) : null, status, key === 'job' ? withAi(step) : null, body, audit.el, nextBar, key === 'job' ? null : withAi(step));
+  fill(pane, h('p.step-of', `Step ${step.n} of ${s.of}`), h('h1', step.title), h('p.lead', WHY[key]), s.course ? h('div.result', h('div.grow', h('strong', 'Your lesson leads'), h('small', 'Do here what it asks, then go back to it.')), h('a.button', { href: s.course, target: '_blank', rel: 'noopener' }, 'Open my lesson')) : null, status, key === 'job' ? withAi(step) : null, body, audit.el, nextBar, key === 'job' ? null : withAi(step));
   fill(main, h('div.wrap.wide.setup', side, pane));
   drawNow();
   const stop = await STEPS[key](body, { get s() { return s; }, refresh, drawNow }) || null;
@@ -252,7 +252,7 @@ const STEPS = {
       stop();
       fill(el, h('h2', 'Now send it the first text'), h('p', 'Your operator can’t text you until you’ve texted it once.'),
         h('ol.how', h('li', 'Open Messages and text “hi” to ', h('a', { href: `sms:${number}` }, h('strong', number)), '.'), h('li', 'Wait for its answer. This page moves on by itself.')),
-        onPhone ? null : h('img.qr', { src: `/api/qr?text=${encodeURIComponent(`sms:${number}`)}`, alt: 'QR code that opens a text to your operator' }), h('p.note', h('i.dot.live'), 'Waiting for your text.'),
+        onPhone ? null : [h('p', 'Or point your phone’s camera at this code. It opens the text for you.'), h('img.qr', { src: `/api/qr?text=${encodeURIComponent(`sms:${number}`)}`, alt: 'QR code that opens a text to your operator' })], h('p.note', h('i.dot.live'), 'Waiting for your text.'),
         h('details', h('summary', 'Nothing happens?'), h('p', 'Text it from the number you typed in. On an iPhone, look in Settings, Messages, Send & Receive: new conversations have to start from your phone number, not your email.'), choices()));
       timer = setInterval(async () => { if (!el.isConnected) return stop(); const mine = turn; const d = await api('/api/setup/phone/photon').catch(() => null); if (mine === turn && d?.talked) { await c.refresh(); if (mine === turn) connected(); } }, 4000);
     }
