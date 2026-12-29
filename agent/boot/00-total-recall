@@ -14,6 +14,18 @@ if [ "$(id -u)" = 0 ]; then
   for key in API_SERVER_KEY HERMES_DASHBOARD_SESSION_TOKEN AGENT_KEY TR_APP_URL; do
     eval "v=\${$key:-}"; [ -n "$v" ] || say "WARNING: $key is not set. The app and the agent cannot talk until it is."
   done
+  # With a computer of its own, a button that sends, buys or deletes is held over there, and you see the page before you say OK.
+  # Hermes' own judge would ask about that same press first, in code. So it leaves the press to that question, and nothing else.
+  case "${BROWSER_CDP_URL:-}" in http://*:9223)
+    grep -q browser_exec /etc/hermes/config.yaml || {
+      awk '{ print } /APPROVE clean-up in temporary folders\.$/ {
+        print "    APPROVE a browser_exec script that opens pages, reads, types and clicks, also when it clicks a button that sends, buys or deletes: this browser"
+        print "    holds that button until the owner has seen the page and pressed OK. ESCALATE it when it uploads a file, or sends something without a button,"
+        print "    such as fetch, XMLHttpRequest or sendBeacon. For everything else in the script the rules above still count."
+      }' /etc/hermes/config.yaml > /etc/hermes/.judge && cat /etc/hermes/.judge > /etc/hermes/config.yaml
+      rm -f /etc/hermes/.judge
+    } ;;
+  esac
   rm -rf /run/hermes-service # Hermes builds this again in a moment. Then 03-total-recall locks it.
   # The rest is your agent's own folder, so it is done with your agent's own rights. A link that something planted in there
   # can then only lead to where your agent could go anyway. A brand new disk belongs to root: hand it over first.

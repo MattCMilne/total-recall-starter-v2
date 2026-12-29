@@ -35,7 +35,7 @@
   const valueOf = (f) => (f.isContentEditable ? f.innerText : f.value) || '';
   const isSearch = (f) => f.matches('[type=search],[role=searchbox],[role=search] *,[name=q],[name=query],[name=search],[aria-label*=search i],[placeholder*=search i]');
   const written = (box) => find(box, TEXT).filter((f) => !isSearch(f) && valueOf(f).trim() && shown(f));
-  const fieldName = (f) => tidy(f.getAttribute('aria-label') || f.labels?.[0]?.innerText || f.getAttribute('placeholder') || f.getAttribute('data-placeholder') || f.getAttribute('name') || f.id).slice(0, 60);
+  const fieldName = (f) => tidy(f.getAttribute('aria-label') || f.labels?.[0]?.innerText || f.getAttribute('placeholder') || f.getAttribute('data-placeholder') || f.getAttribute('name') || f.id).replace(/[\s:*]+$/, '').slice(0, 60);
   const secret = (f) => f.type === 'password' || f.matches(CARD) || /one-time-code|password/.test(f.getAttribute('autocomplete') || '') || /card.?number|cvv|cvc|security.?code|passw/i.test(`${f.getAttribute('name')} ${f.id} ${fieldName(f)}`);
 
   function namesOf(el) {
