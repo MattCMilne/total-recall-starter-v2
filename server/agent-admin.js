@@ -107,17 +107,20 @@ export const putRules = (content) => writeAgentFile(`${WORKSPACE}/HERMES.md`, Bu
 
 // ---------- the model it thinks with ----------
 export async function modelInfo() {
-  const [info, oauth] = await Promise.all([
+  const [info, oauth, config] = await Promise.all([
     admin('GET', '/api/model/info').catch(() => ({})),
     admin('GET', '/api/providers/oauth').catch(() => ({ providers: [] })),
+    getConfig().catch(() => ({})),
   ]);
   const chatgpt = (oauth.providers || []).find((p) => p.id === 'openai-codex');
-  return { provider: info.provider || '', model: info.model || '', contextLength: info.effective_context_length || 0, chatgptSignedIn: Boolean(chatgpt?.status?.logged_in) };
+  return { provider: info.provider || '', model: info.model || '', effort: (config.config || config).agent?.reasoning_overrides?.[info.model] || null, contextLength: info.effective_context_length || 0, chatgptSignedIn: Boolean(chatgpt?.status?.logged_in) };
 }
 export const modelOptions = (refresh = false) => admin('GET', `/api/model/options${refresh ? '?refresh=true' : ''}`, undefined, { timeoutMs: 45000 });
 /** A sensible model for an account, chosen by Hermes. Never the priciest one by surprise. */
 export const recommendedModel = async (provider) => (await admin('GET', `/api/model/recommended-default?provider=${encodeURIComponent(provider)}`, undefined, { timeoutMs: 45000 })).model || '';
 export const setModel = (provider, model, extra = {}) => admin('POST', '/api/model/set', { scope: 'main', provider, model, confirm_expensive_model: true, ...extra }, { timeoutMs: 40000 });
+/** How hard one model thinks. Kept per model, so another one doesn't change along. */
+export const setEffort = (model, effort) => patchConfig({ agent: { reasoning_overrides: { [model]: effort } } });
 export const startSignIn = (provider) => admin('POST', `/api/providers/oauth/${encodeURIComponent(provider)}/start`, {}, { timeoutMs: 30000 });
 export const pollSignIn = (provider, id) => admin('GET', `/api/providers/oauth/${encodeURIComponent(provider)}/poll/${encodeURIComponent(id)}`);
 /** Claude shows you a code after you sign in. This hands it to the sign-in that is waiting for it. */

@@ -1,5 +1,6 @@
 // The system check. It looks at the real thing every time, and says in plain words what to do.
 // Problems also show on Home, and your agent mentions them in the morning brief, so nothing breaks quietly.
+import { modelName } from './models.js';
 import { one, getKv } from './db.js';
 import { agentState } from './state.js';
 import { getSoul, getRules, backupBrainUsed, whoMayText } from './agent-admin.js';
@@ -38,10 +39,10 @@ export async function health(user, { fresh = false } = {}) {
 
   const m = s.model;
   if (!m?.model) add('brain', 'It has a brain', 'soon', 'No AI account connected yet.', 'Setup, step 2.', '/setup/brain');
-  else if (brain?.model === m.model && brain.ok) add('brain', 'Its brain answers', 'ok', `${m.model}. Last test took ${(brain.ms / 1000).toFixed(1)} seconds.`);
+  else if (brain?.model === m.model && brain.ok) add('brain', 'Its brain answers', 'ok', `${modelName(m.model, m.effort)}. Last test took ${(brain.ms / 1000).toFixed(1)} seconds.`);
   else if (brain?.model === m.model) add('brain', 'Its brain answers', 'bad', brain.error || 'The last test failed.', 'Setup, step 2: sign in again or switch accounts.', '/setup/brain');
-  else add('brain', 'Its brain answers', 'warn', `${m.model} has not been tested.`, 'Setup, step 2: press Test.', '/setup/brain');
-  if (m?.model) add('backup_brain', 'It has a backup brain', brain?.backup ? 'ok' : 'off', brain?.backup ? `${brain.backup.model} takes over when the first one is out.` : 'Optional. Without one, your agent goes quiet when your AI account hits a limit.', brain?.backup ? null : 'Setup, step 2: add a second account.', brain?.backup ? null : '/setup/brain');
+  else add('brain', 'Its brain answers', 'warn', `${modelName(m.model, m.effort)} has not been tested.`, 'Setup, step 2: press Test.', '/setup/brain');
+  if (m?.model) add('backup_brain', 'It has a backup brain', brain?.backup ? 'ok' : 'off', brain?.backup ? `${modelName(brain.backup.model)} takes over when the first one is out.` : 'Optional. Without one, your agent goes quiet when your AI account hits a limit.', brain?.backup ? null : 'Setup, step 2: add a second account.', brain?.backup ? null : '/setup/brain');
 
   if (online && s.admin) { const u = await undoStatus().catch(() => null); if (u) { const w = undoWord(u); add('undo', 'Lost files come back', w.state, w.detail, w.fix, w.state === 'warn' && !u.trouble ? '/chat' : null); } }
 
@@ -63,7 +64,7 @@ export async function health(user, { fresh = false } = {}) {
 
   if (s.admin && brain?.backup) {
     const used = await backupBrainUsed((await getSettings(user.id)).brand.timeZone).catch(() => []);
-    if (used.length) add('brain_out', 'Its first brain does the thinking', 'warn', `In the last day ${brain.backup.model} had to take over ${used.length === 1 ? 'once' : `${used.length} times`}, last at ${used.at(-1).slice(11, 16)}.`, 'Your main AI account was at its limit or did not answer. It comes back by itself. Every day? Choose another main model in Setup, step 2.', '/setup/brain');
+    if (used.length) add('brain_out', 'Its first brain does the thinking', 'warn', `In the last day ${modelName(brain.backup.model)} had to take over ${used.length === 1 ? 'once' : `${used.length} times`}, last at ${used.at(-1).slice(11, 16)}.`, 'Your main AI account was at its limit or did not answer. It comes back by itself. Every day? Choose another main model in Setup, step 2.', '/setup/brain');
   }
 
   if (s.admin) {

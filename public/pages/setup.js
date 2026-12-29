@@ -96,9 +96,9 @@ const STEPS = {
       const who = { 'claude-subscription-directsdk-experimental': 'claude', 'openai-codex': 'chatgpt', 'xai-oauth': 'grok' }[b.provider];
       const again = who && b.test && !b.test.ok ? h('div.row', h('button.primary', { onclick: () => signIn(who) }, `Sign in to ${{ claude: 'Claude', chatgpt: 'ChatGPT', grok: 'Grok' }[who]} again`)) : null;
       if (!b.model) return fill(el, h('h2', 'Pick one'), h('p', 'You only need one, even if you pay for all of them. If you have Claude, we suggest that. You can add another later.'), choose);
-      fill(el, h('div.result', h(`i.dot.${b.test?.ok ? 'ok' : b.test ? 'bad' : 'warn'}`), h('div.grow', h('strong', b.model), h('small', b.test?.ok ? `Answered in ${(b.test.ms / 1000).toFixed(1)} seconds, ${when(b.test.at)}.` : b.test?.error || 'Not tested yet.')),
+      fill(el, h('div.result', h(`i.dot.${b.test?.ok ? 'ok' : b.test ? 'bad' : 'warn'}`), h('div.grow', h('strong', b.label || b.model), h('small', b.test?.ok ? `Answered in ${(b.test.ms / 1000).toFixed(1)} seconds, ${when(b.test.at)}.` : b.test?.error || 'Not tested yet.')),
         doing('button', 'Test', async () => { const r = await api('/api/setup/brain/test', { method: 'POST' }); toast(r.ok ? 'It answers' : r.error, { ms: 5000 }); await c.refresh(); draw(); }, 'Asking it…'), h('button', { onclick: pick }, 'Change model')), again,
-      h('h2', 'A backup brain'), h('p', b.backup ? `When ${b.model} is out, ${b.backup.model} takes over.` : 'If your AI account hits its limit, your agent goes quiet until it resets. Connect a second account and it carries on.'),
+      h('h2', 'A backup brain'), h('p', b.backup ? `When ${b.label || b.model} is out, ${b.backup.label || b.backup.model} takes over.` : 'If your AI account hits its limit, your agent goes quiet until it resets. Connect a second account and it carries on.'),
       h('div.row', b.backup ? doing('button', 'Remove the backup', async () => { await api('/api/setup/brain/backup', { body: { provider: null } }); await c.refresh(); draw(); }, 'Removing…') : null, h('button', { onclick: () => addBackup(b) }, b.backup ? 'Change it' : 'Add a backup')),
       h('details', h('summary', 'Connect another account'), h('p.note', 'Optional. One is enough to go on with the next step.'), choose));
     };
@@ -143,11 +143,11 @@ const STEPS = {
           toast(r.brain?.ok === false ? r.brain.error : `${info.name} is connected`, { ms: 5000 }); await c.refresh(); draw();
         }, 'Checking the key…'))));
     }
-    const models = (title, note, use) => chooseModel(title, note, async (provider, model) => { await use(provider, model); await c.refresh(); draw(); });
+    const models = (title, note, use, more) => chooseModel(title, note, async (provider, choice) => { await use(provider, choice); await c.refresh(); draw(); }, more);
     const pick = () => models('Choose a model', 'Check the model’s rates and limits before switching.', switchModel);
     const addBackup = (b) => {
       const others = [['anthropic', 'A Claude key'], ['openrouter', 'An OpenRouter key'], ['openai-api', 'An OpenAI key']].filter(([p]) => p !== b.provider);
-      const shut = dialog('Add a backup brain', h('div', h('p', 'Choose a different company than your main one, so one outage never stops both.'), h('div.choices', others.map(([p, label]) => h('button.choice', { onclick: () => { shut(); key(p, async (which) => { await api('/api/setup/brain/backup', { body: { provider: which } }); toast('Backup ready'); await c.refresh(); draw(); }); } }, h('strong', label))), h('button.choice', { onclick: () => { shut(); models('Backup model', 'It only steps in when the main one is out.', (provider, model) => api('/api/setup/brain/backup', { body: { provider, model } })); } }, h('strong', 'An account I already connected')))));
+      const shut = dialog('Add a backup brain', h('div', h('p', 'Choose a different company than your main one, so one outage never stops both.'), h('div.choices', others.map(([p, label]) => h('button.choice', { onclick: () => { shut(); key(p, async (which) => { await api('/api/setup/brain/backup', { body: { provider: which } }); toast('Backup ready'); await c.refresh(); draw(); }); } }, h('strong', label))), h('button.choice', { onclick: () => { shut(); models('Backup model', 'It only steps in when the main one is out.', (provider, { model, effort }) => api('/api/setup/brain/backup', { body: { provider, model, effort } }), { current: false }); } }, h('strong', 'An account I already connected')))));
     };
     draw();
     return () => clearInterval(timer);

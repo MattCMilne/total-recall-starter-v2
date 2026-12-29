@@ -18,6 +18,7 @@ import { hold, takenAway, wasTaken, withNewer, removedLately, bringBack } from '
 import { emailStatus } from './email.js';
 import { publish } from './live.js';
 import { getAudits, stands } from './audit/store.js';
+import { choices, modelName, newestOpus, startEffort, EFFORTS } from './models.js';
 
 export const BRIEF = 'Morning brief';
 export const WEEKLY = 'Weekly checkup';
@@ -45,7 +46,7 @@ export async function setupStatus(user, { fresh = false } = {}) {
   const brainOk = Boolean(s.model?.model && brain?.ok && brain.model === s.model.model);
   const steps = [
     { key: 'live', title: 'Put it online', done: online, now: online ? 'Your app, your agent and your library are running.' : s.api.state === 'connected' ? s.adminProblem : s.api.detail },
-    { key: 'brain', title: 'Give it a brain', done: brainOk, now: brainOk ? `Thinking with ${s.model.model}.` : s.model?.model ? (brain?.error || `${s.model.model} is chosen but not tested yet.`) : 'Choose one AI account and connect it.' },
+    { key: 'brain', title: 'Give it a brain', done: brainOk, now: brainOk ? `Thinking with ${modelName(s.model.model, s.model.effort)}.` : s.model?.model ? (brain?.error || `${modelName(s.model.model, s.model.effort)} is chosen but not tested yet.`) : 'Choose one AI account and connect it.' },
     { key: 'you', title: 'Make it yours', done: Boolean(plan), now: plan ? `${name} knows who you are and what your rules are.` : 'Give it a name, a voice and your rules.' },
     { key: 'hello', title: 'Say hello', done: facts.chatted, now: facts.chatted ? 'You have talked.' : `Send ${name} its first message.` },
     { key: 'phone', title: 'Put it on your phone', done: Boolean(s.phone?.state === 'connected' && m.phone_tested), now: s.phone?.id === 'telegram' && !s.phone.home && !m.phone_tested ? 'Your bot is on. Now show it who you are.' : s.phone ? (s.phone.state === 'connected' ? (m.phone_tested ? `${s.phone.name} works.` : `${s.phone.name} is connected. Send the test message.`) : `${s.phone.name} is not connected yet.`) : 'Text it like you text anyone else.' },
@@ -65,7 +66,7 @@ export async function setupStatus(user, { fresh = false } = {}) {
   const extra = ['backup', 'apps', 'email', 'memory'].filter((key) => stands(audits[key], key === 'email' ? mail.address : key === 'memory' ? search.model : null)); // search switched off has no model, so that check mark goes
   return {
     agent: name, waking: back, owner: plan?.owner?.name || user.name || '', steps, next: next?.key || null, done: steps.filter((x) => x.done).length, of: steps.length, extra, skipped: m.skipped || [],
-    brain: { provider: s.model?.provider || null, model: s.model?.model || null, chatgpt: Boolean(s.model?.chatgptSignedIn), test: brain ? { ok: brain.ok, ms: brain.ms, at: brain.at, error: brain.error || null } : null, backup: brain?.backup || null },
+    brain: { provider: s.model?.provider || null, model: s.model?.model || null, label: modelName(s.model?.model, s.model?.effort) || null, chatgpt: Boolean(s.model?.chatgptSignedIn), test: brain ? { ok: brain.ok, ms: brain.ms, at: brain.at, error: brain.error || null } : null, backup: brain?.backup ? { ...brain.backup, label: modelName(brain.backup.model) } : null },
     phone: s.phone, email: mail, jobs: s.jobs.map(({ prompt, ...j }) => j), plan, backups: { app: backups.lastGoodApp, agent: backups.lastGoodAgent },
   };
 }
@@ -93,27 +94,26 @@ const ACCOUNTS = {
 const SIGN_INS = { claude: { slug: 'claude-subscription-directsdk-experimental', name: 'Claude' }, chatgpt: { slug: 'openai-codex', name: 'ChatGPT' }, grok: { slug: 'xai-oauth', name: 'Grok' } };
 const signInName = (slug) => Object.values(SIGN_INS).find((x) => x.slug === slug)?.name;
 
-/** Every model the connected accounts offer, as one short list. */
+/** Every model the connected accounts offer. What you choose from is shorter: models.js. */
 export async function brainOptions(refresh = false) {
   const r = await agent.modelOptions(refresh);
   return (r.providers || []).filter((p) => p.models?.length && p.slug !== 'moa').map((p) => ({ slug: p.slug, name: signInName(p.slug) || ACCOUNTS[p.slug]?.name || p.name || p.slug, models: p.models.map((x) => (typeof x === 'string' ? x : x.id || x.name)).filter(Boolean).slice(0, 60) }));
 }
 
 /** Claude starts on the newest Opus. Hermes itself would start on a smaller model, and most people never notice. */
-export const newestOpus = (models) => models.map((id) => ({ id, v: /^claude-opus-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(id) })).filter((x) => x.v)
-  .sort((a, b) => b.v[1] - a.v[1] || (b.v[2] || 0) - (a.v[2] || 0) || b.id.endsWith('[1m]') - a.id.endsWith('[1m]'))[0]?.id || '';
-
 async function useAccount(userId, provider, by) {
   const opus = provider === SIGN_INS.claude.slug ? newestOpus((await brainOptions(true).catch(() => [])).find((p) => p.slug === provider)?.models || []) : '';
   const model = opus || await agent.recommendedModel(provider);
   if (!model) throw bad('The account is connected, but it offers no models. Check that it is active and has credit.', 409);
-  return chooseBrain(userId, provider, model, by);
+  return chooseBrain(userId, provider, model, { by, effort: startEffort(model) });
 }
-export async function chooseBrain(userId, provider, model, by = 'owner') {
+export async function chooseBrain(userId, provider, model, { by = 'owner', effort = null } = {}) {
+  if (effort && !EFFORTS.includes(effort)) throw bad('Choose one from the list.');
+  if (effort) await agent.setEffort(model, effort); // first, so it never answers once at the wrong strength
   const r = await agent.setModel(provider, model);
   if (r?.ok === false) throw bad(r.confirm_message || 'Your agent did not accept that model.');
   forgetState();
-  await audit(userId, 'brain.choose', `${provider}: ${model} (${by})`);
+  await audit(userId, 'brain.choose', `${provider}: ${model}${effort ? ` ${effort}` : ''} (${by})`);
   return testBrain(userId);
 }
 
@@ -162,8 +162,11 @@ export async function pollSignIn(userId, who, id) {
   if (current?.model && current.provider !== slug) return { status, brain: null }; // a second account: keep the first one as it is
   return { status, brain: await useAccount(userId, slug, 'owner') };
 }
-export async function setBackupBrain(userId, provider, model) {
+export async function setBackupBrain(userId, provider, model, effort = null) {
+  if (effort && !EFFORTS.includes(effort)) throw bad('Choose one from the list.');
   if (provider && !model) model = await agent.recommendedModel(provider);
+  const main = (await agentState()).model?.model;
+  if (provider && effort && model !== main) await agent.setEffort(model, effort);
   if (provider) await agent.patchConfig({ fallback_providers: [{ provider, model }] });
   else await agent.patchConfig({}, [['fallback_providers']]);
   const b = (await getKv(userId, 'brain')) || {};
@@ -286,14 +289,14 @@ export function mountSetup(app, { wrap, requireUser }) {
   post('/api/setup/mark', async (req) => { const { step, done, note } = req.body || {}; if (!['job', 'mirror'].includes(step)) throw bad('That step checks itself.'); await mark(req.user.id, step, done === false ? null : { at: new Date().toISOString(), note: String(note || '').slice(0, 200) }); return setupStatus(req.user); });
   post('/api/setup/skip', async (req) => { await skipStep(req.user.id, String(req.body?.step || '').slice(0, 20), req.body?.skip !== false); return setupStatus(req.user); });
 
-  get('/api/setup/brain/options', (req) => brainOptions(req.query.refresh === '1'));
+  get('/api/setup/brain/options', async (req) => { const [all, s] = await Promise.all([brainOptions(req.query.refresh === '1'), agentState()]); return choices(all, s.model || {}); });
   post('/api/setup/brain/key', (req) => connectKey(req.user.id, req.body?.provider, req.body?.key));
   post('/api/setup/brain/:who(claude|chatgpt|grok)', async (req) => { const r = await agent.startSignIn(SIGN_INS[req.params.who].slug); return { id: r.session_id, code: r.user_code || null, url: r.verification_url || r.auth_url || r.url, expiresIn: r.expires_in || 900 }; });
   get('/api/setup/brain/:who(claude|chatgpt|grok)/:id', (req) => pollSignIn(req.user.id, req.params.who, req.params.id));
   post('/api/setup/brain/claude/:id/code', async (req) => { const code = String(req.body?.code || '').trim(); if (!code || code.length > 2000 || /\s/.test(code)) throw bad('Copy the whole code from the Claude page and paste it here.'); await agent.submitSignIn(SIGN_INS.claude.slug, req.params.id, code); return { ok: true }; });
-  post('/api/setup/brain/model', (req) => chooseBrain(req.user.id, String(req.body?.provider || ''), String(req.body?.model || '')));
+  post('/api/setup/brain/model', (req) => chooseBrain(req.user.id, String(req.body?.provider || ''), String(req.body?.model || ''), { effort: req.body?.effort || null }));
   post('/api/setup/brain/test', (req) => testBrain(req.user.id));
-  post('/api/setup/brain/backup', (req) => setBackupBrain(req.user.id, req.body?.provider || null, req.body?.model || null));
+  post('/api/setup/brain/backup', (req) => setBackupBrain(req.user.id, req.body?.provider || null, req.body?.model || null, req.body?.effort || null));
 
   get('/api/setup/plan', async (req) => ({ plan: await getPlan(req.user.id) }));
   post('/api/setup/blueprint', async (req) => ({ plan: await fetchBlueprint(req.body?.link) }));
