@@ -82,6 +82,14 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     if (p === '/api/messaging/telegram/onboarding/p1') { const [code, out] = await t.telegram('poll'); return json(res, code, out); }
     if (p === '/api/messaging/telegram/onboarding/p1/apply') { t.phones = [{ id: 'telegram', name: 'Telegram', enabled: true, configured: true, state: 'connected', env_vars: [{ key: 'TELEGRAM_ALLOWED_USERS', is_set: true, value: body().allowed_user_ids.join() }] }]; return json(res, 200, { ok: true, bot_username: 'x_bot' }); }
     if (p === '/api/messaging/platforms/telegram' && req.method === 'PUT') { const e = body().env || {}; if (e.TELEGRAM_BOT_TOKEN) t.phones = [{ id: 'telegram', name: 'Telegram', enabled: true, configured: true, state: 'connected', env_vars: [] }]; if (e.TELEGRAM_ALLOWED_USERS) t.phones[0].env_vars = [{ key: 'TELEGRAM_ALLOWED_USERS', is_set: true, value: e.TELEGRAM_ALLOWED_USERS }]; return json(res, 200, { ok: true }); }
+    // Photon: t.photon.ok says you approved the code, t.photon.asked keeps what it was sent.
+    if (p === '/api/auth/device/code') return json(res, 200, { device_code: 'd1', user_code: 'WXYZ-1234', verification_uri: 'https://photon.example.com/device', expires_in: 1800, interval: 1 });
+    if (p === '/api/auth/device/token') return t.photon.ok ? json(res, 200, { access_token: 'photon-sign-in' }) : json(res, 400, { error: t.photon.said || 'authorization_pending' });
+    if (p === '/api/projects') { if (req.method === 'GET') return json(res, 200, { data: [{ id: 'other', name: 'Hermes Agent' }] }); t.photon.made = body().name; return json(res, 200, { data: { id: 'pr1' } }); }
+    if (/^\/api\/projects\/[^/]+\/regenerate-secret$/.test(p)) { (t.photon.keys ||= []).push(p.split('/')[3]); return json(res, 200, { projectSecret: 'photon-secret' }); }
+    if (p === '/projects/pr1/users/') { if (req.method === 'GET') return json(res, 200, { users: [] }); t.photon.user = body(); return json(res, 200, { user: { id: 'u1', assignedPhoneNumber: '+15555550199' } }); }
+    if (p === '/api/messaging/platforms/photon' && req.method === 'PUT') { const e = body().env || {}; t.photon.env = e; t.phones = [...t.phones.filter((x) => x.id !== 'photon'), { id: 'photon', name: 'iMessage via Photon', enabled: true, configured: true, state: 'connected', env_vars: [{ key: 'PHOTON_ALLOWED_USERS', is_set: true, value: e.PHOTON_ALLOWED_USERS }] }]; return json(res, 200, { ok: true }); }
+    if (p === '/api/sessions' && t.photon?.talked && (u.searchParams.get('sources') || '').includes('photon')) return json(res, 200, { sessions: [{ id: 'ph1', source: 'photon', message_count: 2 }] });
     if (p === '/api/config') { if (req.method === 'PUT') Object.assign(t.config, body().config); return json(res, 200, { ok: true, config: t.config }); }
     if (p === '/api/env' && req.method === 'PUT') { const b = body(); t.env[b.key] = b.value; if (b.key === 'TELEGRAM_HOME_CHANNEL' && t.phones[0]) t.phones[0].home_channel = { chat_id: b.value }; return json(res, 200, { ok: true }); }
     if (p === '/api/gateway/restart') { t.restarts++; t.awayUntil = Date.now() + t.restartTakes; return json(res, 200, { ok: true }); } // the real one is gone for half a minute
@@ -142,7 +150,7 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
   // Nothing from your own shell gets in, except what Node and Postgres need.
   const mine = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG', 'NODE_EXTRA_CA_CERTS'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
   const all = { ...mine, PORT: port, DATABASE_URL: DB, DATABASE_SSL: process.env.TEST_DATABASE_SSL || 'off', DATABASE_SCHEMA: schema, EMBEDDINGS: 'off', AGENT_KEY, HERMES_API_URL: at(agent), HERMES_API_KEY: 'k', HERMES_ADMIN_URL: admin ? at(door) : '', HERMES_ADMIN_TOKEN: admin ? 'door-token' : '',
-    OWNER_EMAIL: OWNER.email, OWNER_PASSWORD: OWNER.password, COMPOSIO_API_URL: at(composio), COMPOSIO_API_KEY: 'ak_test_key_123456', COMPOSIO_USER_ID: 'owner', AGENTMAIL_API_URL: at(post), TELEGRAM_API_URL: at(door), DATABASE_DISK_GB: '100', ...env };
+    OWNER_EMAIL: OWNER.email, OWNER_PASSWORD: OWNER.password, COMPOSIO_API_URL: at(composio), COMPOSIO_API_KEY: 'ak_test_key_123456', COMPOSIO_USER_ID: 'owner', AGENTMAIL_API_URL: at(post), TELEGRAM_API_URL: at(door), PHOTON_DASHBOARD_HOST: at(door), PHOTON_SPECTRUM_HOST: at(door), DATABASE_DISK_GB: '100', ...env };
   let app;
   t.start = async () => {
     app = spawn(process.execPath, ['server/index.js'], { env: all }); t.pid = app.pid; app.stdout.on('data', (d) => { t.log += d; }); app.stderr.on('data', (d) => { t.log += d; });

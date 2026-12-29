@@ -53,3 +53,14 @@ test('your builder reads it without a link, and once you saved, your own version
   await post('/builder/progress', { blueprint: `http://${host}/blueprint/${TOKEN}` }, await connect());
   const s = screen(t); await s.open('/setup/you'); await s.until((x) => /Pearl works for Sam/.test(x), 'the saved one'); assert.equal((await setup()).plan.agent.name, 'Pearl');
 });
+
+test('connected to the course, the app sends you back to your lesson and never on to its own next step', opts, async () => {
+  await t.sql(`UPDATE access_tokens SET revoked_at = now() WHERE kind = 'progress'`); assert.equal((await setup()).course, null, 'on its own, the app leads the way');
+  let s = screen(t); await s.open('/setup/you'); await s.until((x) => /Pearl works for Sam/.test(x), 'the step'); assert.doesNotMatch(s.text(), /Open my lesson/);
+  await connect(); assert.equal((await setup()).course, 'https://app.aicommandcenter.io/build');
+  const [me] = await t.sql('SELECT id FROM users LIMIT 1');
+  const audit = { ok: true, passed: true, at: new Date().toISOString(), by: 'app', tests: [{ key: 'x', title: 'It opens from the internet', state: 'ok', seen: 'It answered.' }] };
+  await t.sql(`INSERT INTO kv (user_id, key, data) VALUES ($1, 'audits', $2) ON CONFLICT (user_id, key) DO UPDATE SET data = excluded.data`, [me.id, JSON.stringify({ live: audit })]);
+  s = screen(t); await s.open('/setup/live'); await s.until((x) => /Back to your next lesson/.test(x), 'the way back'); assert.match(s.text(), /Open my lesson/); assert.doesNotMatch(s.text(), /Next: /);
+  s = screen(t); await s.open('/'); await s.until((x) => /Go to your next lesson/.test(x), 'the card on Home');
+});

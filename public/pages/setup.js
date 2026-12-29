@@ -39,13 +39,13 @@ export async function show(main, id) {
     fill(status, h(`i.dot${x.done ? '.ok' : x.works ? '.warn' : ''}`), x.now);
     status.className = `now${x.done ? ' ok' : ''}`;
     const after = s.steps.find((y) => !y.done && y.n > x.n) || s.steps.find((y) => !y.done && y.key !== key);
-    fill(nextBar, x.done && after ? h('a.button.primary.big', { href: `/setup/${after.key}` }, `Next: ${after.title}`) : x.done ? h('a.button.primary.big', { href: '/' }, 'All done. Go to Home') : null,
-      !x.done && after && x.n > 5 ? h('a.quiet', { href: `/setup/${after.key}` }, 'Come back to this later') : null);
+    fill(nextBar, x.done && s.course ? h('a.button.primary.big', { href: s.course, target: '_blank', rel: 'noopener' }, 'Back to your next lesson') : x.done && after ? h('a.button.primary.big', { href: `/setup/${after.key}` }, `Next: ${after.title}`) : x.done ? h('a.button.primary.big', { href: '/' }, 'All done. Go to Home') : null,
+      !x.done && !s.course && after && x.n > 5 ? h('a.quiet', { href: `/setup/${after.key}` }, 'Come back to this later') : null);
   };
   const refresh = async () => { const n = await refreshSetup(true); if (n) { s = n; drawSide(); drawNow(); audit.look(); } return s; };
   const body = h('div.step-body');
   const audit = auditBox(step, { get step() { return s.steps.find((x) => x.key === key); }, refresh });
-  fill(pane, h('p.step-of', `Step ${step.n} of ${s.of}`), h('h1', step.title), h('p.lead', WHY[key]), status, key === 'job' ? withAi(step) : null, body, audit.el, nextBar, key === 'job' ? null : withAi(step));
+  fill(pane, h('p.step-of', `Step ${step.n} of ${s.of}`), h('h1', step.title), h('p.lead', WHY[key]), s.course ? h('p.note', 'Following the course? Your lesson tells you what to do here. ', h('a', { href: s.course, target: '_blank', rel: 'noopener' }, 'Open my lesson')) : null, status, key === 'job' ? withAi(step) : null, body, audit.el, nextBar, key === 'job' ? null : withAi(step));
   fill(main, h('div.wrap.wide.setup', side, pane));
   drawNow();
   const stop = await STEPS[key](body, { get s() { return s; }, refresh, drawNow }) || null;
@@ -217,12 +217,45 @@ const STEPS = {
       if (p.state !== 'connected') timer = setInterval(async () => { await c.refresh(); if (el.isConnected && c.s.phone?.state === 'connected') connected(); }, 4000);
       fill(el, h('div.result', h(`i.dot.${p.state === 'connected' ? 'ok' : 'warn'}`), h('div.grow', h('strong', p.name), h('small', p.state === 'connected' ? 'Connected.' : p.error || 'Connecting. This can take a minute.')),
         doing(`button${at(c, 'phone').works ? '' : '.primary'}`, 'Send me a test message', async () => { const r = await api('/api/setup/phone/test', { method: 'POST' }); toast(`Sent to ${r.to}. Look at your phone.`, { ms: 6000 }); await c.refresh(); connected(); }, 'Sending… up to a minute')),
+      p.id === 'photon' ? null : c.s.photon ? h('p', 'You can also text it in Messages, at ', h('a', { href: `sms:${c.s.photon}` }, c.s.photon), '.') : [h('h2', 'Want it in Messages too?'), h('p', 'Photon gives it a number you text like anybody else. Telegram keeps working.'), h('button', { onclick: photon }, 'Connect Photon')],
       h('h2', 'Put the app on your phone too'), h('ol.how', h('li', 'Open ', h('strong', location.host), ' in your phone’s browser and sign in.'), h('li', 'iPhone: tap Share, then Add to Home Screen. Android: tap the three dots, then Add to Home screen.')),
       h('h2', 'Email, if you want it'), h('p', c.s.email.on ? `It also answers email at ${c.s.email.address}.` : 'It can have its own email address, so you can forward things to it.'), h('a.button', { href: '/connections' }, c.s.email.on ? 'Email settings' : 'Give it an email address'),
       h('details', h('summary', 'Use a different phone app'), choices()));
     };
     const choices = () => h('div.choices', h('button.choice', { onclick: telegram }, h('strong', 'Telegram'), h('span', 'Free, works on every phone, ready in two minutes. Best choice for most people.')),
-      h('button.choice', { onclick: () => dialog('iMessage', h('div', h('p', 'Your agent can text you in the blue bubbles app you already use. It takes a little longer, and you have to text it first.'), h('p', 'Ask your agent: “Connect iMessage. Use the connect-imessage skill.” It walks you through it.'), h('div.row.end', h('a.button.primary', { href: `/chat?say=${encodeURIComponent('Connect iMessage. Use the connect-imessage skill and take me through it one step at a time.')}` }, 'Ask it now')))) }, h('strong', 'iMessage'), h('span', 'iPhone only. Takes about ten minutes.')));
+      h('button.choice', { onclick: photon }, h('strong', 'Photon'), h('span', 'Gives it a number you text in the Messages app on your iPhone. Free to start, no Mac needed. Photon says Android works too, but we haven’t tested that yet.')));
+    /** Photon: your number, a sign-in on their page, and then you send the first text. */
+    function photon() {
+      const box = h('div'); const shut = dialog('Connect Photon', box);
+      const ask = (problem) => {
+        stop(); const input = h('input', { type: 'tel', autocomplete: 'tel', placeholder: '(555) 555-0101' });
+        fill(box, problem ? h('p', problem) : null, h('p', 'Photon gives your operator a phone number. You text it in Messages, next to everybody else.'), h('p.note', 'On Android? Connect Telegram first, so you have a way in that works.'), field('Your mobile number', input),
+          doing('button.primary', 'Continue', async () => signIn(await api('/api/setup/phone/photon', { body: { phone: input.value } })), 'Asking Photon…'));
+      };
+      const signIn = (r) => {
+        const said = h('p.note', h('i.dot.live'), 'Waiting for your OK on Photon’s page. After that it takes about a minute.');
+        fill(box, h('ol.how', h('li', h('a', { href: r.link, target: '_blank', rel: 'noopener' }, 'Open Photon'), ' and sign in, or make a free account.'), h('li', 'Check that the code there is ', h('strong', r.code), ' and approve it.'), h('li', 'Come back here.')), said);
+        stop(); const mine = turn; let misses = 0;
+        const look = async () => {
+          if (mine !== turn || !box.isConnected) return;
+          let now; try { now = await api(`/api/setup/phone/photon/${r.id}`); misses = 0; } catch (err) { if (mine !== turn || !box.isConnected) return; if ([404, 410].includes(err.status) || ++misses > 5) return ask(err.message); fill(said, h('i.dot.warn'), err.message); }
+          if (mine !== turn || !box.isConnected) return;
+          if (now?.status === 'ready') { stop(); shut(); toast('Photon is connected'); await c.refresh(); return texting(now.number); }
+          timer = setTimeout(look, 3000);
+        };
+        timer = setTimeout(look, 3000);
+      };
+      ask();
+    }
+    /** It has a number, and can't write to you until you have written to it. */
+    function texting(number) {
+      stop();
+      fill(el, h('h2', 'Now send it the first text'), h('p', 'Your operator can’t text you until you’ve texted it once.'),
+        h('ol.how', h('li', 'Open Messages and text “hi” to ', h('a', { href: `sms:${number}` }, h('strong', number)), '.'), h('li', 'Wait for its answer. This page moves on by itself.')),
+        onPhone ? null : h('img.qr', { src: `/api/qr?text=${encodeURIComponent(`sms:${number}`)}`, alt: 'QR code that opens a text to your operator' }), h('p.note', h('i.dot.live'), 'Waiting for your text.'),
+        h('details', h('summary', 'Nothing happens?'), h('p', 'Text it from the number you typed in. On an iPhone, look in Settings, Messages, Send & Receive: new conversations have to start from your phone number, not your email.'), choices()));
+      timer = setInterval(async () => { if (!el.isConnected) return stop(); const mine = turn; const d = await api('/api/setup/phone/photon').catch(() => null); if (mine === turn && d?.talked) { await c.refresh(); if (mine === turn) connected(); } }, 4000);
+    }
     /** Its bot is on, but it doesn't know you yet. This stays on the page until you say who you are, also after you closed a window. */
     function waiting() {
       stop(); const who = h('div', h('p.note', h('i.dot.live'), 'Waiting for your message.')); const which = h('li', 'Open your new bot in Telegram. The link to it is in the message from BotFather.');
@@ -244,6 +277,7 @@ const STEPS = {
     async function show() {
       const p = c.s.phone; if (!p) return fill(el, choices());
       if (p.id === 'telegram' && !p.home) { const d = await api('/api/setup/phone/door').catch(() => null); if (d && !d.someone) return waiting(); }
+      if (p.id === 'photon' && c.s.photon) { const d = await api('/api/setup/phone/photon').catch(() => null); if (d && !d.talked) return texting(d.number); }
       connected();
     }
     async function telegram() {

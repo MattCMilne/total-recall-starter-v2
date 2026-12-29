@@ -29,6 +29,7 @@ export async function show(main) {
     fill(body,
       r.approvals.map((a) => approvalSlip(a, { chat: a.chat, title: a.title })),
       r.oks.map((x) => okSlip(x, { chat: x.chat, title: x.chat_title })),
+      s?.course && s.done < s.of ? h('a.nextstep', { href: s.course, target: '_blank', rel: 'noopener' }, h('span.grow', h('strong', 'Go to your next lesson'), h('small', 'It opens in AI Command Center and tells you what to do here.')), icon('next')) :
       s && s.done < s.of && step ? h('a.nextstep', { href: `/setup/${step.key}` }, h('span.num', String(step.n)), h('span.grow', h('strong', step.title), h('small', step.now)), h('span', `${s.done} of ${s.of} done`), icon('next')) : null,
       trouble.length ? h('section', h('h2', 'Needs a look'), h('div.rows', trouble.map((p) => h('a.item', { href: p.go || '/check' }, h(`i.dot.${p.state}`), h('span.grow', h('strong', p.title), h('small', p.detail)))))) : null,
       brief ? h('section', h('h2', brief.title, h('small', when(brief.receivedAt))), md(brief.detail || brief.value || '')) : null,

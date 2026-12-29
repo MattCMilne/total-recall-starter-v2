@@ -7,7 +7,7 @@ import { screen, canShow } from './screen.js';
 const opts = canShow ? needs : { skip: 'this one needs Node 22.15 or newer' };
 const TOKEN = `1234567890:${'A'.repeat(35)}`;
 let t; before(async () => { if (DB && canShow) { t = await startApp({ admin: true }); await t.api.login(); } }); after(() => t?.stop());
-beforeEach(async () => { if (!t) return; t.phones = []; t.knocks = []; t.letIn = []; t.telegram = () => [200, { status: 'waiting' }]; await sleep(8100); }); // the app remembers its last look for eight seconds
+beforeEach(async () => { if (!t) return; t.phones = []; t.knocks = []; t.letIn = []; t.photon = {}; t.telegram = () => [200, { status: 'waiting' }]; await sleep(8100); }); // the app remembers its last look for eight seconds
 const start = async (s) => { await s.until((x) => /ready in two minutes/.test(x), 'the choices'); s.all('button.choice')[0].click(); await s.until((x) => /Waiting for Telegram/.test(x), 'the code'); };
 
 test('on a computer the second way opens this page on your phone, and the window closes when the phone is done', opts, async () => {
@@ -36,4 +36,19 @@ test('a code that is really over says so', opts, async () => {
 test('a token Telegram does not know is refused, and nothing is saved', opts, async () => {
   t.noSuchBot = true; const r = await t.api('POST', '/api/setup/phone/token', { token: TOKEN }); t.noSuchBot = false;
   assert.equal(r.status, 400); assert.match(r.json.error, /doesn’t know that token/); assert.equal(t.phones.length, 0);
+});
+
+test('Photon is set up on the page: your number, their code, and you send the first text', opts, async () => {
+  const s = screen(t); await s.open('/setup/phone'); await s.until((x) => /ready in two minutes/.test(x), 'the choices'); s.all('button.choice')[1].click();
+  await s.until((x) => /Your mobile number/.test(x), 'the question'); s.type('Your mobile number', '(555) 555-0101'); s.press('Continue');
+  await s.until((x) => /WXYZ-1234/.test(x), 'the code'); assert.equal(t.phones.length, 0, 'nothing is on before your OK'); t.photon.ok = true;
+  await s.until((x) => /Now send it the first text/.test(x), 'the number', 30000); assert.match(s.text(), /\+15555550199/); assert.doesNotMatch(s.text(), /photon-secret|photon-sign-in/);
+  assert.deepEqual(t.photon.keys, ['pr1'], 'another Hermes of yours keeps its key'); assert.notEqual(t.photon.made, 'Hermes Agent');
+  assert.equal(t.photon.env.PHOTON_ALLOWED_USERS, '+15555550101'); assert.equal(t.env.PHOTON_HOME_CHANNEL, '+15555550101'); assert.equal(t.photon.user.phoneNumber, '+15555550101');
+  t.photon.talked = true; await s.until((x) => /Send me a test message/.test(x), 'connected', 20000);
+});
+test('a No at Photon says so, and a wrong number never leaves the app', opts, async () => {
+  const wrong = await t.api('POST', '/api/setup/phone/photon', { phone: '12345' }); assert.equal(wrong.status, 400); assert.match(wrong.json.error, /area code/);
+  const r = await t.api('POST', '/api/setup/phone/photon', { phone: '+44 20 7946 0958' }); assert.equal(r.status, 200); assert.equal(r.json.device_code, undefined);
+  t.photon.said = 'access_denied'; const no = await t.api('GET', `/api/setup/phone/photon/${r.json.id}`); assert.equal(no.status, 410); assert.match(no.json.error, /pressed No/); assert.equal(t.phones.length, 0);
 });

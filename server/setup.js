@@ -17,6 +17,8 @@ import { runBackup, backupStatus, exportApp, restoreApp, latestAgentBackup } fro
 import { hold, takenAway, wasTaken, withNewer, removedLately, bringBack } from './bringback.js';
 import { emailStatus } from './email.js';
 import { publish } from './live.js';
+import { randomBytes } from 'node:crypto';
+import { startPhoton, pollPhoton } from './photon.js';
 import { getAudits, stands } from './audit/store.js';
 import { choices, modelName, newestOpus, startEffort, EFFORTS } from './models.js';
 
@@ -26,14 +28,15 @@ const bad = (message, status = 400) => Object.assign(new Error(message), { statu
 
 // ---------- where you are ----------
 export async function setupStatus(user, { fresh = false } = {}) {
-  const [s, plan, brain, marks, stats, search, mail, facts, backups, audits, files, blueprint] = await Promise.all([
+  const [s, plan, brain, marks, stats, search, mail, facts, backups, audits, files, blueprint, photon] = await Promise.all([
     agentState({ fresh }), getPlan(user.id), getKv(user.id, 'brain'), getKv(user.id, 'setup_marks'), libraryStats(user.id), embedStatus(), emailStatus(user.id),
     one(`SELECT EXISTS (SELECT 1 FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.user_id = $1 AND m.role = 'assistant' AND m.status = 'done') AS chatted,
          (SELECT count(*)::int FROM people WHERE user_id = $1 AND archived_at IS NULL) AS people,
          (SELECT count(*)::int FROM imports WHERE user_id = $1 AND status = 'done' AND practice = 0 AND added + skipped + updated > 0) AS imports,
          (SELECT count(*)::int FROM sources s JOIN imports p ON p.id = s.import_id WHERE s.user_id = $1 AND s.deleted_at IS NULL AND p.practice > 0) AS practice,
-         EXISTS (SELECT 1 FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND project = 'Mirror') AS mirror`, [user.id]),
-    backupStatus(user.id), getAudits(user.id), accountFor(user.id), savedBlueprint(user.id),
+         EXISTS (SELECT 1 FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND project = 'Mirror') AS mirror,
+         EXISTS (SELECT 1 FROM access_tokens WHERE user_id = $1 AND kind = 'progress' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())) AS course`, [user.id]),
+    backupStatus(user.id), getAudits(user.id), accountFor(user.id), savedBlueprint(user.id), getKv(user.id, 'photon'),
   ]);
   const name = plan?.agent?.name || 'your agent';
   const back = waking(); // the app restarts it on its own account and it is back in half a minute: that is not "away"
@@ -67,7 +70,8 @@ export async function setupStatus(user, { fresh = false } = {}) {
   return {
     agent: name, waking: back, owner: plan?.owner?.name || user.name || '', steps, next: next?.key || null, done: steps.filter((x) => x.done).length, of: steps.length, extra, skipped: m.skipped || [],
     brain: { provider: s.model?.provider || null, model: s.model?.model || null, label: modelName(s.model?.model, s.model?.effort) || null, chatgpt: Boolean(s.model?.chatgptSignedIn), test: brain ? { ok: brain.ok, ms: brain.ms, at: brain.at, error: brain.error || null } : null, backup: brain?.backup ? { ...brain.backup, label: modelName(brain.backup.model) } : null },
-    phone: s.phone, email: mail, jobs: s.jobs.map(({ prompt, ...j }) => j), plan, blueprint: Boolean(blueprint), backups: { app: backups.lastGoodApp, agent: backups.lastGoodAgent },
+    course: facts.course ? 'https://app.aicommandcenter.io/build' : null, // connected to the lessons: those say what comes next
+    phone: s.phone, photon: photon?.number || null, email: mail, jobs: s.jobs.map(({ prompt, ...j }) => j), plan, blueprint: Boolean(blueprint), backups: { app: backups.lastGoodApp, agent: backups.lastGoodAgent },
   };
 }
 
@@ -203,6 +207,24 @@ export async function telegramToken(userId, token) {
   forgetState();
   return { ok: true };
 }
+/** Its own project at Photon, with a name no other install of yours has. A second one with the same name would cut the first one off. */
+async function photonProject(userId) {
+  const kept = await getKv(userId, 'photon_project'); if (kept?.name) return kept.name;
+  const name = `${await botName(userId)} ${randomBytes(3).toString('hex')}`;
+  await setKv(userId, 'photon_project', { name });
+  return name;
+}
+const lookPhoton = async (userId, id) => pollPhoton(userId, id, await photonProject(userId), async ({ projectId, secret, number, phone }) => {
+  await agent.updatePlatform('photon', { enabled: true, env: { PHOTON_PROJECT_ID: projectId, PHOTON_PROJECT_SECRET: secret, PHOTON_ALLOWED_USERS: phone } });
+  await setKv(userId, 'photon', { number });
+  await finishPhone(userId, 'photon', phone);
+});
+/** The number to text, and whether you have. It can't write first: the first text has to come from you. */
+async function photonNow(userId) {
+  const kept = await getKv(userId, 'photon');
+  const chats = kept?.number ? await agent.phoneSessions(['photon']).catch(() => []) : [];
+  return { number: kept?.number || null, talked: chats.some((x) => (x.message_count || 0) >= 2) };
+}
 export async function phoneRequests() {
   return (await agent.doorRequests()).map((r) => ({ id: r.request_id || r.id, platform: r.platform, name: r.user_name || r.name || r.user_id, userId: r.user_id }));
 }
@@ -301,6 +323,9 @@ export function mountSetup(app, { wrap, requireUser }) {
   post('/api/setup/phone/telegram', async (req) => { const r = await agent.startTelegram(await botName(req.user.id)); return { id: r.pairing_id, link: r.deep_link, qr: r.qr_payload, name: r.suggested_username, expiresAt: r.expires_at }; });
   get('/api/setup/phone/telegram/:id', async (req) => { const r = await agent.pollTelegram(req.params.id); return { status: r.status, bot: r.bot_username || null, ownerId: r.owner_user_id || null }; });
   post('/api/setup/phone/telegram/:id/finish', (req) => applyTelegram(req.user.id, req.params.id, req.body?.ownerId));
+  post('/api/setup/phone/photon', (req) => startPhoton(req.user.id, req.body?.phone));
+  get('/api/setup/phone/photon', (req) => photonNow(req.user.id));
+  get('/api/setup/phone/photon/:id', (req) => lookPhoton(req.user.id, req.params.id));
   post('/api/setup/phone/token', (req) => telegramToken(req.user.id, req.body?.token));
   app.get('/api/qr', requireUser, wrap(async (req, res) => {
     const QR = (await import('qrcode')).default;
