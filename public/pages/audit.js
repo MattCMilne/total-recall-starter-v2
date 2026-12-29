@@ -25,7 +25,7 @@ export function auditBox(step, cx) {
     const { works, done } = now(); const bad = a.tests.filter((t) => t.state === 'bad').length; const notes = a.tests.filter((t) => t.state === 'warn').length;
     const again = (label, cls = '') => (cx.send ? choose(words.go, cls) : doing(`button${cls}`, label, () => run(), 'Starting…'));
     if (a.running) return fill(el, h('h2', 'Auditing'), h('p.note', h('i.dot.live'), 'Every line is a real test. You can leave this page, it carries on.'), testRows(a, here));
-    if (done && !open) return fill(el, h('button.passed', { onclick: () => { open = true; draw(); } }, icon('check'), h('span.grow', h('strong', words.passed), h('small', `${plural(a.tests.length, 'test')}, ${when(a.at)}${a.signed ? `, signed off by ${a.signed.by}` : ''}`)), h('span.quiet', 'Look at it')));
+    if (done && !open) return fill(el, h('button.passed', { onclick: () => { open = true; draw(); } }, icon('check'), h('span.grow', h('strong', words.passed), h('small', `${plural(a.tests.length, 'test')}, ${when(a.at)}${a.signed ? `, signed off by ${a.signed.by}` : ''}`)), h('span.quiet', 'Open or run it again')));
     const old = a.ok && !done; // it passed, and then something changed
     fill(el, h('h2', a.passed && a.ask && !a.ok ? 'One question for you' : done ? words.passed : bad ? `${plural(bad, 'thing')} to fix` : words.title),
       a.passed && a.ask && !a.ok ? h('div.slip', h('p', a.ask.text), a.answer === 'no' ? h('p.note', a.ask.no) : null, h('div.row', doing('button.primary', 'Yes', answer(true), 'Saving…'), doing('button', 'Not yet', answer(false), 'Saving…'), h('span.note', 'All tests passed. Only you can see this one.'))) : null,
