@@ -104,12 +104,24 @@ export function planFromBlueprint(bp) {
 }
 
 const HOSTS = (process.env.BLUEPRINT_HOSTS || 'app.aicommandcenter.io').split(',').map((h) => h.trim());
-export async function fetchBlueprint(link) {
+function blueprintAddress(link) {
   let u;
   try { u = new URL(String(link || '').trim()); } catch { throw Object.assign(new Error('Paste the whole link to your blueprint.'), { status: 400 }); }
   const token = u.pathname.match(/\/blueprint\/([a-f0-9]{16,64})\/?$/i)?.[1];
   if (!token || !HOSTS.includes(u.host)) throw Object.assign(new Error('That is not a blueprint link. In AI Command Center, open your blueprint and press Share.'), { status: 400 });
-  const res = await fetch(`${u.protocol}//${u.host}/api/operator/blueprint/shared/${token}`, { signal: AbortSignal.timeout(15000), redirect: 'error' }).catch(() => null);
+  return { origin: `${u.protocol}//${u.host}`, token };
+}
+/** The program page brings the link along when it connects, so nobody has to look for it. Reading and saving it stays up to the owner. */
+export async function rememberBlueprint(userId, link) {
+  const { origin, token } = blueprintAddress(link); const clean = `${origin}/blueprint/${token}`;
+  if (await savedBlueprint(userId) === clean) return false;
+  await setKv(userId, 'blueprint_link', { link: clean });
+  return true;
+}
+export const savedBlueprint = async (userId) => (await getKv(userId, 'blueprint_link'))?.link || '';
+export async function fetchBlueprint(link) {
+  const { origin, token } = blueprintAddress(link);
+  const res = await fetch(`${origin}/api/operator/blueprint/shared/${token}`, { signal: AbortSignal.timeout(15000), redirect: 'error' }).catch(() => null);
   if (!res?.ok) throw Object.assign(new Error('That blueprint could not be opened. Check the link and try again.'), { status: 502 });
   const { blueprint } = await res.json();
   if (!blueprint?.rules) throw Object.assign(new Error('That blueprint is not finished yet.'), { status: 409 });

@@ -148,11 +148,17 @@ const STEPS = {
   you(el, c) {
     const plan = c.s.plan;
     const link = h('input', { type: 'url', placeholder: 'https://app.aicommandcenter.io/blueprint/…' });
+    const FROM = 'This came from your interview. Read it, change anything that isn’t right, then save it at the bottom.'; const empty = () => edit({ owner: { name: c.s.owner || '' }, agent: {}, rules: {} });
+    /** The course page brought your blueprint along, so it is simply there. Nothing is saved until you press Save. */
+    const bring = async () => {
+      fill(el, h('p.note', h('i.dot.live'), 'Getting your blueprint…'));
+      try { const r = await api('/api/setup/blueprint', { body: {} }); edit(r.plan, FROM, true); } catch (err) { start(); el.prepend(h('p.note', err.message)); }
+    };
     const start = () => fill(el, h('div.choices.two',
-      h('div.choice', h('strong', 'I did the interview'), h('span', 'Paste the link to your blueprint from AI Command Center.'), link, doing('button.primary', 'Read it', async () => { const r = await api('/api/setup/blueprint', { body: { link: link.value } }); edit(r.plan, 'This came from your blueprint. Change anything that is not right.'); }, 'Reading…')),
-      h('div.choice', h('strong', 'I’ll fill it in here'), h('span', 'Takes about five minutes.'), h('button', { onclick: () => edit({ owner: { name: c.s.owner || '' }, agent: {}, rules: {} }) }, 'Start'))));
+      h('div.choice', h('strong', 'I did the interview'), h('span', 'Paste the link to your blueprint from AI Command Center.'), link, doing('button.primary', 'Read it', async () => { const r = await api('/api/setup/blueprint', { body: { link: link.value } }); edit(r.plan, FROM); }, 'Reading…')),
+      h('div.choice', h('strong', 'I’ll fill it in here'), h('span', 'Takes about five minutes.'), h('button', { onclick: empty }, 'Start'))));
     const lines = (v) => (v || []).join('\n');
-    function edit(p, note) {
+    function edit(p, note, brought) {
       const f = {
         me: h('input', { value: p.owner?.name || '', maxlength: 60 }), about: h('textarea', { rows: 3, maxlength: 700 }), name: h('input', { value: p.agent?.name && p.agent.name !== 'Ace' ? p.agent.name : p.agent?.name || '', maxlength: 40, placeholder: 'Ace' }),
         voice: h('textarea', { rows: 2, maxlength: 400, placeholder: 'Dry, quick, a little funny. Never cheesy.' }), avoid: h('textarea', { rows: 2, placeholder: 'One per line' }),
@@ -161,7 +167,7 @@ const STEPS = {
       };
       f.about.value = p.owner?.about || ''; f.voice.value = p.agent?.voice || ''; f.avoid.value = lines(p.agent?.avoid); f.ask.value = lines(p.rules?.ask); f.never.value = lines(p.rules?.never); f.alone.value = lines(p.rules?.alone);
       const read = () => ({ ...p, owner: { name: f.me.value, about: f.about.value }, agent: { name: f.name.value, voice: f.voice.value, avoid: f.avoid.value.split('\n') }, rules: { ask: f.ask.value.split('\n'), never: f.never.value.split('\n'), alone: f.alone.value.split('\n') }, northStar: f.star.value });
-      fill(el, note ? h('p.note', note) : null, h('div.form', h('h2', 'You'), field('Your first name', f.me), field('What should it know about you?', f.about, 'Your work, who depends on you, what you are trying to get to.'), field('What are you aiming for?', f.star),
+      fill(el, note ? h('p.note', note, brought ? [' ', h('button.link', { onclick: empty }, 'Start empty instead')] : null) : null, h('div.form', h('h2', 'You'), field('Your first name', f.me), field('What should it know about you?', f.about, 'Your work, who depends on you, what you are trying to get to.'), field('What are you aiming for?', f.star),
         h('h2', 'Your agent'), field('Its name', f.name), field('How should it talk?', f.voice), field('Words it should never use', f.avoid),
         h('h2', 'Your rules'), h('p.note', 'Already in there: it asks before sending, spending or deleting anything, and it never keeps a password.'), field('Also ask me first before', f.ask, 'One per line'), field('Never', f.never, 'One per line'), field('Just do it, no need to ask', f.alone, 'One per line')),
       h('div.row', doing('button.primary.big', 'Save and wake it up', async () => { await api('/api/setup/plan', { body: { plan: read() } }); await c.refresh(); drawFrame(); toast('Saved'); done(); }, 'Saving…'),
@@ -179,7 +185,9 @@ const STEPS = {
       text.addEventListener('input', tell); tell();
       const shut = dialog(title, h('div', text, count, h('div.row.end', r.versions.length > 1 ? h('button', { onclick: () => { const s2 = dialog('Earlier versions', h('div.rows', r.versions.map((v) => h('button.item', { onclick: () => { text.value = v.content; tell(); s2(); toast('Put back in the box. Press Save to use it.'); } }, h('span.grow', when(v.at)), h('small', v.by === 'before' ? 'before a change' : v.by))))); } }, 'Earlier versions') : null, doing('button.primary', 'Save', async () => { await api(`/api/setup/agent/${file}`, { body: { content: text.value } }); shut(); toast('Saved. It counts from the next chat.'); }, 'Saving…'))), { wide: true });
     }
-    if (plan) done(); else start();
+    if (plan) done(); else if (c.s.blueprint) bring(); else start();
+    // It arrives while you look at the empty page? Then it fills itself in, unless you already started.
+    return plan || c.s.blueprint ? undefined : onLive((ev) => { if (ev.type === 'setup-loaded' && app.setup?.blueprint && !app.setup.plan && link.isConnected && !link.value) bring(); });
   },
 
   // ---------- 4 ----------

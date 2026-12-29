@@ -8,7 +8,7 @@ import { loadUser, requireUser, sameOrigin, rateLimit, newAccessToken, findAcces
 import { setupStatus, testBrain, testPhone, setMornings, mark, restart } from './setup.js';
 import { health } from './health.js';
 import * as agent from './agent-admin.js';
-import { savePlan, getPlan, fetchBlueprint, writeAgentText, LIMITS } from './plan.js';
+import { savePlan, getPlan, fetchBlueprint, savedBlueprint, rememberBlueprint, writeAgentText, LIMITS } from './plan.js';
 import { askOnce } from './hermes.js';
 import { listPeople, savePerson, findPeople } from './people.js';
 import { saveNote, changeSource } from './library/store.js';
@@ -55,7 +55,7 @@ export function mountBuilder(app, { publicUrl, wrap, requireBuilder }) {
     if (!took) return res.status(409).json({ status: 'gone' });
     if (took.scope === 'progress') await q(`UPDATE access_tokens SET revoked_at = now() WHERE user_id = $1 AND kind = 'progress' AND name = $2 AND revoked_at IS NULL`, [took.user_id, took.name]);
     const { token, expires } = await newAccessToken(took.user_id, took.scope === 'progress' ? 'progress' : 'builder', took.name, { days: took.scope === 'progress' ? 400 : 14 });
-    res.json({ status: 'approved', key: token, expires, use: took.scope === 'progress' ? 'It opens /builder/progress and nothing else.' : 'Send it as "Authorization: Bearer <key>" to every /builder address. Keep it in a file outside the project, never in a chat.' });
+    res.json({ status: 'approved', key: token, expires, use: took.scope === 'progress' ? 'It opens /builder/progress and nothing else: read the steps, bring the link to a blueprint.' : 'Send it as "Authorization: Bearer <key>" to every /builder address. Keep it in a file outside the project, never in a chat.' });
   }));
   // Which steps are done. No names, no texts, nothing you saved.
   app.get('/builder/progress', rateLimit({ windowMs: 60_000, max: 60 }), wrap(async (req, res) => {
@@ -63,6 +63,13 @@ export function mountBuilder(app, { publicUrl, wrap, requireBuilder }) {
     if (!t?.user) return res.status(401).json({ error: 'Not connected any more.' });
     const s = await setupStatus(t.user);
     res.set('Cache-Control', 'no-store').json({ agent: s.agent, done: s.steps.filter((x) => x.done).map((x) => x.key), extra: s.extra, next: s.next, of: s.of });
+  }));
+  // The same page brings the link to your blueprint. It is only kept here: nothing is read or changed until you open “Make it yours”.
+  app.post('/builder/progress', rateLimit({ windowMs: 60_000, max: 20 }), json, wrap(async (req, res) => {
+    const t = await findAccessToken((req.get('authorization') || '').replace(/^Bearer\s+/i, '').trim(), 'progress');
+    if (!t?.user) return res.status(401).json({ error: 'Not connected any more.' });
+    if (await rememberBlueprint(t.user.id, req.body?.blueprint)) publish(t.user.id, { type: 'setup' }); // an open page hears it
+    res.json({ ok: true });
   }));
   // The owner's side of it, inside the app.
   const mine = [loadUser, sameOrigin, requireUser];
@@ -90,7 +97,7 @@ export function mountBuilder(app, { publicUrl, wrap, requireBuilder }) {
 
   on('get', '/plan', async (req) => ({ plan: await getPlan(req.user.id) }));
   on('put', '/plan', async (req) => { const plan = await savePlan(req.user.id, req.body?.plan || req.body || {}, req.via); publish(req.user.id, { type: 'settings' }); changed(req); return { saved: true, plan }; });
-  on('post', '/blueprint', async (req) => ({ plan: await fetchBlueprint(req.body?.link), say: 'Read this to the owner. Save it with PUT /builder/plan only after they say it is right.' }));
+  on('post', '/blueprint', async (req) => ({ plan: await fetchBlueprint(req.body?.link || await savedBlueprint(req.user.id)), say: 'Read this to the owner. Save it with PUT /builder/plan only after they say it is right.' }));
   on('get', '/agent/:file', async (req) => { if (!LIMITS[req.params.file]) throw bad('Use soul or rules.', 404); return { content: req.params.file === 'soul' ? await agent.getSoul() : await agent.getRules(), limit: LIMITS[req.params.file] }; });
   on('put', '/agent/:file', async (req) => { const out = await writeAgentText(req.user.id, req.params.file, req.body?.content, req.via); changed(req); return out; });
 
@@ -186,7 +193,7 @@ HOW TO HELP
             Only these three, each with its normal sign-in. Don’t suggest an API key or OpenRouter. A backup is optional: “Add a backup” on that page signs in to a second one of the three.
             Only the owner signs in and pastes the code into their own app. Never ask them to share a code in chat.
             Then POST /builder/brain/test. If refused, check the account and reconnect. If the plan is at its limit, wait or choose another account.
-  you       They have a blueprint from AI Command Center? POST /builder/blueprint with its link and read it back in five short lines.
+  you       They have a blueprint from AI Command Center? POST /builder/blueprint and read it back in five short lines. The app usually has the link already. If it says the link is missing, ask for it and send {"link"}.
             No blueprint? Ask one question at a time: your name and what you do. What will you call it. How should it talk (get one example).
             What must it never do. What needs your OK. What may it just do. Fix what they correct, then PUT /builder/plan.
             Rules are one short line each. Then prove it: POST /builder/ask "Who are you, and what do you never do?"

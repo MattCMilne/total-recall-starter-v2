@@ -6,7 +6,7 @@ import { getSettings } from './settings.js';
 import * as agent from './agent-admin.js';
 import { askOnce } from './hermes.js';
 import { agentState, forgetState } from './state.js';
-import { savePlan, getPlan, cleanPlan, fetchBlueprint, writeAgentText, versions, LIMITS } from './plan.js';
+import { savePlan, getPlan, cleanPlan, fetchBlueprint, savedBlueprint, writeAgentText, versions, LIMITS } from './plan.js';
 import { saveJob, removeJob, phoneChannel, runJobNow, jobs } from './schedule.js';
 import { waking } from './waking.js';
 import { libraryStats } from './library/search.js';
@@ -26,14 +26,14 @@ const bad = (message, status = 400) => Object.assign(new Error(message), { statu
 
 // ---------- where you are ----------
 export async function setupStatus(user, { fresh = false } = {}) {
-  const [s, plan, brain, marks, stats, search, mail, facts, backups, audits, files] = await Promise.all([
+  const [s, plan, brain, marks, stats, search, mail, facts, backups, audits, files, blueprint] = await Promise.all([
     agentState({ fresh }), getPlan(user.id), getKv(user.id, 'brain'), getKv(user.id, 'setup_marks'), libraryStats(user.id), embedStatus(), emailStatus(user.id),
     one(`SELECT EXISTS (SELECT 1 FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.user_id = $1 AND m.role = 'assistant' AND m.status = 'done') AS chatted,
          (SELECT count(*)::int FROM people WHERE user_id = $1 AND archived_at IS NULL) AS people,
          (SELECT count(*)::int FROM imports WHERE user_id = $1 AND status = 'done' AND practice = 0 AND added + skipped + updated > 0) AS imports,
          (SELECT count(*)::int FROM sources s JOIN imports p ON p.id = s.import_id WHERE s.user_id = $1 AND s.deleted_at IS NULL AND p.practice > 0) AS practice,
          EXISTS (SELECT 1 FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND project = 'Mirror') AS mirror`, [user.id]),
-    backupStatus(user.id), getAudits(user.id), accountFor(user.id),
+    backupStatus(user.id), getAudits(user.id), accountFor(user.id), savedBlueprint(user.id),
   ]);
   const name = plan?.agent?.name || 'your agent';
   const back = waking(); // the app restarts it on its own account and it is back in half a minute: that is not "away"
@@ -67,7 +67,7 @@ export async function setupStatus(user, { fresh = false } = {}) {
   return {
     agent: name, waking: back, owner: plan?.owner?.name || user.name || '', steps, next: next?.key || null, done: steps.filter((x) => x.done).length, of: steps.length, extra, skipped: m.skipped || [],
     brain: { provider: s.model?.provider || null, model: s.model?.model || null, label: modelName(s.model?.model, s.model?.effort) || null, chatgpt: Boolean(s.model?.chatgptSignedIn), test: brain ? { ok: brain.ok, ms: brain.ms, at: brain.at, error: brain.error || null } : null, backup: brain?.backup ? { ...brain.backup, label: modelName(brain.backup.model) } : null },
-    phone: s.phone, email: mail, jobs: s.jobs.map(({ prompt, ...j }) => j), plan, backups: { app: backups.lastGoodApp, agent: backups.lastGoodAgent },
+    phone: s.phone, email: mail, jobs: s.jobs.map(({ prompt, ...j }) => j), plan, blueprint: Boolean(blueprint), backups: { app: backups.lastGoodApp, agent: backups.lastGoodAgent },
   };
 }
 
@@ -288,7 +288,7 @@ export function mountSetup(app, { wrap, requireUser }) {
   post('/api/setup/brain/backup', (req) => setBackupBrain(req.user.id, req.body?.provider || null, req.body?.model || null, req.body?.effort || null));
 
   get('/api/setup/plan', async (req) => ({ plan: await getPlan(req.user.id) }));
-  post('/api/setup/blueprint', async (req) => ({ plan: await fetchBlueprint(req.body?.link) }));
+  post('/api/setup/blueprint', async (req) => ({ plan: await fetchBlueprint(req.body?.link || await savedBlueprint(req.user.id)) }));
   post('/api/setup/plan', async (req) => { const plan = await savePlan(req.user.id, req.body?.plan || {}); forgetState(); publish(req.user.id, { type: 'settings' }); publish(req.user.id, { type: 'setup' }); return { plan }; });
   post('/api/setup/plan/preview', async (req) => { const { renderSoul, renderRules } = await import('./plan.js'); const p = cleanPlan(req.body?.plan || {}); return { soul: renderSoul(p), rules: renderRules(p) }; });
   get('/api/setup/agent/:file', async (req) => {
