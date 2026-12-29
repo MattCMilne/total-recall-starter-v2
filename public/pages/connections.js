@@ -10,7 +10,7 @@ const nice = (slug) => POPULAR.find(([k]) => k === slug)?.[1] || slug.charAt(0).
 export async function show(main, _id, params) {
   if (params.get('linked')) { toast('Signed in. Press “Try it” to see it work.', { ms: 6000 }); history.replaceState({}, '', '/connections'); }
   const back = params.get('composio');
-  if (back) { toast(back === 'yes' ? 'Signed in to Composio. Now press your first app.' : 'Composio did not finish the sign-in, so nothing was connected. Press “Sign in to Composio” to try again.', { ms: 8000 }); history.replaceState({}, '', '/connections'); }
+  if (back) { toast(back === 'yes' ? 'Signed in to Composio. Your apps are on this page. Press one to add it.' : 'Composio did not finish the sign-in, so nothing was connected. Press “Sign in to Composio” to try again.', { ms: 8000 }); history.replaceState({}, '', '/connections'); }
   const body = h('div');
   const audits = {
     apps: auditBox({ key: 'apps' }, { here: '/connections', words: { title: 'Audit your mail and calendar', passed: 'Your mail and calendar work', go: 'Audit them', text: `Have ${agentName()} write a short mail to your own address in the chat. Press No the first time and OK the second time. Then your app tests it for real: is it your mailbox, does it read what is really there, and did your No hold?` } }),
@@ -31,7 +31,7 @@ export async function show(main, _id, params) {
           c.apps.problem ? h('p.now.bad', c.apps.problem) : null,
           c.apps.list.length ? h('div.rows', c.apps.list.map((a) => line(a.state === 'connected' ? 'ok' : a.state === 'pending' ? 'warn' : 'bad', nice(a.app), { connected: a.who ? `Connected as ${a.who}.` : 'Connected.', pending: 'Waiting for you to finish signing in.', needs_reconnect: 'Signed out. Sign in again.' }[a.state], a.state === 'connected' ? h('button', { onclick: () => location.assign(`/chat?say=${encodeURIComponent(`Try ${nice(a.app)}: look up one real thing in it and tell me what you found, and which account it is.`)}`) }, 'Try it') : link(a.app, a.state === 'pending' ? 'Finish' : 'Sign in')))) : null,
           h('div.row.wrapy', POPULAR.filter(([k]) => !c.apps.list.some((a) => a.app === k)).map(([k, n]) => link(k, n)), h('button', { onclick: otherApp }, 'Another app'), h('button.quiet', { onclick: appsOff }, 'Turn apps off')), c.apps.list.some((a) => ['gmail', 'outlook', 'googlecalendar'].includes(a.app)) ? audits.apps.el : null]
-        : [h('p', 'Email, calendar, files and hundreds more. You sign in once at Composio, with a free account, and it brings you back here. Then you pick your apps. There is no key to copy.'),
+        : [h('p', `Let ${agentName()} use your email, calendar, files and hundreds more. A service called Composio makes the connection. Sign in there or make a free account, and it brings you back here to pick your apps. There is no key to copy.`),
           s?.course ? h('p.note', 'Following the course? This has its own lesson later on. You can skip it for now.') : null,
           doing('button.primary', 'Sign in to Composio', async () => { const r = await api('/api/apps/sign-in', { method: 'POST' }); location.assign(r.url); }, 'Opening Composio…')]),
       c.jobSites.length ? h('section', h('h2', 'Sites your jobs may use'), h('p', 'A job runs while you are away. With your OK it may look things up at these sites by itself, also with something of yours in the address.'),
