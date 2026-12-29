@@ -27,7 +27,7 @@ export async function chooseModel(title, note, use, { current = true } = {}) {
       try { await use(c.slug, c); shut(); } catch (err) { select.disabled = false; select.value = at < 0 ? '' : String(at); fill(says, h('p', err.message)); }
     });
     fill(box, h('p.note', note), h('div.model-row', select, h('button.link', { type: 'button', onclick: () => load(true) }, 'Refresh list')), says,
-      h('details', h('summary', 'Compare models'), h('div.model-compare', list.map((a) => h('section', h('h3', a.name), h('p', a.choices[0]?.pays), a.choices.map((c) => h('div', h('strong', c.label), c.about ? h('p', c.about) : null)))))), connect);
+      h('details', h('summary', 'Compare models'), h('div.model-compare', list.map((a) => h('section', h('h3', a.name), h('p', a.choices[0]?.pays), a.choices.map((c) => h('div', h('strong', c.label), current && c.now ? h('span.note', ' (in use)') : null, c.about ? h('p', c.about) : null)))))), connect);
   };
   await load(false);
 }
