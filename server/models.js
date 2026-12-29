@@ -13,6 +13,8 @@ const FAMILIES = [
 const OLDER = [[new RegExp(`^claude-([a-z]+)-${VERSION}(?:-\\d{8})?$`), 1, 2, 3], [new RegExp(`^gpt-${VERSION}-([a-z]+)(?:-\\d+k)?$`), 3, 1, 2], [new RegExp(`^(grok)-${VERSION}$`), 1, 2, 3]];
 const CLAUDE_PLAN = 'claude-subscription-directsdk-experimental';
 const PAYS = { [CLAUDE_PLAN]: 'Uses your Claude plan and its limits.', 'openai-codex': 'Uses your ChatGPT plan and its limits.', 'xai-oauth': 'Uses your Grok plan and its limits.' };
+const ORDER = ['Claude', 'ChatGPT', 'Grok']; // our pick on top, like on the page where you connect one
+const place = (name) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length);
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 const bare = (id) => String(id || '').replace(/^.*\//, '').replace(/\[1m\]$/, '');
@@ -38,7 +40,7 @@ export const startEffort = (id) => (FAMILIES.some((f) => f.is.test(bare(id))) ? 
 export function choices(accounts, now = {}) {
   // Signing in to Claude shows up as two accounts: your plan, and the same sign-in as if it were a key. You only want the first.
   const plan = accounts.some((a) => a.slug === CLAUDE_PLAN);
-  return accounts.filter((a) => !(plan && a.slug === 'anthropic' && now.provider !== 'anthropic')).map(({ slug, name, models }) => {
+  return accounts.filter((a) => !(plan && a.slug === 'anthropic' && now.provider !== 'anthropic')).sort((a, b) => place(a.name) - place(b.name)).map(({ slug, name, models }) => {
     const pays = PAYS[slug] || `Billed by use on your ${name} key.`;
     const list = FAMILIES.flatMap((f) => { const model = newest(models, f); return model ? ['high', 'max'].filter((e) => f[e]).map((effort) => ({ model, effort, label: modelName(model, effort), about: f[effort], pays })) : []; });
     if (!list.length) list.push(...models.slice(0, 8).map((model) => ({ model, effort: null, label: modelName(model), about: '', pays })));

@@ -16,7 +16,7 @@ const labels = (list) => list.map((a) => [a.name, a.choices.map((c) => c.label)]
 
 test('forty-odd models become a short list with names you can read', () => {
   const list = choices(REAL, { provider: PLAN, model: 'claude-opus-5-6[1m]', effort: 'high' });
-  assert.deepEqual(labels(list), [['ChatGPT', ['Astra 6.3 · High', 'Astra 6.3 · Max', 'Sol 6.2 · High']], ['Claude', ['Opus 5.6 · High', 'Opus 5.6 · Max', 'Fable 5.2 · High', 'Fable 5.2 · Max', 'Sonnet 5.6 · High']]]);
+  assert.deepEqual(labels(list), [['Claude', ['Opus 5.6 · High', 'Opus 5.6 · Max', 'Fable 5.2 · High', 'Fable 5.2 · Max', 'Sonnet 5.6 · High']], ['ChatGPT', ['Astra 6.3 · High', 'Astra 6.3 · Max', 'Sol 6.2 · High']]]);
   assert.deepEqual(list.flatMap((a) => a.choices.filter((c) => c.now).map((c) => c.label)), ['Opus 5.6 · High']);
   assert.ok(list.every((a) => a.choices.every((c) => c.about && c.pays && !/claude-|gpt-|\[1m\]/.test(c.label + c.about + c.pays))));
 });
@@ -25,7 +25,7 @@ test('next month’s model gets on the list by itself, and the old one goes', ()
   assert.deepEqual(labels(choices(later)), [['Claude', ['Opus 6 · High', 'Opus 6 · Max']]]); assert.equal(newestOpus(['claude-opus-5-6', 'claude-opus-5-10']), 'claude-opus-5-10');
 });
 test('what it uses now stays on the list, also when it is old or was never given a strength', () => {
-  const now = (model, effort) => choices(REAL, { provider: PLAN, model, effort })[1].choices.find((c) => c.now);
+  const now = (model, effort) => choices(REAL, { provider: PLAN, model, effort })[0].choices.find((c) => c.now);
   assert.equal(now('claude-opus-4-6').label, 'Opus 4.6'); assert.equal(now('claude-opus-5-6[1m]').label, 'Opus 5.6'); assert.equal(now('claude-opus-5-6[1m]', 'max').label, 'Opus 5.6 · Max');
 });
 test('a Claude key without a plan keeps its place, and so does an account with models nobody here knows', () => {
