@@ -11,7 +11,8 @@ import { meet } from './meeting.js';
 import { saveFile, sendFile, MAX_FILE } from './files.js';
 import { openLive, closeLive, publish, BUILD } from './live.js';
 import { telnyxStatus, verifySignature, handleWebhook, sendText } from './telnyx.js';
-import { appsOn, connectApps, signInApps, signedInApps, disconnectApps, listApps, startLink, runAppTool } from './apps.js';
+import { appsOn, connectApps, signInApps, signedInApps, disconnectApps, listApps, lookAgain, forgetApp, startLink, runAppTool } from './apps.js';
+import { browse, nameOf, logoOf } from './catalog.js';
 import { decide, oneOk, waitingOks, settleOks } from './oks.js';
 import { JOB_SITES, maySites, allowSites, jobSites, takeBack } from './jobsites.js';
 import { searchLibrary, openSource, libraryStats } from './library/search.js';
@@ -454,7 +455,8 @@ app.get('/api/connections', requireUser, wrap(async (req, res) => {
   const on = await appsOn(req.user.id);
   let list = [];
   let problem = null;
-  if (on) { try { list = await listApps(req.user.id); } catch (err) { problem = err.message; } }
+  if (req.query.fresh) lookAgain(req.user.id);
+  if (on) { try { list = (await listApps(req.user.id)).map((a) => ({ ...a, name: nameOf(a.app) })); } catch (err) { problem = err.message; } }
   const tokens = await many(`SELECT id, kind, name, created_at, last_used_at, expires_at FROM access_tokens WHERE user_id = $1 AND kind IN ('mcp','builder','progress') AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now()) ORDER BY created_at DESC`, [req.user.id]);
   res.json({ telnyx: telnyxStatus(), apps: { on, list, problem }, tokens, jobSites: await jobSites(req.user.id), mcpUrl: `${publicUrl(req)}/mcp` });
 }));
@@ -465,6 +467,12 @@ app.post('/api/apps', requireUser, few, wrap(async (req, res) => {
   const r = await restart(req.user.id).catch(() => ({ ok: false })); // so your agent sees its new tools
   res.json({ ok: true, ready: r.ok });
 }));
+app.get('/api/apps/catalog', requireUser, (req, res) => res.json(browse({ q: req.query.q, from: req.query.from })));
+app.get('/api/apps/logo/:app', requireUser, wrap(async (req, res) => {
+  const logo = await logoOf(String(req.params.app)); if (!logo) return res.status(404).end();
+  res.setHeader('Content-Type', logo.type); res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox"); // a drawing, never a page
+  res.setHeader('Cache-Control', 'private, max-age=604800'); res.end(logo.data);
+}));
 app.post('/api/apps/sign-in', requireUser, few, wrap(async (req, res) => res.json(await signInApps(req.user.id, `${publicUrl(req)}/api/apps/signed-in`))));
 // Composio sends you back here. Only the sign-in you started yourself, in this browser, counts.
 app.get('/api/apps/signed-in', wrap(async (req, res) => {
@@ -474,6 +482,7 @@ app.get('/api/apps/signed-in', wrap(async (req, res) => {
   res.redirect('/connections?composio=yes');
 }));
 app.delete('/api/apps', requireUser, few, wrap(async (req, res) => { await disconnectApps(req.user.id); await restart(req.user.id).catch(() => {}); res.json({ ok: true }); }));
+app.delete('/api/apps/seen/:app', requireUser, few, wrap(async (req, res) => { await forgetApp(req.user.id, req.params.app); res.json({ ok: true }); }));
 app.post('/api/apps/link', requireUser, few, wrap(async (req, res) => res.json(await startLink(req.user.id, req.body?.app, `${publicUrl(req)}/connections?linked=1`))));
 
 mountSetup(app, { wrap, requireUser });

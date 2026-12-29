@@ -7,7 +7,7 @@
 // Docs: https://docs.composio.dev/reference/api-reference
 import crypto from 'node:crypto';
 import { q, audit, getKv, setKv } from './db.js';
-import { startSignIn, finishSignIn, keep, meta, hangUp } from './composio.js';
+import { startSignIn, finishSignIn, keep, meta, hangUp, namedApps } from './composio.js';
 import { saveLocked, readLocked } from './secrets.js';
 import { askOwner, waitFor, told } from './oks.js';
 import { saveAudit } from './audit/store.js';
@@ -51,14 +51,15 @@ export async function connectApps(userId, key) {
 export const signInApps = (userId, back) => startSignIn(userId, back);
 export async function signedInApps(userId, answer) {
   await keep(userId, await finishSignIn(userId, answer));
-  hangUp(userId); known.clear(); looked.at = 0;
+  await q(`DELETE FROM kv WHERE user_id = $1 AND key = 'seen_apps'`, [userId]); // it may be another account
+  hangUp(userId); known.clear(); lookAgain(userId);
   await saveAudit(userId, 'apps', null); // another account is another audit
   await audit(userId, 'apps.connect');
 }
 export async function disconnectApps(userId) {
   hangUp(userId); known.clear();
-  await q(`DELETE FROM kv WHERE user_id = $1 AND key = 'apps'`, [userId]);
-  looked.at = 0;
+  await q(`DELETE FROM kv WHERE user_id = $1 AND key IN ('apps', 'seen_apps')`, [userId]);
+  lookAgain(userId);
   await saveAudit(userId, 'apps', null);
   await audit(userId, 'apps.disconnect');
 }
@@ -67,29 +68,48 @@ const stateOf = (i) => (i.is_disabled === true ? 'needs_reconnect' : { ACTIVE: '
 // Composio tells about an app only when you name it: the ones on the Connections page, and whatever else you signed in to here.
 const USUAL = ['gmail', 'googlecalendar', 'googledrive', 'googlesheets', 'googledocs', 'outlook', 'slack', 'notion', 'hubspot', 'quickbooks', 'stripe'];
 const live = (x) => /^active$/i.test(x.status || '');
+const named = new Map(); // what Composio itself says you are signed in to, kept for five minutes
+/** Looks again right away, for the Refresh button. */
+export const lookAgain = (userId) => { named.delete(userId); looked.at = 0; };
 async function signedInTo(userId) {
-  const names = [...new Set([...USUAL, ...((await getKv(userId, 'more_apps')) || [])])];
-  const r = (await meta(userId, 'COMPOSIO_MANAGE_CONNECTIONS', { toolkits: names.map((name) => ({ name, action: 'list' })) })).results || {};
-  return Object.entries(r).flatMap(([app, x]) => {
-    const all = x?.accounts || []; if (!all.length) return []; // never signed in there
+  if (!(Date.now() - named.get(userId)?.at < 300_000)) named.set(userId, { at: Date.now(), list: await namedApps(userId) });
+  const names = [...new Set([...USUAL, ...((await getKv(userId, 'more_apps')) || []), ...named.get(userId).list, ...Object.keys((await getKv(userId, 'seen_apps')) || {})])];
+  const parts = []; for (let i = 0; i < names.length; i += 30) parts.push(names.slice(i, i + 30));
+  const r = Object.assign({}, ...(await Promise.all(parts.map((p) => meta(userId, 'COMPOSIO_MANAGE_CONNECTIONS', { toolkits: p.map((name) => ({ name, action: 'list' })) })))).map((x) => x.results || {}));
+  // Composio leaves a sign-in that stopped working off its list. This app remembers what worked, so it can tell you.
+  const seen = (await getKv(userId, 'seen_apps')) || {}; const now = { ...seen };
+  const out = Object.entries(r).flatMap(([app, x]) => {
+    const all = x?.accounts || [];
+    if (!all.length) { const who = seen[app.toLowerCase()]; return who === undefined ? [] : [{ id: null, app: app.toLowerCase(), state: 'needs_reconnect', who: who || null, updatedAt: null, accounts: [{ state: 'needs_reconnect', who: who || null }] }]; }
     const best = all.find((y) => live(y) && y.is_default) || all.find(live);
-    return [{ id: best?.id || all[0].id, app: app.toLowerCase(), state: best ? 'connected' : all.some((y) => /^initi/i.test(y.status || '')) ? 'pending' : 'needs_reconnect', who: best?.user_info?.email || best?.alias || null, updatedAt: null }];
+    return [{ id: best?.id || all[0].id, app: app.toLowerCase(), state: best ? 'connected' : all.some((y) => /^initi/i.test(y.status || '')) ? 'pending' : 'needs_reconnect', who: best?.user_info?.email || best?.alias || null, updatedAt: null,
+      accounts: all.map((y) => ({ state: live(y) ? 'connected' : /^initi/i.test(y.status || '') ? 'pending' : 'needs_reconnect', who: y.user_info?.email || y.alias || null })) }];
   });
+  for (const a of out) if (a.state === 'connected') now[a.app] = a.who || '';
+  if (JSON.stringify(now) !== JSON.stringify(seen)) await setKv(userId, 'seen_apps', now);
+  return out;
 }
-/** One line per app. A working sign-in wins over an old broken one. */
+/** You took the app away at Composio on purpose, so it stops saying that it needs you. */
+export async function forgetApp(userId, app) {
+  const { [String(app)]: _gone, ...rest } = (await getKv(userId, 'seen_apps')) || {};
+  await setKv(userId, 'seen_apps', rest); lookAgain(userId);
+}
+const fresh = (r) => Date.now() - new Date(r.updatedAt || 0) < 3600_000;
+/** One line per app, with every account in it. A working sign-in wins over an old broken one. */
 export async function listApps(userId) {
   const a = await need(userId);
   if (a.signedIn) return signedInTo(userId);
   const json = await call(a.key, 'GET', `/api/v3.1/connected_accounts?${new URLSearchParams({ limit: '100', user_ids: a.user })}`);
   const best = { connected: 0, pending: 1, needs_reconnect: 2 };
-  const byApp = new Map();
+  const byApp = new Map(); const every = new Map();
   for (const i of json.items || []) {
     const row = { id: i.id, app: String(i.toolkit?.slug || 'unknown').toLowerCase(), state: stateOf(i), updatedAt: i.updated_at || i.created_at || null };
+    if (row.state !== 'pending' || fresh(row)) every.set(row.app, [...(every.get(row.app) || []), { state: row.state, who: i.alias || null }]);
     const old = byApp.get(row.app);
     if (!old || best[row.state] < best[old.state]) byApp.set(row.app, row);
   }
   // A sign-in that was started and never finished is not worth a line after an hour.
-  return [...byApp.values()].filter((r) => r.state !== 'pending' || Date.now() - new Date(r.updatedAt || 0) < 3600_000);
+  return [...byApp.values()].filter((r) => r.state !== 'pending' || fresh(r)).map((r) => ({ ...r, accounts: every.get(r.app) || [] }));
 }
 
 let looked = { at: 0, user: null, out: null };

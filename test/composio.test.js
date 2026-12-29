@@ -30,6 +30,28 @@ test('many questions at once renew it one time, because a refresh token works on
   const all = await Promise.all(Array.from({ length: 6 }, () => apps())); assert.ok(all.every((a) => !a.problem && a.list.length === 1), JSON.stringify(all.map((a) => a.problem))); assert.equal(t.connect.asked.length, n + 1);
   t.connect.access = 'thrown-away'; assert.equal((await apps()).problem, null, 'refused at the door: it renews and asks again');
 });
+test('every account shows, also of an app you added at Composio itself', opts, async () => {
+  const before = t.connect.apps; t.connect.apps = { ...before, beehiiv: [{ id: 'b1', status: 'EXPIRED' }], paypal: [{ id: 'p1', status: 'ACTIVE', alias: 'shop' }, { id: 'p2', status: 'FAILED' }] };
+  const { list, problem } = (await t.api('GET', '/api/connections?fresh=1')).json.apps; assert.equal(problem, null);
+  assert.deepEqual(list.map((a) => [a.app, a.name, a.state, a.accounts.map((x) => x.state).join()]).sort(), [['beehiiv', 'Beehiiv', 'needs_reconnect', 'needs_reconnect'], ['gmail', 'Gmail', 'connected', 'connected'], ['paypal', 'Paypal', 'connected', 'connected,needs_reconnect']]);
+  const n = t.connect.listed; await apps(); assert.equal(t.connect.listed, n, 'it does not ask that every time');
+  if (canShow) {
+    const s = screen(t); await s.open('/connections'); await s.until((x) => /Needs attention/.test(x) && /Browse all apps/.test(x), 'the cards'); const page = s.text();
+    assert.match(page, /1 account connected · 1 needs attention/); assert.match(page, /No active accounts · 1 needs attention/); assert.match(page, /60 of 2,\d\d\d/); assert.ok(!s.has('Another app'));
+    s.all('button.app-card').find((b) => /Beehiiv/.test(b.textContent)).click(); await s.until((x) => /Signed out/.test(x)); assert.ok(s.has('Sign in again')); assert.ok(!s.has('Try it'));
+    s.one('input.search').value = 'highlevel'; s.one('input.search').fire('input'); await s.until((x) => /Search results/.test(x) && /HighLevel MCP/.test(x), 'what you searched for'); assert.doesNotMatch(s.text(), /Needs attention/);
+  }
+  // Composio stops naming a sign-in that broke. You still hear about it, until you say you don't use it.
+  t.connect.apps = before; const later = (await t.api('GET', '/api/connections?fresh=1')).json.apps.list; assert.deepEqual(later.map((a) => [a.app, a.state]).sort(), [['gmail', 'connected'], ['paypal', 'needs_reconnect']]); assert.equal(later.find((a) => a.app === 'paypal').who, 'shop');
+  await t.api('DELETE', '/api/apps/seen/paypal'); assert.deepEqual((await apps()).list.map((a) => a.app), ['gmail']);
+});
+test('the list of all apps is for you alone, and a logo is only ever a picture from here', opts, async () => {
+  for (const path of ['/api/apps/catalog', '/api/apps/logo/gmail']) assert.equal((await fetch(t.base + path)).status, 401, path);
+  const first = (await t.api('GET', '/api/apps/catalog')).json; assert.equal(first.apps.length, 60); assert.ok(first.total > 2000); const second = (await t.api('GET', `/api/apps/catalog?from=${first.next}`)).json; assert.ok(!second.apps.some((a) => first.apps.some((b) => b.slug === a.slug)));
+  assert.match((await t.api('GET', '/api/apps/catalog?q=Google%20Cal')).json.apps[0].name, /^Google Calendar/); assert.equal((await t.api('GET', '/api/apps/catalog?q=zzzzzz')).json.total, 0);
+  const get = (app) => fetch(`${t.base}/api/apps/logo/${app}`, { headers: { cookie: t.api.cookie() } }); const logo = await get('slack'); assert.equal(logo.headers.get('content-type'), 'image/svg+xml'); assert.match(logo.headers.get('content-security-policy'), /default-src 'none'.*sandbox/);
+  assert.equal((await get('notion')).status, 404, 'a page instead of a picture'); assert.equal((await get('..%2Fmcp')).status, 404); assert.ok(!t.connect.logos.some((x) => /mcp/.test(x)));
+});
 test('looking runs, sending waits, No sends nothing and OK sends it once, from the account you read', opts, async () => {
   const found = await t.tool('app_find', { app: 'gmail', task: 'send a mail' }, '/mcp/apps'); assert.equal(found.tools.find((x) => x.tool === 'GMAIL_SEND_EMAIL').owner_must_ok, true); assert.ok(!found.tools.some((x) => x.tool === 'GMAIL_SEND_DRAFT'));
   assert.equal((await t.tool('app_use', { tool: 'GMAIL_FETCH_EMAILS', input: { query: 'x' } }, '/mcp/apps')).done, true); assert.equal(t.connect.ran.length, 1);

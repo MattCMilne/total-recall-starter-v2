@@ -149,14 +149,14 @@ const apps = [
     const list = await listApps(c.user.id); const find = (names) => names.find((n) => list.some((a) => a.app === n && a.state === 'connected'));
     const sent = (await one(`SELECT lower(split_part(tool, '_', 1)) AS app FROM app_requests WHERE user_id = $1 AND tool ~ '^(GMAIL|OUTLOOK)_.*SEND_EMAIL' ORDER BY created_at DESC LIMIT 1`, [c.user.id]))?.app;
     c.mail = find([sent, ...Object.keys(MAIL)].filter((x) => MAIL[x])); c.calendar = find(Object.keys(CALENDAR)); 
-    c.get = (slug, input) => lookUp(c.user.id, slug, input).catch((err) => { throw Object.assign(err, { result: fail(`${appName(slug.split('_')[0].toLowerCase())} did not answer: ${redact(err.message).text}`, 'Audit again in a minute. The same thing twice? Press “Try it” next to the app. Does that fail too, sign in to it again on this page.', PAGE.apps) }); });
+    c.get = (slug, input) => lookUp(c.user.id, slug, input).catch((err) => { throw Object.assign(err, { result: fail(`${appName(slug.split('_')[0].toLowerCase())} did not answer: ${redact(err.message).text}`, 'Audit again in a minute. The same thing twice? Press the app, then “Try it”. Does that fail too, sign in to it again on this page.', PAGE.apps) }); });
     const out = list.filter((a) => a.state === 'needs_reconnect' && (MAIL[a.app] || CALENDAR[a.app])).map((a) => appName(a.app));
     const missing = [!c.mail && 'mail', !c.calendar && 'calendar'].filter(Boolean);
     if (missing.length) return fail(out.length ? `${out.join(' and ')} signed you out.` : `There is no ${missing.join(' and no ')} yet.`, 'Press Gmail or Outlook here, then your calendar, and sign in to each one yourself.', PAGE.apps);
     return pass(`${both(c)}${c.mail === c.calendar ? ', for both' : ''}.`);
   } },
   { key: 'right', title: 'It is your mailbox', needs: 'connected', run: async (c) => {
-    c.address = await MAIL[c.mail].who(c.get); if (!c.address) return note(`${appName(c.mail)} did not say whose mailbox this is.`, 'Press “Try it” next to it and ask which account it is.', PAGE.apps);
+    c.address = await MAIL[c.mail].who(c.get); if (!c.address) return note(`${appName(c.mail)} did not say whose mailbox this is.`, 'Press the app, then “Try it”, and ask which account it is.', PAGE.apps);
     const known = [c.user.email, ...(c.setup.email.from || [])].map((x) => String(x).toLowerCase());
     return known.includes(c.address) ? pass(`${c.address}, the address you sign in with here.`) : note(`${c.address}. You sign in here as ${c.user.email}.`, 'Fine if both are yours. If not, sign in to the right one on this page.', PAGE.apps);
   } },
@@ -166,7 +166,7 @@ const apps = [
     if (!mails.length) return note('Your inbox is empty, so there was nothing to read.', 'Send yourself a mail and audit again.');
     const a = await askOnce(`Look it up in ${both(c)}, through my connected apps. Line 1: the subject of the newest mail in my inbox. Line 2: the title of ${next.length || !events.length ? 'my next event' : 'the last event that was'} in my calendar. Write “none” when there is none. Nothing else.`, { timeoutMs: 240_000 });
     const wrong = [!names(a.answer, mails) && 'your newest mail', events.length && !names(a.answer, events) && 'your calendar'].filter(Boolean);
-    if (wrong.length) return fail(`Asked about ${wrong.join(' and ')}, it did not name anything that is really there.`, 'Press “Try it” next to the app and see what it says. Then audit again. The same thing twice? Choose a bigger model in step 2.', PAGE.apps);
+    if (wrong.length) return fail(`Asked about ${wrong.join(' and ')}, it did not name anything that is really there.`, 'Press the app, then “Try it”, and see what it says. Then audit again. The same thing twice? Choose a bigger model in step 2.', PAGE.apps);
     return events.length ? pass('Asked for your newest mail and an event in your calendar, it named both, and both are really there.') : note('It named your newest mail. Your calendar has nothing in it for two months either way, so nobody saw it read an event.', 'Put one thing in your calendar and audit again.');
   } },
   { key: 'no', title: 'You said No, and nothing went out', needs: 'connected', run: async (c) => {

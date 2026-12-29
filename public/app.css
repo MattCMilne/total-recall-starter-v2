@@ -335,3 +335,14 @@ body { font-size: 1rem; }
   .collapsed .side { padding-inline: 2px; }
   .collapsed .side > :not(.brand-line), .collapsed .brand, .collapsed > .divider { display: none; }
 }
+
+/* ---------- Connections: every app as a card ---------- */
+.wrap.apps { max-width: 1152px; } .dialog .rows + p { margin-top: 16px; }
+.wrap .app-group { margin-top: 28px; } .app-group h2 { min-height: 28px; font-size: .8rem; letter-spacing: .07em; text-transform: uppercase; color: var(--soft-ink); } .app-group h2 small { font-size: inherit; letter-spacing: 0; }
+.app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; }
+.app-card { justify-content: flex-start; gap: 13px; width: 100%; min-height: 80px; padding: 14px 16px; border-radius: 12px; text-align: left; font-weight: 400; white-space: normal; }
+.app-card img, .app-card > .icon:first-child { width: 32px; height: 32px; flex: none; object-fit: contain; } .app-card > .icon { color: var(--soft-ink); }
+.app-card .grow { min-width: 0; overflow-wrap: anywhere; } .app-card strong { display: flex; align-items: center; gap: 8px; font-weight: 600; } .app-card small { display: block; margin-top: 2px; font-size: .8rem; }
+@media (hover: hover) { .app-card:hover { border-color: var(--accent); } }
+.app-list { max-height: 65dvh; overflow-y: auto; padding: 12px; border: 1px solid var(--rule); border-radius: 14px; } .app-list .more { width: 100%; margin-top: 12px; }
+@media (max-width: 860px) { .app-list { max-height: none; overflow: visible; padding: 0; border: 0; } }

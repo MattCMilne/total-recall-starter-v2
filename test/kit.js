@@ -136,6 +136,7 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
   t.connect = { access: 'none', refresh: 'none', ttl: 300, asked: [], ran: [], back: null, challenge: null, turn: 0, apps: { gmail: [{ id: 'gmail_one', status: 'ACTIVE', is_default: true, user_info: { email: OWNER.email } }] } };
   const connect = await listen(async (req, res) => {
     const c = t.connect; const raw = (await read(req)).toString(); const path = new URL(req.url, 'http://x').pathname; const home = `http://${req.headers.host}`;
+    if (path.startsWith('/logo/')) { (c.logos ||= []).push(path.slice(6)); if (path === '/logo/notion') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end('<script>1</script>'); } res.writeHead(200, { 'content-type': 'image/svg+xml' }); return res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#1D9BF0"/></svg>'); }
     if (path === '/.well-known/oauth-authorization-server') return json(res, 200, { authorization_endpoint: `${home}/authorize`, token_endpoint: `${home}/token`, registration_endpoint: `${home}/register` });
     if (path === '/register') { c.back = JSON.parse(raw).redirect_uris; return json(res, 201, { client_id: 'client-1' }); }
     if (path === '/token') {
@@ -148,6 +149,7 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     if (req.headers.authorization !== `Bearer ${c.access}`) return json(res, 401, {});
     const b = JSON.parse(raw); if (b.method === 'initialize') { res.setHeader('mcp-session-id', 's1'); return json(res, 200, { jsonrpc: '2.0', id: b.id, result: { protocolVersion: '2025-06-18' } }); }
     if (b.id === undefined) { res.writeHead(202); return res.end(); }
+    if (b.method === 'tools/list') { c.listed = (c.listed || 0) + 1; return json(res, 200, { jsonrpc: '2.0', id: b.id, result: { tools: [{ name: 'COMPOSIO_SEARCH_TOOLS', description: `Finds tools.\n- User has manually connected the apps: ${Object.keys(c.apps).join(', ')}. Prefer these apps when intent is unclear.` }] } }); }
     const a = b.params.arguments; const tools = Object.fromEntries(TOOLS.map((x) => [x.slug, { toolkit: 'GMAIL', tool_slug: x.slug, description: x.name, input_schema: x.input_parameters }])); let data = {};
     if (b.params.name === 'COMPOSIO_MANAGE_CONNECTIONS') data = { results: Object.fromEntries(a.toolkits.map((x) => [x.name, x.action === 'add' ? { status: 'initiated', redirect_url: `https://connect.composio.dev/link/${x.name}` } : { status: c.apps[x.name] ? 'active' : 'initiated', accounts: c.apps[x.name] || [] }])) };
     if (b.params.name === 'COMPOSIO_SEARCH_TOOLS') data = { tool_schemas: tools };
@@ -175,7 +177,7 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
   // Nothing from your own shell gets in, except what Node and Postgres need.
   const mine = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG', 'NODE_EXTRA_CA_CERTS'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
   const all = { ...mine, PORT: port, DATABASE_URL: DB, DATABASE_SSL: process.env.TEST_DATABASE_SSL || 'off', DATABASE_SCHEMA: schema, EMBEDDINGS: 'off', AGENT_KEY, HERMES_API_URL: at(agent), HERMES_API_KEY: 'k', HERMES_ADMIN_URL: admin ? at(door) : '', HERMES_ADMIN_TOKEN: admin ? 'door-token' : '',
-    OWNER_EMAIL: OWNER.email, OWNER_PASSWORD: OWNER.password, COMPOSIO_API_URL: at(composio), COMPOSIO_MCP_URL: `${at(connect)}/mcp`, COMPOSIO_API_KEY: 'ak_test_key_123456', COMPOSIO_USER_ID: 'owner', AGENTMAIL_API_URL: at(post), TELEGRAM_API_URL: at(door), PHOTON_DASHBOARD_HOST: at(door), PHOTON_SPECTRUM_HOST: at(door), DATABASE_DISK_GB: '100', ...env };
+    OWNER_EMAIL: OWNER.email, OWNER_PASSWORD: OWNER.password, COMPOSIO_API_URL: at(composio), COMPOSIO_MCP_URL: `${at(connect)}/mcp`, COMPOSIO_CATALOG_URL: `${at(connect)}/none`, COMPOSIO_LOGO_URL: `${at(connect)}/logo/`, COMPOSIO_API_KEY: 'ak_test_key_123456', COMPOSIO_USER_ID: 'owner', AGENTMAIL_API_URL: at(post), TELEGRAM_API_URL: at(door), PHOTON_DASHBOARD_HOST: at(door), PHOTON_SPECTRUM_HOST: at(door), DATABASE_DISK_GB: '100', ...env };
   let app;
   t.start = async () => {
     app = spawn(process.execPath, ['server/index.js'], { env: all }); t.pid = app.pid; app.stdout.on('data', (d) => { t.log += d; }); app.stderr.on('data', (d) => { t.log += d; });

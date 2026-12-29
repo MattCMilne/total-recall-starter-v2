@@ -109,4 +109,13 @@ export async function meta(userId, tool, args, ms = 30000) {
     return json.data ?? json;
   }
 }
+/** The apps you are signed in to there, also ones you added at Composio itself. It says so only in the words of its search tool, so this is a hint: no names, no harm. */
+export async function namedApps(userId) {
+  try {
+    const token = await access(userId); const line = lines.get(userId) || await dial(userId, token); if (!line) return [];
+    const r = await post(token, line, { jsonrpc: '2.0', id: ++n, method: 'tools/list', params: {} }, 20000);
+    const about = (r.out?.result?.tools || []).find((t) => t.name === 'COMPOSIO_SEARCH_TOOLS')?.description || '';
+    return (/connected the apps:\s*([a-z0-9_,\s-]+)/i.exec(about)?.[1] || '').split(',').map((x) => x.trim().toLowerCase()).filter((x) => /^[a-z0-9_-]{1,80}$/.test(x)).slice(0, 100);
+  } catch { return []; }
+}
 export const hangUp = (userId) => { lines.delete(userId); };
