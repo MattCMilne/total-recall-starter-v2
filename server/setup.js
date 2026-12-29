@@ -84,11 +84,8 @@ export async function skipStep(userId, step, skip = true) {
 }
 
 // ---------- the brain ----------
-const ACCOUNTS = {
-  anthropic: { env: 'ANTHROPIC_API_KEY', name: 'Claude', looks: /^sk-ant-/ },
-  openrouter: { env: 'OPENROUTER_API_KEY', name: 'OpenRouter', looks: /^sk-or-/ },
-  'openai-api': { env: 'OPENAI_API_KEY', name: 'OpenAI', looks: /^sk-(?!ant-|or-)/ },
-};
+/** Names for an account somebody connected with a key before. The app itself only offers the three sign-ins below. */
+const KEY_NAMES = { anthropic: 'Claude', openrouter: 'OpenRouter', 'openai-api': 'OpenAI' };
 
 /** Accounts you connect with your normal sign-in and a short code. They use your plan and its limits, not a key. */
 const SIGN_INS = { claude: { slug: 'claude-subscription-directsdk-experimental', name: 'Claude' }, chatgpt: { slug: 'openai-codex', name: 'ChatGPT' }, grok: { slug: 'xai-oauth', name: 'Grok' } };
@@ -97,14 +94,17 @@ const signInName = (slug) => Object.values(SIGN_INS).find((x) => x.slug === slug
 /** Every model the connected accounts offer. What you choose from is shorter: models.js. */
 export async function brainOptions(refresh = false) {
   const r = await agent.modelOptions(refresh);
-  return (r.providers || []).filter((p) => p.models?.length && p.slug !== 'moa').map((p) => ({ slug: p.slug, name: signInName(p.slug) || ACCOUNTS[p.slug]?.name || p.name || p.slug, models: p.models.map((x) => (typeof x === 'string' ? x : x.id || x.name)).filter(Boolean).slice(0, 60) }));
+  return (r.providers || []).filter((p) => p.models?.length && p.slug !== 'moa').map((p) => ({ slug: p.slug, name: signInName(p.slug) || KEY_NAMES[p.slug] || p.name || p.slug, models: p.models.map((x) => (typeof x === 'string' ? x : x.id || x.name)).filter(Boolean).slice(0, 60) }));
 }
 
 /** Claude starts on the newest Opus. Hermes itself would start on a smaller model, and most people never notice. */
-async function useAccount(userId, provider, by) {
+async function startModel(provider) {
   const opus = provider === SIGN_INS.claude.slug ? newestOpus((await brainOptions(true).catch(() => [])).find((p) => p.slug === provider)?.models || []) : '';
-  const model = opus || await agent.recommendedModel(provider);
-  if (!model) throw bad('The account is connected, but it offers no models. Check that it is active and has credit.', 409);
+  return opus || agent.recommendedModel(provider);
+}
+async function useAccount(userId, provider, by) {
+  const model = await startModel(provider);
+  if (!model) throw bad('The account is connected, but it offers no models. Check that your plan is active.', 409);
   return chooseBrain(userId, provider, model, { by, effort: startEffort(model) });
 }
 export async function chooseBrain(userId, provider, model, { by = 'owner', effort = null } = {}) {
@@ -140,18 +140,6 @@ function plainError(m) {
   return String(m).slice(0, 300);
 }
 
-export async function connectKey(userId, provider, key, by = 'owner') {
-  const a = ACCOUNTS[provider];
-  const v = String(key || '').trim();
-  if (!a) throw bad('Choose Claude, OpenAI or OpenRouter.');
-  if (!a.looks.test(v) || /\s/.test(v)) throw bad(`That does not look like ${/^[AO]/.test(a.name) ? 'an' : 'a'} ${a.name} key. Copy the whole key again.`);
-  const check = await agent.checkKey(a.env, v).catch(() => ({ ok: true }));
-  if (check.reachable && !check.ok) throw bad(check.message || 'That key was refused. Check it and try again.');
-  await agent.setEnv(a.env, v);
-  const current = (await agentState({ fresh: true })).model;
-  if (current?.model && current.provider !== provider) return { connected: true, brain: null }; // a second account: keep the first one as it is
-  return { connected: true, brain: await useAccount(userId, provider, by) };
-}
 export async function pollSignIn(userId, who, id) {
   const { slug } = SIGN_INS[who];
   const r = await agent.pollSignIn(slug, id);
@@ -164,7 +152,9 @@ export async function pollSignIn(userId, who, id) {
 }
 export async function setBackupBrain(userId, provider, model, effort = null) {
   if (effort && !EFFORTS.includes(effort)) throw bad('Choose one from the list.');
-  if (provider && !model) model = await agent.recommendedModel(provider);
+  if (provider && !signInName(provider)) throw bad('Choose Claude, ChatGPT or Grok.');
+  if (provider && !model) { model = await startModel(provider); effort ||= startEffort(model); }
+  if (provider && !model) throw bad('The account is connected, but it offers no models. Check that your plan is active.', 409);
   const main = (await agentState()).model?.model;
   if (provider && effort && model !== main) await agent.setEffort(model, effort);
   if (provider) await agent.patchConfig({ fallback_providers: [{ provider, model }] });
@@ -290,7 +280,6 @@ export function mountSetup(app, { wrap, requireUser }) {
   post('/api/setup/skip', async (req) => { await skipStep(req.user.id, String(req.body?.step || '').slice(0, 20), req.body?.skip !== false); return setupStatus(req.user); });
 
   get('/api/setup/brain/options', async (req) => { const [all, s] = await Promise.all([brainOptions(req.query.refresh === '1'), agentState()]); return choices(all, s.model || {}); });
-  post('/api/setup/brain/key', (req) => connectKey(req.user.id, req.body?.provider, req.body?.key));
   post('/api/setup/brain/:who(claude|chatgpt|grok)', async (req) => { const r = await agent.startSignIn(SIGN_INS[req.params.who].slug); return { id: r.session_id, code: r.user_code || null, url: r.verification_url || r.auth_url || r.url, expiresIn: r.expires_in || 900 }; });
   get('/api/setup/brain/:who(claude|chatgpt|grok)/:id', (req) => pollSignIn(req.user.id, req.params.who, req.params.id));
   post('/api/setup/brain/claude/:id/code', async (req) => { const code = String(req.body?.code || '').trim(); if (!code || code.length > 2000 || /\s/.test(code)) throw bad('Copy the whole code from the Claude page and paste it here.'); await agent.submitSignIn(SIGN_INS.claude.slug, req.params.id, code); return { ok: true }; });

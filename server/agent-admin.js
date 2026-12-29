@@ -127,7 +127,6 @@ export const pollSignIn = (provider, id) => admin('GET', `/api/providers/oauth/$
 export const submitSignIn = (provider, id, code) => admin('POST', `/api/providers/oauth/${encodeURIComponent(provider)}/submit`, { session_id: id, code }, { timeoutMs: 30000 });
 export const setEnv = (key, value, extra = {}) => admin('PUT', '/api/env', { key, value, ...extra }, { timeoutMs: 40000 });
 export const removeEnv = (key) => admin('DELETE', '/api/env', { key }).catch((err) => { if (err.status !== 404) throw err; });
-export const checkKey = (key, value) => admin('POST', '/api/providers/validate', { key, value }, { timeoutMs: 20000 });
 export const getConfig = () => admin('GET', '/api/config');
 /** Changes only what you pass. Everything else in the agent's settings stays as it is. */
 export const patchConfig = (config, unset = []) => admin('PUT', '/api/config', { config, unset });

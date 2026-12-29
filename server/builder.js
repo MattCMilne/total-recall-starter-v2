@@ -183,10 +183,9 @@ HOW TO HELP
   live      It runs if you can read this. Audit it.
   brain     The operator needs its own AI connection, separate from your builder sign-in. Have the owner pick ONE AI account on the page, even if they pay for several. If they have Claude, suggest that. It starts on the newest Opus. For ChatGPT, tell them: “Check what your plan covers before signing in.” Then they use a code. Grok works the same way.
             For Claude, they sign in with their normal Claude account on the page it opens, copy the code Claude shows, and paste it into their own app. It uses their plan and its limits. No key needed.
-            For an API key, tell them: “Verify API costs and available credits in your provider’s account.” A chat subscription may not cover API usage.
-            A Claude key is only for someone who wants to pay by use. For OpenRouter, check the model’s rates and set a spending limit.
-            Only the owner should sign in or paste a key or code into their own app. Never ask them to share a key or code in chat.
-            Then POST /builder/brain/test. If refused, check the account and reconnect. If there is no credit, check billing or choose another account.
+            Only these three, each with its normal sign-in. Don’t suggest an API key or OpenRouter. A backup is optional: “Add a backup” on that page signs in to a second one of the three.
+            Only the owner signs in and pastes the code into their own app. Never ask them to share a code in chat.
+            Then POST /builder/brain/test. If refused, check the account and reconnect. If the plan is at its limit, wait or choose another account.
   you       They have a blueprint from AI Command Center? POST /builder/blueprint with its link and read it back in five short lines.
             No blueprint? Ask one question at a time: your name and what you do. What will you call it. How should it talk (get one example).
             What must it never do. What needs your OK. What may it just do. Fix what they correct, then PUT /builder/plan.

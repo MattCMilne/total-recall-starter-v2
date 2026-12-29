@@ -8,7 +8,7 @@ import { chooseModel, switchModel } from './model.js';
 
 const WHY = {
   live: 'Railway hosts your app, agent and database. AI Command Center has your interview, blueprint and lessons. It tracks progress once you connect your app.',
-  brain: 'Connect the AI your operator will use. This is separate from signing in to your builder. Claude, ChatGPT and Grok connect with your normal sign-in. A key is billed by how much you use it.',
+  brain: 'Connect the AI your operator will use. This is separate from signing in to your builder. Claude, ChatGPT and Grok connect with your normal sign-in.',
   you: 'A name, a voice and your rules. This is what makes it yours instead of another chatbot.',
   hello: 'Try it the way you will really use it.',
   phone: 'Text it like you text anyone. It texts you back, and your morning brief lands there too.',
@@ -85,16 +85,16 @@ const STEPS = {
   // ---------- 2 ----------
   brain(el, c) {
     let timer = null;
+    const NAMES = { claude: 'Claude', chatgpt: 'ChatGPT', grok: 'Grok' }; const SLUGS = { claude: 'claude-subscription-directsdk-experimental', chatgpt: 'openai-codex', grok: 'xai-oauth' };
     const draw = () => {
       const b = c.s.brain;
       const choose = h('div.choices',
         h('button.choice', { onclick: () => signIn('claude') }, h('strong', 'I pay for Claude (our pick)'), h('span', 'Connects with your normal sign-in. It starts on the newest Opus and uses your plan, which has limits.')),
         h('button.choice', { onclick: () => signIn('chatgpt') }, h('strong', 'I pay for ChatGPT'), h('span', 'Check what your plan covers before signing in. Then use a code to connect.')),
-        h('button.choice', { onclick: () => signIn('grok') }, h('strong', 'I pay for Grok'), h('span', 'Connects with your normal sign-in. Better as a second AI than as your main one.')),
-        h('button.choice', { onclick: () => key('openrouter') }, h('strong', 'Neither, or I want to choose'), h('span', 'Check your model’s rates and set a spending limit on your OpenRouter key.')));
+        h('button.choice', { onclick: () => signIn('grok') }, h('strong', 'I pay for Grok'), h('span', 'Connects with your normal sign-in. Better as a second AI than as your main one.')));
       // An account that doesn't answer gets its way back right here, not in a list further down.
-      const who = { 'claude-subscription-directsdk-experimental': 'claude', 'openai-codex': 'chatgpt', 'xai-oauth': 'grok' }[b.provider];
-      const again = who && b.test && !b.test.ok ? h('div.row', h('button.primary', { onclick: () => signIn(who) }, `Sign in to ${{ claude: 'Claude', chatgpt: 'ChatGPT', grok: 'Grok' }[who]} again`)) : null;
+      const who = Object.keys(SLUGS).find((x) => SLUGS[x] === b.provider);
+      const again = who && b.test && !b.test.ok ? h('div.row', h('button.primary', { onclick: () => signIn(who) }, `Sign in to ${NAMES[who]} again`)) : null;
       if (!b.model) return fill(el, h('h2', 'Pick one'), h('p', 'You only need one, even if you pay for all of them. If you have Claude, we suggest that. You can add another later.'), choose);
       fill(el, h('div.result', h(`i.dot.${b.test?.ok ? 'ok' : b.test ? 'bad' : 'warn'}`), h('div.grow', h('strong', b.label || b.model), h('small', b.test?.ok ? `Answered in ${(b.test.ms / 1000).toFixed(1)} seconds, ${when(b.test.at)}.` : b.test?.error || 'Not tested yet.')),
         doing('button', 'Test', async () => { const r = await api('/api/setup/brain/test', { method: 'POST' }); toast(r.ok ? 'It answers' : r.error, { ms: 5000 }); await c.refresh(); draw(); }, 'Asking it…'), h('button', { onclick: pick }, 'Change model')), again,
@@ -102,8 +102,8 @@ const STEPS = {
       h('div.row', b.backup ? doing('button', 'Remove the backup', async () => { await api('/api/setup/brain/backup', { body: { provider: null } }); await c.refresh(); draw(); }, 'Removing…') : null, h('button', { onclick: () => addBackup(b) }, b.backup ? 'Change it' : 'Add a backup')),
       h('details', h('summary', 'Connect another account'), h('p.note', 'Optional. One is enough to go on with the next step.'), choose));
     };
-    async function signIn(who) {
-      const name = { claude: 'Claude', chatgpt: 'ChatGPT', grok: 'Grok' }[who]; let page = null; const said = h('p.note');
+    async function signIn(who, backup = false) {
+      const name = NAMES[who]; let page = null; const said = h('p.note');
       const box = h('div'); const shut = dialog(`Sign in with ${name}`, box);
       fill(box, h('p.note', who === 'claude' ? 'Getting your sign-in page…' : 'Getting your code…'));
       try {
@@ -115,10 +115,11 @@ const STEPS = {
           const p = await api(`/api/setup/brain/${who}/${r.id}`).catch((err) => ({ status: 'error', error: err.message }));
           if (p.status === 'waiting') { if (who === 'claude') { if (p.url && !page) { page = p.url; claudePage(box, r.id, page, said); } said.textContent = p.note || ''; } return; }
           clearInterval(timer);
-          if (p.status !== 'done') { fill(box, h('p', p.error || 'That did not finish. Start again.'), h('div.row', h('button.primary', { onclick: () => { shut(); signIn(who); } }, 'Try again'))); return; }
+          if (p.status !== 'done') { fill(box, h('p', p.error || 'That did not finish. Start again.'), h('div.row', h('button.primary', { onclick: () => { shut(); signIn(who, backup); } }, 'Try again'))); return; }
+          if (backup) { fill(box, h('p.note', h('i.dot.live'), `${name} is connected. Making it your backup…`)); try { await useAsBackup(who); shut(); } catch (err) { fill(box, h('p', err.message), h('p.note', 'You are signed in. Close this and press “Add a backup” again.')); } return; }
           shut(); toast(p.brain?.ok === false ? p.brain.error : `${name} is connected`, { ms: 5000 }); await c.refresh(); draw();
         }, 3000);
-      } catch (err) { fill(box, h('p', err.message), h('p.note', 'You can also connect with a key instead.')); }
+      } catch (err) { fill(box, h('p', err.message), h('p.note', 'Close this and try again in a minute.')); }
     }
     /** Claude works the other way round: you sign in over there, it shows you a code, and the code comes back here. */
     function claudePage(box, id, url, said) {
@@ -127,28 +128,18 @@ const STEPS = {
         field('Paste the code here', code, 'Only here. Never in a chat.'), said,
         h('div.row.end', doing('button.primary', 'Connect', async () => { await api(`/api/setup/brain/claude/${id}/code`, { body: { code: code.value.trim() } }); code.value = ''; said.textContent = 'Checking the code…'; }, 'Sending the code…')));
     }
-    function key(which, then) {
-      const info = {
-        anthropic: { name: 'Claude', where: 'https://platform.claude.com/settings/keys', hint: 'Starts with sk-ant-', steps: [
-          'A key is billed by how much you use it, apart from your Claude plan. Verify API costs and available credits in the Claude Console, in the organization you want to use.',
-          'Create a key in that organization and copy it. Paste it only into the key field in your own app.'] },
-        openrouter: { name: 'OpenRouter', where: 'https://openrouter.ai/settings/keys', hint: 'Starts with sk-or-', steps: ['Open OpenRouter and sign in.', 'Press Create key, set a monthly limit you are comfortable with, and copy the key.', 'Check the model’s rates and your available credits before connecting.'] },
-        'openai-api': { name: 'OpenAI', where: 'https://platform.openai.com/api-keys', hint: 'Starts with sk-', steps: ['Check API costs and available credits in your OpenAI account, then open the key page.', 'Press Create new secret key and copy it.'] },
-      }[which];
-      const input = h('input', { type: 'password', autocomplete: 'off', placeholder: info.hint });
-      const shut = dialog(`Connect ${info.name}`, h('div', h('ol.how', info.steps.map((x) => h('li', ...[x].flat()))), h('p', h('a', { href: info.where, target: '_blank', rel: 'noopener' }, `Open the ${info.name} key page`)), field('Paste the key here', input, 'It goes straight to your agent and is never shown again. Don’t paste it into a chat.'),
-        h('div.row.end', doing('button.primary', 'Connect', async () => {
-          const r = await api('/api/setup/brain/key', { body: { provider: which, key: input.value } });
-          shut(); if (then) return then(which);
-          toast(r.brain?.ok === false ? r.brain.error : `${info.name} is connected`, { ms: 5000 }); await c.refresh(); draw();
-        }, 'Checking the key…'))));
-    }
     const models = (title, note, use, more) => chooseModel(title, note, async (provider, choice) => { await use(provider, choice); await c.refresh(); draw(); }, more);
-    const pick = () => models('Choose a model', 'Check the model’s rates and limits before switching.', switchModel);
+    const pick = () => models('Choose a model', 'Each one uses your own plan and its limits.', switchModel);
+    /** The same three sign-ins as above, without the one it already thinks with. One that is connected needs no second sign-in. */
     const addBackup = (b) => {
-      const others = [['anthropic', 'A Claude key'], ['openrouter', 'An OpenRouter key'], ['openai-api', 'An OpenAI key']].filter(([p]) => p !== b.provider);
-      const shut = dialog('Add a backup brain', h('div', h('p', 'Choose a different company than your main one, so one outage never stops both.'), h('div.choices', others.map(([p, label]) => h('button.choice', { onclick: () => { shut(); key(p, async (which) => { await api('/api/setup/brain/backup', { body: { provider: which } }); toast('Backup ready'); await c.refresh(); draw(); }); } }, h('strong', label))), h('button.choice', { onclick: () => { shut(); models('Backup model', 'It only steps in when the main one is out.', (provider, { model, effort }) => api('/api/setup/brain/backup', { body: { provider, model, effort } }), { current: false }); } }, h('strong', 'An account I already connected')))));
+      const shut = dialog('Add a backup brain', h('div', h('p', 'Sign in to a second plan you already pay for. It takes over when your main one hits its limit.'),
+        h('div.choices', Object.keys(NAMES).filter((who) => SLUGS[who] !== b.provider).map((who) => doing('button.choice', h('strong', `I pay for ${NAMES[who]}`), async () => {
+          const connected = (await api('/api/setup/brain/options').catch(() => [])).some((a) => a.slug === SLUGS[who]);
+          if (connected) await useAsBackup(who);
+          shut(); if (!connected) return signIn(who, true);
+        }, 'One moment…')))));
     };
+    async function useAsBackup(who) { await api('/api/setup/brain/backup', { body: { provider: SLUGS[who] } }); toast(`${NAMES[who]} is your backup`, { ms: 5000 }); await c.refresh(); draw(); }
     draw();
     return () => clearInterval(timer);
   },

@@ -116,6 +116,30 @@ test('the first time, it says to pick one, Claude is on top, and Claude starts o
     assert.equal(t.chosen.provider, slug); assert.equal(t.chosen.model, 'claude-opus-5-6[1m]', 'not the smaller one that Hermes suggests');
   } finally { t.brainless = false; t.chosen = null; t.offers = null; }
 });
+test('a backup is one of the other two sign-ins, never a key, and the main AI stays what it was', opts, async () => {
+  const claude = 'claude-subscription-directsdk-experimental'; const main = { provider: claude, model: 'claude-opus-5-6[1m]' }; t.chosen = { ...main };
+  const inBox = () => s.all('.dialog button.choice').map((b) => b.textContent); const s = screen(t);
+  try {
+    await s.open('/setup/brain'); await s.until((x) => /A backup brain/.test(x), 'the step');
+    assert.doesNotMatch(s.body.textContent, /OpenRouter|\bkey\b/i, 'nobody is sent to a key');
+    s.press('Add a backup'); await s.until(() => inBox().length, 'the choices'); assert.deepEqual(inBox(), ['I pay for ChatGPT', 'I pay for Grok']);
+    s.all('.dialog button.choice')[0].click(); await s.until((x) => /Open the ChatGPT sign-in page/.test(x) && /ABCD-1234/.test(x), 'the sign-in');
+    t.signIns['openai-codex'].status = 'approved'; await s.until((x) => /ChatGPT is your backup/.test(x), 'the end of it', 20000);
+    assert.equal(t.config.fallback_providers[0].provider, 'openai-codex'); assert.ok(t.config.fallback_providers[0].model);
+    assert.deepEqual({ provider: t.chosen.provider, model: t.chosen.model }, main, 'the main one did not move');
+    await s.until((x) => /takes over/.test(x) && s.has('Remove the backup'), 'the page says so');
+    // Connected before: one press, no second sign-in.
+    delete t.signIns['xai-oauth']; t.offers = [{ slug: 'xai-oauth', name: 'Grok', models: ['grok-5'] }];
+    s.press('Change it'); await s.until(() => inBox().length, 'the choices again'); s.all('.dialog button.choice')[1].click(); await s.until((x) => /Grok is your backup/.test(x), 'Grok', 20000);
+    assert.equal(t.signIns['xai-oauth'], undefined, 'no sign-in was started'); assert.equal(t.config.fallback_providers[0].provider, 'xai-oauth'); assert.equal(t.chosen.provider, claude);
+  } finally { t.chosen = null; t.offers = null; }
+});
+test('the app has no door for a key any more, and a backup can only be one of the three', opts, async () => {
+  const post = (path, body) => fetch(t.base + path, { method: 'POST', headers: { 'content-type': 'application/json', origin: t.base, cookie: t.api.cookie() }, body: JSON.stringify(body) });
+  const before = JSON.stringify(t.config.fallback_providers);
+  assert.equal((await post('/api/setup/brain/backup', { provider: 'openrouter' })).status, 400); assert.equal(JSON.stringify(t.config.fallback_providers), before, 'nothing changed');
+  assert.equal((await post('/api/setup/brain/key', { provider: 'openrouter', key: 'sk-or-example' })).status, 404); assert.equal(t.env.OPENROUTER_API_KEY, undefined);
+});
 test('an account that doesn’t answer has its sign-in button right there', opts, async () => {
   const slug = 'claude-subscription-directsdk-experimental'; const think = t.think; t.chosen = { provider: slug, model: 'claude-opus-5-6[1m]' };
   try {
