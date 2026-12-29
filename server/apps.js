@@ -161,7 +161,7 @@ async function definition(a, slug) {
 }
 
 /** Marks that turn text around or hide it are shown as what they are, so nothing in here can look like something else. */
-const plain = (text) => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]|[\u{e0000}-\u{e007f}]/gu, (c) => `⟨U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}⟩`);
+export const plain = (text) => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]|[\u{e0000}-\u{e007f}]/gu, (c) => `⟨U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}⟩`);
 /** What you see before you say OK: all of the real content, not the AI's description of it. */
 export function describe(t, input) {
   const lines = Object.entries(input || {}).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => {
@@ -186,7 +186,10 @@ export async function useAppTool(userId, { tool, input: given }, { link, hold } 
   const missing = [...t.must].filter((k) => input[k] === undefined);
   if (missing.length) throw bad(`Missing: ${missing.join(', ')}.`);
   if (!asksFirst(t, input)) return runAppTool(userId, slug, input);
-  let row = await askOwner(userId, { tool: slug, input, app: t.appTitle, title: t.title, summary: describe(t, input), from });
+  return howItEnded(userId, await askOwner(userId, { tool: slug, input, app: t.appTitle, title: t.title, summary: describe(t, input), from }), { link, hold });
+}
+/** Waits for your answer when you are probably looking at the question, and says to your agent how it ended. */
+export async function howItEnded(userId, row, { link, hold } = {}) {
   if (row.message_id && hold && ['waiting', 'doing'].includes(row.state)) row = await waitFor(userId, row.id, TALK, hold);
   if (!['waiting', 'doing'].includes(row.state)) await told([row.id]);
   switch (row.state) {

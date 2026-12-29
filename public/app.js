@@ -5,7 +5,7 @@ export const app = { me: null, settings: null, builtIns: [], setup: null, chats:
 const root = document.getElementById('app');
 const PAGES = {
   home: () => import('./pages/home.js'), chat: () => import('./pages/chat.js'), library: () => import('./pages/library.js'), people: () => import('./pages/people.js'),
-  projects: () => import('./pages/projects.js'), connections: () => import('./pages/connections.js'), texts: () => import('./pages/texts.js'), setup: () => import('./pages/setup.js'),
+  projects: () => import('./pages/projects.js'), connections: () => import('./pages/connections.js'), texts: () => import('./pages/texts.js'), computer: () => import('./pages/computer.js'), setup: () => import('./pages/setup.js'),
   check: () => import('./pages/check.js'), settings: () => import('./pages/settings.js'), pair: () => import('./pages/pair.js'), ok: () => import('./pages/ok.js'), page: () => import('./pages/custom.js'),
 };
 /** What to call your agent in a sentence. */

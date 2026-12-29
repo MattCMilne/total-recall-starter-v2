@@ -1,0 +1,17 @@
+{
+  "URLBlocklist": ["file://*", "chrome://*", "chrome-untrusted://*", "chrome-extension://*", "devtools://*", "localhost", "127.0.0.1", "railway.internal"],
+  "URLAllowlist": ["chrome://newtab", "chrome://new-tab-page"],
+  "RestoreOnStartup": 1,
+  "DownloadDirectory": "/data/downloads",
+  "PasswordManagerEnabled": false,
+  "AutofillCreditCardEnabled": false,
+  "AutofillAddressEnabled": false,
+  "BrowserSignin": 0,
+  "SyncDisabled": true,
+  "MetricsReportingEnabled": false,
+  "DefaultBrowserSettingEnabled": false,
+  "TranslateEnabled": false,
+  "BackgroundModeEnabled": false,
+  "AudioCaptureAllowed": false,
+  "VideoCaptureAllowed": false
+}

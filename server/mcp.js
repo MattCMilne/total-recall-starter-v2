@@ -8,6 +8,7 @@ import { saveCard } from './cards.js';
 import { saveFact } from './facts.js';
 import { findAppTools, useAppTool, appsOn } from './apps.js';
 import { okList } from './oks.js';
+import { computerOn, pressEnded } from './computer.js';
 import { saveRun } from './jobruns.js';
 import { createHash } from 'node:crypto';
 import { setKv } from './db.js';
@@ -111,6 +112,19 @@ const APP_TOOLS = [
     run: async (u) => ({ requests: await okList(u.id) }) },
 ];
 
+// Its own computer. Only there when your project has one.
+const COMPUTER_TOOLS = [
+  { name: 'computer_ok',
+    description: 'A button in your browser that sends, buys, deletes or gives access is held until the owner says OK. When a browser result says HELD, call this. It waits for their answer and says how it ended.',
+    inputSchema: { type: 'object', properties: {} },
+    run: (u, _a, _via, line) => pressEnded(u.id, line) },
+  { name: 'computer_link', readOnly: true,
+    description: 'A site in your browser wants a password, a code, or proof that a person is there: get the link where the owner takes over your computer and does that step.',
+    inputSchema: { type: 'object', properties: {} },
+    run: (_u, _a, _via, line) => ({ link: line.link('').replace(/ok\/$/, 'computer'), note: 'Give the owner this link and say in one line what to do there: press Take over, sign in, press Give it back. Then stop, and go on when they say it is done. Never ask for a password or a code in the chat.' }) },
+];
+const computerTools = () => (computerOn() ? COMPUTER_TOOLS : []);
+
 const listed = (tools) => tools.map(({ name, description, inputSchema, readOnly }) => ({ name, description, inputSchema: { ...inputSchema, additionalProperties: false }, annotations: { readOnlyHint: Boolean(readOnly), destructiveHint: false, openWorldHint: false } }));
 export const toolList = (via) => listed(TOOLS.filter((t) => !t.onlyAgent || via === 'my agent'));
 
@@ -156,7 +170,7 @@ async function answer(msg, req, { tools, list, line }) {
 }
 
 /** A fingerprint of what the agent can use here. It changes when an update adds or changes a tool. */
-export const toolsMark = () => createHash('sha256').update(JSON.stringify([toolList('my agent'), listed(APP_TOOLS)])).digest('hex').slice(0, 16);
+export const toolsMark = () => createHash('sha256').update(JSON.stringify([toolList('my agent'), listed([...APP_TOOLS, ...computerTools()])])).digest('hex').slice(0, 16);
 
 export async function handleMcp(req, res) {
   if (req.via === 'my agent') {
@@ -184,7 +198,7 @@ export async function handleApps(req, res, { link }) {
     }
     res.on('close', end);
   };
-  await respond(req, res, { tools: APP_TOOLS, list: async () => ((await appsOn(req.user.id)) ? listed(APP_TOOLS) : []), line: { link, hold }, stream, send });
+  await respond(req, res, { tools: [...APP_TOOLS, ...computerTools()], list: async () => listed([...((await appsOn(req.user.id)) ? APP_TOOLS : []), ...computerTools()]), line: { link, hold }, stream, send });
 }
 
 async function respond(req, res, kit) {

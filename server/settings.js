@@ -8,6 +8,7 @@ export const BUILT_IN_PAGES = [
   { key: 'people', title: 'People', icon: 'people' },
   { key: 'projects', title: 'Projects', icon: 'folder' },
   { key: 'connections', title: 'Connections', icon: 'plug' },
+  { key: 'computer', title: 'Computer', icon: 'screen', hidden: !(process.env.COMPUTER_URL && process.env.COMPUTER_KEY) },
   { key: 'texts', title: 'Business texts', icon: 'phone', hidden: true },
 ];
 const RENAMED = { dashboard: 'home' }; // version 1 called it Dashboard

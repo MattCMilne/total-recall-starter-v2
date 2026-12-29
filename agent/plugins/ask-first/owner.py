@@ -76,6 +76,22 @@ def may_use(job, sites, shown):
         return "The app did not answer. Try again later, and say so in your report."
 
 
+def computer(**about):
+    """Asks the app about its own computer: is the owner using it right now, and did the last step press something that waits for them?
+    The button itself is held over there, whatever is said here."""
+    app, key = os.environ.get("TR_APP_URL", "").rstrip("/"), os.environ.get("AGENT_KEY", "")
+    if not (app and key and os.environ.get("BROWSER_CDP_URL")):
+        return {}
+    try:
+        ask = urllib.request.Request(f"{app}/agent/computer", json.dumps(about).encode(), {"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+        with straight.open(ask, timeout=8) as answer:
+            said = json.loads(answer.read(8000))
+        return said if isinstance(said, dict) else {}
+    except Exception as err:
+        log.warning("ask-first: the app could not say how its computer is doing (%s)", err)
+        return {"note": "The app did not answer, so a button may be held for the owner. Look at the page before you say that something went out."}
+
+
 def agreed(session, command, description):
     """Did the owner say yes to this question, a moment ago?"""
     return time.time() - said_yes.get((session, command, description), 0) < 120

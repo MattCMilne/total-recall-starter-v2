@@ -117,7 +117,7 @@ input.short { width: 110px !important; text-transform: uppercase; }
 @keyframes breathe { 50% { opacity: 0.3; } }
 
 main { min-width: 0; min-height: 0; overflow-y: auto; }
-main.on-chat, main.on-texts { display: flex; flex-direction: column; overflow: hidden; background: var(--sheet); }
+main.on-chat, main.on-texts, main.on-computer { display: flex; flex-direction: column; overflow: hidden; background: var(--sheet); }
 .wrap { max-width: 760px; margin: 0 auto; padding: 44px 28px 80px; }
 .wrap.wide { max-width: 1040px; } .wrap.narrow { max-width: 560px; }
 .wrap > * + *, .wrap section > * + *, .step-body > * + *, .pane > * + * { margin-top: 14px; }
@@ -232,3 +232,8 @@ main.on-chat, main.on-texts { display: flex; flex-direction: column; overflow: h
   .toast { bottom: calc(78px + env(safe-area-inset-bottom)); } .title-row .row { width: 100%; } input, textarea, select { font-size: 16px !important; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+/* ---------- its computer ---------- */
+.monitor { flex: 1; min-height: 0; overflow: hidden; background: #101615; touch-action: none; } .monitor .note { padding: 48px 24px; text-align: center; color: #b9c4c0; }
+.keys:empty { display: none; } .keys { padding-top: 12px; display: grid; gap: 8px; } .keys form { display: flex; gap: 8px; } .keys input { flex: 1; min-width: 0; }
+@media (max-width: 860px) { main.on-computer:has(.keys form) + .tabs { display: none; } .keys form { flex-wrap: wrap; } .keys input { flex-basis: 100%; } .keys button { flex: 1; } }

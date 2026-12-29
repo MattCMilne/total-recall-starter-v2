@@ -27,6 +27,7 @@ ONLY_LOOKS = re.compile(r"^(?:read_file|search_files|skill_view|skills_list|visi
 OPENS = re.compile(r"^(?:web_|vision_|video_|browser_)")  # its own tools that can go to a web address
 BRINGS = re.compile(r"^(?:web_extract|web_search|browser_navigate|mcp__your_apps__\w+)$")  # what these bring in comes from outside
 PROGRAMS_FROM_OUTSIDE = re.compile(r"remote (?:script|content)|just-downloaded|reverse shell|decoded content|transformed output|credential file|system (?:file|config)", re.I)
+ITS_COMPUTER = re.compile(r"^browser_(?:exec|cdp|dialog)$")
 DELETE_WORDS = re.compile(r"delet|destr|wipe|with rm|-?exec\w* rm|\brm\b|\bSQL (?:DROP|TRUNCATE)|truncat|shred|prune|approval settings", re.I)
 
 
@@ -164,6 +165,10 @@ def look(tool_name, args, task_id="", tool_call_id="", session_id="", conversati
         return {"action": "modify", "args": {"input": {**given, "__from_chat": {"session": session_id, "conversation": conversation_id}}}}
     if tool_name.endswith("__job_run_save"):  # which chat a job was done in is not for the model to say
         return {"action": "modify", "args": {"chat": {"session": session_id, "conversation": conversation_id}}}
+    if ITS_COMPUTER.match(tool_name):
+        its = owner.computer(before=True)
+        if its.get("busy"):
+            return {"action": "block", "message": its["note"]}
     looks = ONLY_LOOKS.match(tool_name)
     call = tool_call_id or "?"
     wrote.update(dict.fromkeys(url for url in sending.long_addresses(json.dumps(args, ensure_ascii=False)) if url not in sending.met))
@@ -253,7 +258,7 @@ def finished(tool_name="", tool_call_id="", status="", **_):
         tell(do="end", call=tool_call_id or "?", ran=status != "blocked")
 
 
-def after(tool_name="", args=None, result=None, tool_call_id="", **_):
+def after(tool_name="", args=None, result=None, tool_call_id="", session_id="", conversation_id="", duration_ms=0, **_):
     if BRINGS.match(tool_name) and not any(sending.OWN.match(sending.host_of(url)) for url in re.findall(r"https?://[^\s\"']+", json.dumps(args, default=str))):
         came = sending.long_addresses(result if isinstance(result, str) else json.dumps(result, default=str))
         sending.met.update(dict.fromkeys(url for url in came if url not in wrote))
@@ -265,6 +270,9 @@ def after(tool_name="", args=None, result=None, tool_call_id="", **_):
     covers.pop(tool_call_id or "?", None)
     end = tell(do="end", call=tool_call_id or "?", by=tool_name, ran=not refused(result), git=any(name in ("git", "gh") for name, _, _ in guard.commands(command))) or {}
     back, lost, note = end.get("back") or [], end.get("lost") or [], []
+    held = owner.computer(session=session_id, conversation=conversation_id, ms=duration_ms).get("note") if ITS_COMPUTER.match(tool_name) else ""
+    if held:
+        note.append(held)
     older = [b["path"].removeprefix("workspace/") for b in back if b["how"] == "older"]
     back = [b for b in back if b["how"] != "older"]
     if back:
@@ -286,6 +294,11 @@ def after(tool_name="", args=None, result=None, tool_call_id="", **_):
         except ValueError:
             pass
         return f"{result}\n\n{note}"
+    if isinstance(result, dict) and result.get("_multimodal"):  # a picture goes along, so this goes with the words next to it
+        for part in result.get("content") or []:
+            if isinstance(part, dict) and part.get("type") == "text":
+                part["text"] = f"{part.get('text') or ''}\n\n{note}"
+                break
     return None
 
 

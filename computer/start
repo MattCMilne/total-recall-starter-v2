@@ -1,0 +1,53 @@
+#!/bin/bash
+# Starts the screen, the browser on it, and the gate in front of both. Sign-ins are kept on the disk at /data, so they survive a restart.
+set -u
+PROFILE=/data/browser-profile
+export DISPLAY=:99
+
+# Only the gate gets the key of your app. It runs as somebody else than the browser, so nothing in the browser can look it up.
+KEY="${COMPUTER_KEY:-}"
+unset COMPUTER_KEY
+[ ${#KEY} -ge 20 ] || echo "[computer] COMPUTER_KEY is not set, so your app can't show the screen yet"
+as() { local who=$1; shift; exec setpriv --reuid="$who" --regid="$who" --init-groups env HOME="/home/$who" "$@"; }
+
+mkdir -p "$PROFILE" /data/downloads /tmp/.X11-unix
+chmod 1777 /tmp/.X11-unix
+chown computer:computer /data /data/downloads "$PROFILE"
+chmod 700 "$PROFILE"
+rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+
+browser=""
+stopping=""
+stop() {
+  stopping=yes
+  echo "[computer] stopping, saving your sign-ins"
+  # The browser gets a moment to write your sign-ins to the disk.
+  if [ -n "$browser" ]; then
+    kill "$browser" 2>/dev/null
+    for _ in $(seq 1 24); do kill -0 "$browser" 2>/dev/null || break; sleep 0.5; done
+    kill -0 "$browser" 2>/dev/null && echo "[computer] the browser did not close in time" || echo "[computer] browser closed cleanly"
+  fi
+  kill $(jobs -p) 2>/dev/null
+  exit 0
+}
+trap stop TERM INT
+
+# One program is both the screen and the way to look at it. It only answers this box itself.
+(as computer Xtigervnc "$DISPLAY" -geometry 1440x900 -depth 24 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -nolisten tcp) >/tmp/screen.log 2>&1 &
+for _ in $(seq 1 20); do setpriv --reuid=computer --regid=computer --clear-groups xdpyinfo >/dev/null 2>&1 && break; sleep 0.5; done
+setpriv --reuid=computer --regid=computer --clear-groups xhost +SI:localuser:gate >/dev/null || { echo "[computer] the screen did not start"; exit 1; }
+(as computer openbox) >/tmp/openbox.log 2>&1 &
+(as computer websockify 127.0.0.1:6081 127.0.0.1:5900) >/tmp/websockify.log 2>&1 &
+# Without the gate nothing is held. So when it stops, the browser goes too, and both start again.
+(while :; do (export COMPUTER_KEY="$KEY"; as gate node /opt/computer/gate.mjs); echo "[computer] the gate stopped, both start again"; pkill -o -u computer -x chromium; sleep 1; done) &
+
+# If the browser is closed or falls over, it opens again by itself.
+while [ -z "$stopping" ]; do
+  rm -f "$PROFILE"/Singleton{Cookie,Lock,Socket} # left behind when it stopped in the middle of something. Never the sign-ins
+  (as computer chromium --no-sandbox --disable-dev-shm-usage --disable-gpu --no-first-run --no-default-browser-check \
+    --password-store=basic --start-maximized --remote-debugging-port=9222 --user-data-dir="$PROFILE") >/tmp/chromium.log 2>&1 &
+  browser=$!
+  echo "[computer] browser started"
+  wait "$browser"
+  [ -n "$stopping" ] || { echo "[computer] browser closed, opening it again"; sleep 2; }
+done

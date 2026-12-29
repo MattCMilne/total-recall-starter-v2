@@ -32,6 +32,7 @@ import { letterIcon } from './letters.js';
 import { mountEmail, mountEmailSettings } from './email.js';
 import { startJobs, stopJobs, agentClock } from './jobs.js';
 import { throwAway } from './secondapp.js';
+import { PRESS, computerState, control, afterStep, pressIt, letGo, screenLine } from './computer.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -40,6 +41,8 @@ const SECOND = process.env.SECOND_APP === 'yes'; // set by secondapp.js for the 
 let startProblem = null;
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+/** Not every browser counts the line to its computer's screen as "self", so it is named. */
+const ownLine = (req) => { const host = String(req.headers['x-forwarded-host'] || req.headers.host || ''); return /^[\w.-]+(?::\d+)?$/.test(host) ? ` ${SECURE ? 'wss' : 'ws'}://${host}` : ''; };
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -47,7 +50,7 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('X-DNS-Prefetch-Control', 'off'); // a link is looked up when you press it, not before
   if (SECURE) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'" + ownLine(req) + "; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   next();
 });
 
@@ -291,12 +294,20 @@ app.get('/agent/yes/:id', requireAgent, wrap(async (req, res) => res.json({ yes:
 // A job that runs alone asks here whether you said it may use a site. It gets a yes only when you did. Otherwise you get the question.
 app.post('/agent/sites', requireAgent, express.json({ limit: '64kb' }), wrap(async (req, res) => res.json(await maySites(req.user.id, req.body || {}, { link: (id) => `${publicUrl(req)}/ok/${id}` }))));
 
+// After every step in its browser your agent asks here whether something is held for you. It can't let go of it here.
+app.post('/agent/computer', requireAgent, express.json({ limit: '64kb' }), wrap(async (req, res) => res.json(await afterStep(req.user.id, req.body || {}, { link: (id) => `${publicUrl(req)}/ok/${id}` }))));
+
+// ---------- its computer ----------
+app.get('/api/computer', requireUser, wrap(async (_req, res) => res.json(await computerState())));
+app.post('/api/computer/control', requireUser, wrap(async (req, res) => res.json(await control(req.body || {}))));
+
 // ---------- your OK for something in a connected app ----------
 // Signed in, and from this app's own pages. There is no other way to say yes: no key, no link and no message can do it.
 app.get('/api/ok/:id', requireUser, wrap(async (req, res) => { const row = isUuid(req.params.id) && await oneOk(req.user.id, req.params.id); row ? res.json(row) : res.status(404).json({ error: 'That request is gone.' }); }));
 app.post('/api/ok/:id', requireUser, wrap(async (req, res) => {
   if (!isUuid(req.params.id) || typeof req.body?.yes !== 'boolean') return res.status(400).json({ error: 'Say yes or no.' });
-  try { res.json(await decide(req.user, req.params.id, req.body.yes, (tool, input) => (tool === JOB_SITES ? allowSites(req.user.id, input) : runAppTool(req.user.id, tool, input)))); } catch (err) { if (!err.row) throw err; res.status(err.status).json({ error: err.message, ok: err.row }); }
+  if (!req.body.yes) await letGo(req.user.id, req.params.id);
+  try { res.json(await decide(req.user, req.params.id, req.body.yes, (tool, input) => (tool === JOB_SITES ? allowSites(req.user.id, input) : tool === PRESS ? pressIt(input) : runAppTool(req.user.id, tool, input)))); } catch (err) { if (!err.row) throw err; res.status(err.status).json({ error: err.message, ok: err.row }); }
 }));
 
 // ---------- home ----------
@@ -449,6 +460,7 @@ app.get('/manifest.webmanifest', wrap(async (_req, res) => {
   res.type('application/manifest+json').send(JSON.stringify({ name: b.appName, short_name: b.appName.slice(0, 14), start_url: '/', scope: '/', display: 'standalone', background_color: '#131b1a', theme_color: '#131b1a', icons: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: '/icon-180.png', sizes: '180x180', type: 'image/png' }] }));
 }));
 app.use('/vendor/zip', express.static(fileURLToPath(new URL('../node_modules/@zip.js/zip.js/', import.meta.url)), { maxAge: '1h' }));
+app.use('/vendor/novnc', express.static(fileURLToPath(new URL('../node_modules/@novnc/novnc/', import.meta.url)), { maxAge: '1h' }));
 // "no-cache" means: always ask if there is a newer one. A phone never keeps running last week's app.
 app.use(express.static(publicDir, { index: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 app.get(/^\/(?!api\/|webhooks\/|builder\/|mcp|files\/|vendor\/|\.well-known\/).*/, (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.type('html').send(page); });
@@ -471,6 +483,7 @@ await resumeOpenRuns();
 if (!SECOND) { startJobs(); throwAway().catch((err) => console.error('[second app]', err.message)); } // one that a restart left behind
 // No host named on purpose: it then answers on IPv4 and IPv6, and Railway uses both. A second app answers this computer only.
 const server = app.listen({ port: PORT, ...(SECOND ? { host: '127.0.0.1' } : {}) }, () => { console.log(`Total Recall is running on port ${server.address().port}`); if (SECOND) process.send?.({ port: server.address().port }); });
+server.on('upgrade', screenLine);
 let closing = false;
 const shutdown = () => {
   if (closing) return;
