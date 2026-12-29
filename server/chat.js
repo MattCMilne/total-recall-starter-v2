@@ -9,7 +9,7 @@ import { narration } from './steps.js';
 //   - a chat that is stuck forever after a crash (lost answers are released, and you are told)
 //   - every new chat dragging all the old ones along (each chat has its own lane)
 import crypto from 'node:crypto';
-import { one, many, q } from './db.js';
+import { one, many, q, getKv } from './db.js';
 import { startRun, streamRunEvents, getRun, stopRun, answerApproval, answerQuestion, resolveUnknown, hermesConfigured } from './hermes.js';
 import { buildInput, collectAgentFiles } from './files.js';
 import { publish } from './live.js';
@@ -87,6 +87,7 @@ export async function sendMessage(user, conversationId, { text, requestId, fileI
   const news = await newsFor(conv.id); // an OK you gave after your agent had stopped waiting for it
   try { built = await buildInput(user.id, text, fileIds, news.text); } catch (err) { return { status: err.status || 502, body: { error: err.message } }; }
 
+  if (conv.hermes_session_id.startsWith('tr-meet-')) context ||= (await getKv(user.id, `meeting_${conv.id}`))?.note || ''; // the first meeting (meeting.js)
   const settings = await getSettings(user.id);
   let started;
   try {

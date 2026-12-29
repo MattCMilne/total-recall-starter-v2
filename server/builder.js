@@ -197,7 +197,7 @@ HOW TO HELP
             No blueprint? Ask one question at a time: your name and what you do. What will you call it. How should it talk (get one example).
             What must it never do. What needs your OK. What may it just do. Fix what they correct, then PUT /builder/plan.
             Rules are one short line each. Then prove it: POST /builder/ask "Who are you, and what do you never do?"
-  hello     They send one message in the app: ${base}/chat
+  hello     They press “Meet” on ${base}/setup/hello and talk. The name can still change in that chat
   phone     They open the page. Telegram is quickest: scan the code, press Start. Then POST /builder/phone/test and ask if it arrived.
   history   ChatGPT and Claude send their export by email, sometimes a day later. The page shows where to ask for it. Have them ask now, go on,
             and come back to drop the files on the page. Dropping the same file twice is harmless. A big ChatGPT download that dies halfway:
@@ -237,7 +237,7 @@ HOW TO HELP
   Look       GET  /builder/status   /builder/check   /builder/trouble
   Who it is  POST /builder/blueprint {"link"}      reads a blueprint, changes nothing
              GET, PUT /builder/plan
-               {"owner":{"name","about"},"agent":{"name","voice","avoid":[]},"rules":{"ask":[],"never":[],"alone":[]},
+               {"owner":{"name","about"},"agent":{"name","voice","avoid":[],"swears":true},"rules":{"ask":[],"never":[],"alone":[]},
                 "firstJob":{"title","oneJob","steps":[],"done","never":[]},"northStar","examples":[{"them","agent"}]}
              GET, PUT /builder/agent/soul  /builder/agent/rules  {"content"}      the two files themselves, ${LIMITS.soul} characters each at most
              PUT  /builder/look {"appName","agentName","accent":"#1D9BF0","logoText","timeZone"}

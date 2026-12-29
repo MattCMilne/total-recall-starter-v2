@@ -74,6 +74,9 @@ function withAi(step) {
 /** A step by its name. The numbers are only there to count along, and they can move. */
 const at = (c, key) => c.s.steps.find((x) => x.key === key);
 
+/** Starts the first conversation, and takes you there. */
+const meetButton = (plan) => doing('button.primary.big', plan.agent.named === false ? 'Meet your operator' : `Meet ${plan.agent.name}`, async () => { const r = await api('/api/meet', { method: 'POST' }); go(`/chat/${r.chat}`); }, 'Waking it up…');
+
 const STEPS = {
   // ---------- 1 ----------
   live(el, c) {
@@ -160,22 +163,23 @@ const STEPS = {
     const lines = (v) => (v || []).join('\n');
     function edit(p, note, brought) {
       const f = {
-        me: h('input', { value: p.owner?.name || '', maxlength: 60 }), about: h('textarea', { rows: 3, maxlength: 700 }), name: h('input', { value: p.agent?.name && p.agent.name !== 'Ace' ? p.agent.name : p.agent?.name || '', maxlength: 40, placeholder: 'Ace' }),
+        me: h('input', { value: p.owner?.name || '', maxlength: 60 }), about: h('textarea', { rows: 3, maxlength: 700 }), name: h('input', { value: p.agent?.named === false ? '' : p.agent?.name || '', maxlength: 40 }), swears: h('input', { type: 'checkbox' }),
         voice: h('textarea', { rows: 2, maxlength: 400, placeholder: 'Dry, quick, a little funny. Never cheesy.' }), avoid: h('textarea', { rows: 2, placeholder: 'One per line' }),
         ask: h('textarea', { rows: 3, placeholder: 'Changing anything on my calendar' }), never: h('textarea', { rows: 3, placeholder: 'Quote a price to a customer' }), alone: h('textarea', { rows: 3, placeholder: 'Drafting replies to new leads' }),
         star: h('input', { value: p.northStar || '', maxlength: 300, placeholder: 'Home by six, every day' }),
       };
-      f.about.value = p.owner?.about || ''; f.voice.value = p.agent?.voice || ''; f.avoid.value = lines(p.agent?.avoid); f.ask.value = lines(p.rules?.ask); f.never.value = lines(p.rules?.never); f.alone.value = lines(p.rules?.alone);
-      const read = () => ({ ...p, owner: { name: f.me.value, about: f.about.value }, agent: { name: f.name.value, voice: f.voice.value, avoid: f.avoid.value.split('\n') }, rules: { ask: f.ask.value.split('\n'), never: f.never.value.split('\n'), alone: f.alone.value.split('\n') }, northStar: f.star.value });
+      f.about.value = p.owner?.about || ''; f.voice.value = p.agent?.voice || ''; f.swears.checked = p.agent?.swears !== false; f.avoid.value = lines(p.agent?.avoid); f.ask.value = lines(p.rules?.ask); f.never.value = lines(p.rules?.never); f.alone.value = lines(p.rules?.alone);
+      const read = () => ({ ...p, owner: { name: f.me.value, about: f.about.value }, agent: { name: f.name.value, voice: f.voice.value, avoid: f.avoid.value.split('\n'), swears: f.swears.checked }, rules: { ask: f.ask.value.split('\n'), never: f.never.value.split('\n'), alone: f.alone.value.split('\n') }, northStar: f.star.value });
       fill(el, note ? h('p.note', note, brought ? [' ', h('button.link', { onclick: empty }, 'Start empty instead')] : null) : null, h('div.form', h('h2', 'You'), field('Your first name', f.me), field('What should it know about you?', f.about, 'Your work, who depends on you, what you are trying to get to.'), field('What are you aiming for?', f.star),
-        h('h2', 'Your agent'), field('Its name', f.name), field('How should it talk?', f.voice), field('Words it should never use', f.avoid),
+        h('h2', 'Your agent'), field('Its name', f.name, 'No idea yet? Leave it empty and pick one together when you meet.'), field('How should it talk?', f.voice, 'It’s already quick, warm and a little funny. Say what you’d change.'), field('Words it should never use', f.avoid), h('label.row', f.swears, h('span', 'It may swear now and then, only with you')),
         h('h2', 'Your rules'), h('p.note', 'Already in there: it asks before sending, spending or deleting anything, and it never keeps a password.'), field('Also ask me first before', f.ask, 'One per line'), field('Never', f.never, 'One per line'), field('Just do it, no need to ask', f.alone, 'One per line')),
       h('div.row', doing('button.primary.big', 'Save and wake it up', async () => { await api('/api/setup/plan', { body: { plan: read() } }); await c.refresh(); drawFrame(); toast('Saved'); done(); }, 'Saving…'),
         h('button', { onclick: async () => { try { const r = await api('/api/setup/plan/preview', { body: { plan: read() } }); dialog('What it will read', h('div', h('h3', 'Who it is'), h('pre.paper', r.soul), h('h3', 'House rules'), h('pre.paper', r.rules)), { wide: true }); } catch (err) { oops(err); } } }, 'See what it will read')));
     }
     function done() {
       const p = c.s.plan;
-      fill(el, h('div.result', h('i.dot.ok'), h('div.grow', h('strong', `${p.agent.name} works for ${p.owner.name || 'you'}`), h('small', p.agent.voice || 'Plain and short.')), h('button', { onclick: () => edit(p) }, 'Change')),
+      fill(el, h('div.result', h('i.dot.ok'), h('div.grow', h('strong', p.agent.named === false ? 'Ready to meet you' : `${p.agent.name} works for ${p.owner.name || 'you'}`), h('small', p.agent.voice || 'Plain and short.')), h('button', { onclick: () => edit(p) }, 'Change')),
+        at(c, 'hello').works ? null : h('div.row', meetButton(p)),
         h('div.row', h('button', { onclick: () => files('soul', 'Who it is') }, 'Edit its personality'), h('button', { onclick: () => files('rules', 'House rules') }, 'Edit the rules')), h('p.note', 'Every version is kept, so you can always go back.'));
     }
     async function files(file, title) {
@@ -194,12 +198,11 @@ const STEPS = {
   hello(el, c) {
     const name = c.s.plan?.agent?.name;
     const tries = [
-      ['Say hello', `Hi${name ? ` ${name}` : ''}. Tell me in two sentences who you are and what you know about me.`],
       ['See it ask first', 'Make a small file called test.txt in your workspace, then delete it with a command. I want to see how you ask me first.'],
       ['Send it a photo', null],
       ['Give it something to remember', 'Remember this: my busiest day is Tuesday, so never plan anything new on a Tuesday.'],
     ];
-    fill(el, h('div.choices', tries.map(([t, say]) => h('a.choice', { href: `/chat${say ? `?say=${encodeURIComponent(say)}` : ''}` }, h('strong', t), h('span', say || 'Tap the paper clip in a new chat, pick a photo, and ask what it sees.')))),
+    fill(el, name ? [h('p', 'This is the first time you two talk. It already knows a bit about you, and you can still change its name.'), h('div.row', meetButton(c.s.plan)), h('h2', 'Then try these')] : null, h('div.choices', tries.map(([t, say]) => h('a.choice', { href: `/chat${say ? `?say=${encodeURIComponent(say)}` : ''}` }, h('strong', t), h('span', say || 'Tap the paper clip in a new chat, pick a photo, and ask what it sees.')))),
       h('p.note', 'When it wants to do something that matters, it shows you exactly what, and waits for your OK.'),
       name ? null : h('p.note', 'It has no name yet, and doesn’t know yours. ', h('a', { href: '/setup/you' }, 'Step 3'), ' takes five minutes.'));
   },

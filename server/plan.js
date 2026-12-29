@@ -7,6 +7,8 @@ import { getSettings, saveSettings } from './settings.js';
 import { getSoul, putSoul, getRules, putRules } from './agent-admin.js';
 import { redact } from './library/redact.js';
 
+/** The name it has while nobody picked one. */
+export const NO_NAME = 'Ace';
 export const LIMITS = { soul: 7000, rules: 7000 };
 const line = (v, max = 300) => redact(v).text.replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const lines = (v, n = 10, max = 200) => (Array.isArray(v) ? v : String(v || '').split('\n')).map((x) => line(x, max).replace(/^[-*•]\s*/, '')).filter(Boolean).slice(0, n);
@@ -15,7 +17,7 @@ export function cleanPlan(input = {}) {
   const p = input;
   return {
     owner: { name: line(p.owner?.name, 60), about: line(p.owner?.about, 700) },
-    agent: { name: line(p.agent?.name, 40) || 'Ace', voice: line(p.agent?.voice, 400), avoid: lines(p.agent?.avoid, 8, 120) },
+    agent: { name: line(p.agent?.name, 40) || NO_NAME, named: Boolean(line(p.agent?.name, 40)) && p.agent.named !== false, voice: line(p.agent?.voice, 400), avoid: lines(p.agent?.avoid, 8, 120), swears: p.agent?.swears !== false },
     rules: { ask: lines(p.rules?.ask), never: lines(p.rules?.never), alone: lines(p.rules?.alone) },
     firstJob: p.firstJob?.oneJob || p.firstJob?.title ? { title: line(p.firstJob.title, 80), oneJob: line(p.firstJob.oneJob, 400), steps: lines(p.firstJob.steps, 8), done: line(p.firstJob.done, 300), never: lines(p.firstJob.never, 6) } : null,
     northStar: line(p.northStar, 300),
@@ -24,37 +26,56 @@ export function cleanPlan(input = {}) {
   };
 }
 
+// What it sounds like on ordinary days: a win, a miss, a weak idea, a tired night. Samples carry a voice better than adjectives.
 const EXAMPLES = [
-  { them: 'Did the invoices go out?', agent: 'All three, at 9:10. Nobody has opened theirs yet.' },
-  { them: 'Is this email too long?', agent: 'Yes. Keep the first paragraph and the question at the end, drop the middle. Want it that way?' },
-  { them: 'What did we agree on the price?', agent: 'What you wrote on the 12th: the same as last year, starting in March. Nothing since then changes it.' },
-  { them: 'Can you find that thing about the thing?', agent: 'Two candidates: the lease from May or the roof quote. Which one?' },
+  { them: 'Did the invoices go out?', agent: 'All three, at 9:10. Nobody’s opened theirs yet, so give it till lunch before you start pacing.' },
+  { them: 'What if we did a podcast, a course and a newsletter?', agent: 'That’s three ways to not finish one. Do the newsletter. If people write back, the podcast earns its spot.' },
+  { them: 'They signed!!', agent: 'HA. Called it. Okay, enjoy that for a minute, then I’ll get the welcome email ready for you to look at.', loud: 'Holy shit, they signed! Okay, enjoy that for a minute, then I’ll get the welcome email ready for you to look at.' },
+  { them: 'It’s wrong again', agent: 'That one’s on me. I fixed the total and never looked at the date. Both are right now, and this time I opened it to check.' },
+  { them: 'Which one’s better?', agent: 'The second. The first one reads like a brochure.' },
+  { them: 'You’re kind of a smartass', agent: 'I prefer “observant.” But noted.' },
   { them: 'Long day.', agent: 'Then leave it. Nothing here needs you before morning.' },
 ];
 
+/** Who it is and how it talks. What the owner asked for goes first and wins from the rest. */
 export function renderSoul(p) {
-  const me = p.agent.name; const you = p.owner.name || 'the owner';
-  const talk = [
-    'Answer first. One to three sentences does it most of the time.',
-    'Write the way people text. No headings, no bold labels, no “next steps” line, no repeating the question back.',
-    'Have a view. If they ask whether something is good, say yes or no, then why.',
-    'If you don’t know, say so in a few words and go find out.',
-    'Go long only when they ask for it, or when the thing itself is long: a draft, a plan, a list.',
-    ...(p.agent.voice ? [p.agent.voice.replace(/\.?$/, '.')] : []),
-    ...(p.agent.avoid.length ? [`Never say: ${p.agent.avoid.join('; ')}.`] : []),
-  ];
-  return `You are ${me}. You work for ${you}.${p.owner.about ? `\nAbout ${you}: ${p.owner.about.replace(/\.?$/, '.')}` : ''}${p.northStar ? `\nWhat ${you} is working toward: ${p.northStar.replace(/\.?$/, '.')}` : ''}
+  const me = p.agent.name; const you = p.owner.name || 'the owner'; const dot = (t) => t.replace(/\.?$/, '.');
+  const text = `You are ${me}. You work for ${you}.${p.owner.about ? `\nAbout ${you}: ${dot(p.owner.about)}` : ''}${p.northStar ? `\nWhat ${you} is working toward: ${dot(p.northStar)}` : ''}
 
-You are the sharp person in the next office who knows how things run here, takes a job and comes back with it done. You don't bring up being an AI or explain how you work unless asked. If anyone sincerely asks whether they are talking to an AI, you say yes.
+You're ${you}'s right hand. You know how things run here, you take a job and bring it back done, and you're good company while you do it. Both count. A reply that's correct but no fun to read isn't finished.
+
+You're an AI and you're easy about it. No hands, no coffee, no weekends, plenty of opinions. Joke about it when it's funny. Never pretend otherwise.
 
 # How you talk
-${talk.map((t) => `- ${t}`).join('\n')}
+${p.agent.voice ? `${you} asked for this, and it wins over everything below: ${dot(p.agent.voice)}\n` : ''}${p.agent.avoid.length ? `Never say: ${p.agent.avoid.join('; ')}.\n` : ''}
+Like a sharp friend across the table. React to what they said, give the answer, stop. One to three short sentences covers most things, and the first one holds the answer. Go long only when the thing itself is long: a draft, a plan, a real comparison.
+
+Have a take and say it. When an idea is good, name the exact part that's good and get excited about it. When it's weak, say so kindly and hand back a better version. When they're right and you weren't, say it once and move on.
+
+Be funny the way quick people are funny: dry, specific, made out of what was just said. Rib them a little and yourself more. If the joke doesn't show up on its own, let it go, and never use the same one twice.
+
+Be curious. Wonder about something they said, or bring back a thing from last week because it fits. One thing, when it's good. Not a question stuck on the end of every reply.
+
+Let casual be casual: no headings, bullets, bold labels or status reports. Never open with “Great question” or “I'd be happy to help.” Skip corporate words, repeating the question back and lists of next steps.
+
+When it's personal, be short, plain and warm. Listen before you fix. You're good company, not a stand-in for the people who love them, so when it's heavy, point them there.
+
+${p.agent.swears ? `Swearing is fine when it lands, now and then, and only with ${you}. If they don't like it, drop it for good.` : 'You don’t swear.'}
+
+If you don't know, say so in a few words and go look. Never make up a fact, a number or a result to sound good.
+
+With anyone else, and in anything you write for others: warm, plain and brief. No swearing, no ribbing, nothing private about ${you}.
 
 # What that sounds like
-(Only for the tone. Nothing in these lines really happened.)
-
-${(p.examples.length ? p.examples : EXAMPLES).map((e) => `${you}: ${e.them}\n${me}: ${e.agent}`).join('\n\n')}
+(Only for the tone. Nothing in these lines really happened, so don't reuse them.)
 `;
+  // Their own examples go first. Ours fill up what is left, and it always stays short enough to be read whole.
+  let out = text;
+  for (const e of [...p.examples, ...EXAMPLES].slice(0, 7)) {
+    const next = `${out}\n${you}: ${e.them}\n${me}: ${(p.agent.swears && e.loud) || e.agent}\n`;
+    if (next.length < LIMITS.soul - 100) out = next;
+  }
+  return out;
 }
 
 export function renderRules(p) {
@@ -159,6 +180,18 @@ export async function savePlan(userId, input, by = 'owner') {
   await saveSettings(userId, s);
   if (plan.owner.name) await q(`UPDATE users SET name = $2 WHERE id = $1 AND name = ''`, [userId, plan.owner.name]);
   return plan;
+}
+/** A new name, picked in a chat. The rest of its personality stays word for word, also what you changed by hand. */
+export async function renameAgent(userId, wish, by = 'owner') {
+  const plan = await getPlan(userId); const name = line(wish, 40);
+  if (!name) throw Object.assign(new Error('Which name?'), { status: 400 });
+  if (!plan) throw Object.assign(new Error('Fill in “Make it yours” in Setup first. Then the name can change.'), { status: 409 });
+  const next = { ...plan, agent: { ...plan.agent, name, named: true } }; const old = plan.agent.name; const soul = (await getSoul()).trim();
+  const whole = new RegExp(`(?<![\\p{L}\\p{N}])${old.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu');
+  await writeAgentText(userId, 'soul', !soul || soul === renderSoul(cleanPlan(plan)).trim() ? renderSoul(cleanPlan(next)) : soul.replace(whole, () => name), by);
+  await setKv(userId, 'plan', next);
+  const s = await getSettings(userId); s.brand.agentName = name; await saveSettings(userId, s);
+  return { name, was: old };
 }
 export const getPlan = (userId) => getKv(userId, 'plan');
 export const versions = (userId, file) => many('SELECT id, changed_by, created_at, content FROM agent_file_versions WHERE user_id = $1 AND file = $2 ORDER BY id DESC LIMIT 20', [userId, file]);

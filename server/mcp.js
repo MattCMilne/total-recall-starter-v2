@@ -13,6 +13,7 @@ import { saveRun } from './jobruns.js';
 import { createHash } from 'node:crypto';
 import { setKv } from './db.js';
 import { publish } from './live.js';
+import { renameAgent } from './plan.js';
 import { jobs, saveJob, removeJob } from './schedule.js';
 import { zoneOf } from './settings.js';
 import { dayOf, inOwnTime } from './day.js';
@@ -82,6 +83,10 @@ const TOOLS = [
     description: 'What is broken or needs the owner in your own setup. Empty means all is well.',
     inputSchema: { type: 'object', properties: {} },
     run: async (u) => { const { health } = await import('./health.js'); const h = await health(u, { fresh: true }); return { problems: h.problems.map((p) => ({ what: p.title, seen: p.detail, fix: p.fix })) }; } },
+  { name: 'rename_me', onlyAgent: true,
+    description: 'Change your own name, after the owner clearly picked it.',
+    inputSchema: { type: 'object', required: ['name'], properties: { name: str('') } },
+    run: async (u, a, via) => { const r = await renameAgent(u.id, a.name, via); publish(u.id, { type: 'settings' }); publish(u.id, { type: 'setup' }); return r; } },
   { name: 'jobs_list', readOnly: true, onlyAgent: true,
     description: 'Your scheduled jobs and reminders: when each runs next and how it went last time.',
     inputSchema: { type: 'object', properties: {} },

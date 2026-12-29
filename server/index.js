@@ -7,6 +7,7 @@ import { loadUser, requireUser, requireAgent, requireBuilder, sameOrigin, rateLi
 import { getSettings, sanitizeSettings, saveSettings, chosenZone, zoneOf, BUILT_IN_PAGES } from './settings.js';
 import { dayOf } from './day.js';
 import { sendMessage, readChat, decideApproval, ownerSaidYes, stopReply, resumeOpenRuns, lastSaid } from './chat.js';
+import { meet } from './meeting.js';
 import { saveFile, sendFile, MAX_FILE } from './files.js';
 import { openLive, closeLive, publish, BUILD } from './live.js';
 import { telnyxStatus, verifySignature, handleWebhook, sendText } from './telnyx.js';
@@ -230,6 +231,7 @@ app.get('/api/conversations', requireUser, wrap(async (req, res) => {
     [req.user.id, archived, project, search]));
 }));
 
+app.post('/api/meet', requireUser, rateLimit({ windowMs: 60_000, max: 6 }), wrap(async (req, res) => res.status(201).json(await meet(req.user))));
 app.post('/api/conversations', requireUser, wrap(async (req, res) => {
   const project = isUuid(req.body?.projectId) ? req.body.projectId : null;
   if (project && !(await one('SELECT 1 FROM projects WHERE id = $1 AND user_id = $2', [project, req.user.id]))) {
