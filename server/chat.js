@@ -266,6 +266,7 @@ export function followRun(userId, chat, messageId, runId) {
 
 function friendlyError(e) {
   const t = String(e?.message || e || '').slice(0, 600);
+  if (/not connected to any AI|hermes (model|auth)\b|no (AI |inference )?provider/i.test(t)) return 'No AI account is connected yet. Open Setup, step 2, and connect one. Then send this again.';
   if (/401|invalid.*(key|token)|unauthori|authentication/i.test(t)) return `The AI account behind your agent refused the sign-in. Open Setup, step 2, and sign in again. (${t.slice(0, 160)})`;
   if (/429|rate.?limit|quota|usage limit|insufficient|credit/i.test(t)) return `The AI account behind your agent hit its limit. It works again when the limit resets, or add a backup in Setup. (${t.slice(0, 160)})`;
   return t || 'Your agent hit an error.';

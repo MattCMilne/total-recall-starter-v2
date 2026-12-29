@@ -405,3 +405,16 @@ test('a phone hold opens page and chat options, while a scroll cancels the hold'
   assert.equal(s.place.pathname, '/chat');
   s.close();
 });
+
+test('with no AI connected, the answer says what to do in plain words', async () => {
+  const before = t.events;
+  t.events = () => [{ event: 'run.failed', error: 'Hermes is not connected to any AI provider yet. Run `hermes model` to pick one, type `/login` in chat, or add a key with `hermes auth add <provider>`.' }];
+  try {
+    const id = await create(); let m;
+    await t.api('POST', `/api/conversations/${id}/messages`, { text: 'Hello' });
+    for (let i = 0; i < 60; i++) { m = (await read(`/api/conversations/${id}`)).messages.find((x) => x.role === 'assistant'); if (m?.status === 'failed') break; await new Promise((r) => setTimeout(r, 100)); }
+    assert.equal(m?.status, 'failed');
+    assert.match(m.error, /No AI account is connected yet\. Open Setup, step 2/);
+    assert.doesNotMatch(m.error, /hermes|`|provider/i);
+  } finally { t.events = before; }
+});
