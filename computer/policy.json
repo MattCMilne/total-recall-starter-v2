@@ -9,6 +9,7 @@
   "BrowserSignin": 0,
   "SyncDisabled": true,
   "MetricsReportingEnabled": false,
+  "CommandLineFlagSecurityWarningsEnabled": false,
   "DefaultBrowserSettingEnabled": false,
   "TranslateEnabled": false,
   "BackgroundModeEnabled": false,

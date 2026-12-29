@@ -1,0 +1,2 @@
+# However the browser is opened, from the menu or by another app, it is the one browser that the gate watches.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --disable-dev-shm-usage --disable-gpu --no-first-run --no-default-browser-check --password-store=basic --remote-debugging-port=9222 --user-data-dir=/data/browser-profile"

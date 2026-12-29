@@ -1,0 +1,46 @@
+#!/bin/bash
+# Installs an app and remembers it, because a new version of this box starts out clean.
+#   install-app ~/file.deb      a download          install-app gimp      an app by its name
+# Installing can change anything here, so it only works while the owner is in control. The gate says who is (gate.mjs).
+set -u
+KEPT=/data/apps
+MENU=/usr/local/share/applications # goes before the entry that came with the app
+# Apps built on a browser, like ChatGPT's, want a sandbox that a box like this can't give, and close at once. Their menu entry says to do without.
+fits() {
+  dpkg -L "$1" 2>/dev/null | grep -qE '/(chrome-sandbox|chrome_100_percent\.pak)$' || return 0
+  mkdir -p "$MENU"
+  dpkg -L "$1" | grep -E '^/usr/share/applications/[^/]+\.desktop$' | while read -r entry; do
+    sed -E -e '/^Exec=/!b' -e '/--no-sandbox/b' -e 's/ (%[a-zA-Z])/ --no-sandbox \1/' -e 't' -e 's/$/ --no-sandbox/' "$entry" > "$MENU/$(basename "$entry")"
+  done
+  update-desktop-database "$MENU" 2>/dev/null
+}
+done_here() { [ -t 0 ] && [ -z "${QUIET:-}" ] && read -r -p "Press Enter to close this. " _; exit "$1"; }
+if [ "$(id -u)" != 0 ]; then sudo -n /usr/local/bin/install-app "$@"; done_here $?; fi
+export DEBIAN_FRONTEND=noninteractive
+if [ "${1:-}" = --again ] && [ -z "${SUDO_USER:-}" ]; then # at a start: puts back what was installed before
+  files=("$KEPT"/*.deb); [ -e "${files[0]}" ] || files=()
+  names=(); [ -f "$KEPT/names" ] && mapfile -t names < "$KEPT/names"
+  [ $(( ${#files[@]} + ${#names[@]} )) = 0 ] && exit 0
+  echo "[computer] putting your apps back"
+  apt-get update -qq >/tmp/apps.log 2>&1
+  for one in "${files[@]}" "${names[@]}"; do apt-get install -y "$one" >>/tmp/apps.log 2>&1 && fits "$(basename "$one" .deb)" && echo "[computer] ready: $(basename "$one")" || echo "[computer] could not put back: $(basename "$one")"; done
+  exit 0
+fi
+[ -e /run/computer-gate/owner ] || { echo "Take over first. Only the owner can install an app."; exit 1; }
+[ $# = 1 ] || { echo "Say which app: a .deb file you downloaded, or a name."; exit 1; }
+apt-get update -qq || { echo "The list of apps did not load. Try again in a minute."; exit 1; }
+if [ -f "$1" ]; then
+  new=$(mktemp /tmp/app.XXXXXX.deb); cp -- "$1" "$new"; chmod 644 "$new"
+  name=$(dpkg-deb -f "$new" Package 2>/dev/null)
+  [[ "$name" =~ ^[a-z0-9][a-z0-9+.-]+$ ]] || { rm -f "$new"; echo "That is not an app for this computer. Look for the Linux download that ends in .deb, for x64 or amd64."; exit 1; }
+  echo "Installing $name..."
+  apt-get install -y "$new" || { rm -f "$new"; echo "It did not install."; exit 1; }
+  mv "$new" "$KEPT/$name.deb" || { rm -f "$new"; echo "$name works now, but the disk has no room to keep it for after a restart."; exit 1; }
+else
+  [[ "$1" =~ ^[a-z0-9][a-z0-9+.-]+$ ]] || { echo "There is no such file, and that is not the name of an app."; exit 1; }
+  name=$1; echo "Installing $name..."
+  apt-get install -y "$name" || { echo "It did not install. Is the name right?"; exit 1; }
+  grep -qxF "$name" "$KEPT/names" 2>/dev/null || echo "$name" >> "$KEPT/names"
+fi
+fits "$name"
+echo; echo "$name is installed. You find it under Apps, and it stays after a restart."

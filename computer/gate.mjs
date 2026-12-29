@@ -4,11 +4,11 @@
 // It also puts press.js in every page. As long as that isn't in place, the first door stays shut.
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 
-const { COMPUTER_KEY = '', CHROME_PORT = '9222', SCREEN_PORT = '6081', OPERATOR_DOOR = '9223', APP_DOOR = '6080' } = process.env;
+const { COMPUTER_KEY = '', CHROME_PORT = '9222', SCREEN_PORT = '6081', OPERATOR_DOOR = '9223', APP_DOOR = '6080', OWNER_FILE = '' } = process.env;
 const CHROME = `127.0.0.1:${CHROME_PORT}`;
 const ROOM = 'computer';
 const INSIDE = crypto.randomUUID();
@@ -153,10 +153,13 @@ async function shape({ width, height }) {
   await xrandr('--addmode', 'VNC-0', name);
   await xrandr('--output', 'VNC-0', '--mode', name);
 }
+/** Apps can be installed while this file is there. Only the gate can write it. */
+const mark = (yours) => { if (!OWNER_FILE) return; if (yours) writeFileSync(OWNER_FILE, ''); else rmSync(OWNER_FILE, { force: true }); };
 async function control(yours, screen = {}) {
+  if (!yours) mark(false);
   const tell = () => Promise.all([...rooms].map(([key, room]) => run(room, ask('open', yours)).catch(() => rooms.delete(key))));
   left = Date.now();
-  if (yours) { owner = true; cut(operatorLines); await tell(); await shape(screen); } // first your operator is out, then nothing is held any more
+  if (yours) { owner = true; cut(operatorLines); await tell(); await shape(screen); mark(true); } // first your operator is out, then nothing is held any more
   else { await tell(); await shape(OWN_SHAPE); owner = false; }
 }
 setInterval(() => { if (owner && !screens.size && Date.now() - left > AWAY) control(false); }, 5000);

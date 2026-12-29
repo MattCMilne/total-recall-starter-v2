@@ -1,0 +1,6 @@
+[Default Applications]
+x-scheme-handler/http=chromium.desktop
+x-scheme-handler/https=chromium.desktop
+text/html=chromium.desktop
+application/vnd.debian.binary-package=install-app.desktop
+application/x-deb=install-app.desktop

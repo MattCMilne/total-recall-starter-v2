@@ -8,12 +8,22 @@ export DISPLAY=:99
 KEY="${COMPUTER_KEY:-}"
 unset COMPUTER_KEY
 [ ${#KEY} -ge 20 ] || echo "[computer] COMPUTER_KEY is not set, so your app can't show the screen yet"
-as() { local who=$1; shift; exec setpriv --reuid="$who" --regid="$who" --init-groups env HOME="/home/$who" "$@"; }
+as() {
+  local who=$1 home=/home/$1; shift
+  [ "$who" = computer ] && home=/data/home # files and app sign-ins stay after a restart
+  # The last two are for apps you download and open without installing. For installed ones, see install-app.
+  exec setpriv --reuid="$who" --regid="$who" --init-groups env HOME="$home" USER="$who" XDG_RUNTIME_DIR="/tmp/run-$who" ELECTRON_DISABLE_SANDBOX=1 APPIMAGE_EXTRACT_AND_RUN=1 "$@"
+}
 
-mkdir -p "$PROFILE" /data/downloads /tmp/.X11-unix
+mkdir -p "$PROFILE" /data/downloads /data/home /data/apps /tmp/.X11-unix /tmp/run-computer /tmp/run-gate /run/computer-gate
 chmod 1777 /tmp/.X11-unix
-chown computer:computer /data /data/downloads "$PROFILE"
-chmod 700 "$PROFILE"
+chown root:root /data /data/apps # what gets installed at a start is not for a program on the desktop to choose
+chown computer:computer /data/downloads /data/home "$PROFILE" /tmp/run-computer
+chown gate:gate /run/computer-gate /tmp/run-gate
+chmod 755 /data /data/apps /run/computer-gate
+chmod 700 "$PROFILE" /data/home /tmp/run-computer /tmp/run-gate
+rm -f /run/computer-gate/owner
+[ -e /data/home/Downloads ] || (as computer ln -s /data/downloads /data/home/Downloads)
 rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
 
 browser=""
@@ -36,23 +46,24 @@ trap stop TERM INT
 (as computer Xtigervnc "$DISPLAY" -geometry 1440x900 -depth 24 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -nolisten tcp) >/tmp/screen.log 2>&1 &
 for _ in $(seq 1 20); do setpriv --reuid=computer --regid=computer --clear-groups xdpyinfo >/dev/null 2>&1 && break; sleep 0.5; done
 setpriv --reuid=computer --regid=computer --clear-groups xhost +SI:localuser:gate >/dev/null || { echo "[computer] the screen did not start"; exit 1; }
-(as computer openbox) >/tmp/openbox.log 2>&1 &
+(as computer dbus-run-session -- computer-session) >/tmp/desktop.log 2>&1 &
 (as computer websockify 127.0.0.1:6081 127.0.0.1:5900) >/tmp/websockify.log 2>&1 &
 # Without the gate nothing is held. So when it stops, the browser goes too, and both start again.
-(while :; do (export COMPUTER_KEY="$KEY"; as gate node /opt/computer/gate.mjs); echo "[computer] the gate stopped, both start again"; pkill -o -u computer -x chromium; sleep 1; done) &
+(while :; do (export COMPUTER_KEY="$KEY" OWNER_FILE=/run/computer-gate/owner; as gate node /opt/computer/gate.mjs); echo "[computer] the gate stopped, both start again"; pkill -o -u computer -x chromium; sleep 1; done) &
+
+(install-app --again) &
 
 # If the browser is closed or falls over, it opens again by itself.
 while [ -z "$stopping" ]; do
   rm -f "$PROFILE"/Singleton{Cookie,Lock,Socket} # left behind when it stopped in the middle of something. Never the sign-ins
-  # The window has no buttons of its own: after a tap on minimize you would look at an empty screen.
+  # A normal title bar, like every other window here.
   (as computer node -e '
     const fs = require("fs"), dir = process.argv[1] + "/Default", file = dir + "/Preferences";
     const p = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
     if (p.browser?.custom_chrome_frame === false) process.exit();
     (p.browser ||= {}).custom_chrome_frame = false;
     fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify(p));' "$PROFILE")
-  (as computer chromium --no-sandbox --disable-dev-shm-usage --disable-gpu --no-first-run --no-default-browser-check \
-    --password-store=basic --start-maximized --remote-debugging-port=9222 --user-data-dir="$PROFILE") >/tmp/chromium.log 2>&1 &
+  (as computer chromium --start-maximized) >/tmp/chromium.log 2>&1 &
   browser=$!
   echo "[computer] browser started"
   wait "$browser"

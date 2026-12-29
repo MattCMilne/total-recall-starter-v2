@@ -1,0 +1,6 @@
+#!/bin/bash
+# The desktop: windows, a taskbar with a menu, and icons.
+xfsettingsd &
+xfwm4 --compositor=off &
+xfdesktop &
+while :; do xfce4-panel; sleep 1; done

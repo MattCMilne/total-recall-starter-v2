@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install this app
+Exec=/usr/local/bin/install-app %f
+Icon=system-software-install
+Terminal=true
+MimeType=application/vnd.debian.binary-package;application/x-deb;
+NoDisplay=true
