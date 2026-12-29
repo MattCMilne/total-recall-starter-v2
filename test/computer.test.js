@@ -159,6 +159,13 @@ test('you take over: your operator is out, nothing is held, and it comes back wh
   const back = await operator(); await back.open('/older'); await back.close();
 });
 
+test('a tab that opens behind another one hears its first click, and is the one you see', opts, async () => {
+  await up(); did.length = 0; const o = await operator();
+  const { targetId } = await o.cdp('Target.createTarget', { url: 'about:blank', background: true }); o.session = (await o.cdp('Target.attachToTarget', { targetId, flatten: true })).sessionId; o.target = targetId;
+  await o.open('/shop'); await o.click('#add'); await until(() => did.length, 'the first click', 3000); assert.deepEqual(did, ['in the cart']);
+  assert.equal(await o.js('document.visibilityState'), 'visible'); assert.equal((await app('state')).tab.title, 'Shop'); await o.close();
+});
+
 test('your operator can’t open the hold from inside a page', opts, async () => {
   await up(); did.length = 0; const o = await operator(); await o.open('/mail'); const { frameTree } = await o.cdp('Page.getFrameTree');
   const { executionContextId: contextId } = await o.cdp('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'computer' });

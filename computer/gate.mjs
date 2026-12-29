@@ -76,6 +76,9 @@ async function watch() {
     asked.set(id, { ok, no, timer: setTimeout(() => { asked.delete(id); no(new Error(`${method} got no answer`)); }, 15_000) });
     line.send(JSON.stringify({ id, method, params, sessionId }));
   });
+  // The tab your operator works in is the one you see. Not while you are in control: then you choose.
+  const tabs = new Set();
+  const front = (session, url) => { if (!owner && tabs.has(session) && /^(?:https?:|about:blank)/.test(url)) call('Page.bringToFront', {}, session).catch(() => {}); };
   // A new page waits until press.js is in it. Only then it starts to load.
   const moveIn = (session) => {
     const steps = [
@@ -84,6 +87,7 @@ async function watch() {
       call('Page.addScriptToEvaluateOnNewDocument', { source: PRESS, worldName: ROOM, runImmediately: true }, session),
       call('Page.addScriptToEvaluateOnNewDocument', { source: SUBMIT, runImmediately: true }, session),
       call('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: 'iframe' }] }, session),
+      call('Emulation.setFocusEmulationEnabled', { enabled: true }, session), // a tab behind another one doesn't hear clicks without this
       call('Runtime.runIfWaitingForDebugger', {}, session),
     ];
     const done = Promise.allSettled(steps); // it can be gone again before this is done
@@ -95,7 +99,11 @@ async function watch() {
       const a = asked.get(m.id); if (!a) return;
       asked.delete(m.id); clearTimeout(a.timer);
       if (m.error) a.no(new Error(m.error.message)); else a.ok(m.result);
-    } else if (m.method === 'Target.attachedToTarget') moveIn(m.params.sessionId);
+    } else if (m.method === 'Target.attachedToTarget') {
+      const { sessionId, targetInfo } = m.params;
+      if (targetInfo.type === 'page') tabs.add(sessionId);
+      moveIn(sessionId); front(sessionId, targetInfo.url);
+    } else if (m.method === 'Page.frameNavigated') { if (!m.params.frame.parentId) front(m.sessionId, m.params.frame.url); }
     else if (m.method === 'Target.detachedFromTarget') forget((key) => key.startsWith(`${m.params.sessionId}/`));
     else if (m.method === 'Runtime.executionContextsCleared') forget((key) => key.startsWith(`${m.sessionId}/`));
     else if (m.method === 'Runtime.executionContextDestroyed') forget((key) => key === `${m.sessionId}/${m.params.executionContextId}`);
@@ -155,7 +163,7 @@ setInterval(() => { if (owner && !screens.size && Date.now() - left > AWAY) cont
 
 async function state() {
   const tabs = await fetch(`http://${CHROME}/json/list`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => []);
-  const tab = tabs.find((t) => t.type === 'page');
+  const tab = tabs.find((t) => t.type === 'page' && !/^chrome:\/\/[\w.-]+\.top-chrome\//.test(t.url)); // the browser lists parts of its own window too
   const newest = [...waiting.values()].sort((a, b) => b.at - a.at)[0];
   return { ready: Boolean(browser), owner, tab: tab ? { title: tab.title, url: tab.url } : null, held: newest ? { id: newest.id, age: Date.now() - newest.at, ...newest.shown } : null };
 }
