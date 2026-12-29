@@ -132,6 +132,31 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     const one = TOOLS.find((x) => p === `/tools/${x.slug}`) || (p === '/tools/OUTLOOK_SEND_EMAIL' && tool('OUTLOOK_SEND_EMAIL', 'Send email', { to: { type: 'string' }, subject: { type: 'string' }, body: { type: 'string' } }, ['to'])); return one ? json(res, 200, one) : json(res, 404, {});
   });
 
+  // Composio the way you sign in to it: its sign-in page, and the one address where everything is asked. t.connect is what is there.
+  t.connect = { access: 'none', refresh: 'none', ttl: 300, asked: [], ran: [], back: null, challenge: null, turn: 0, apps: { gmail: [{ id: 'gmail_one', status: 'ACTIVE', is_default: true, user_info: { email: OWNER.email } }] } };
+  const connect = await listen(async (req, res) => {
+    const c = t.connect; const raw = (await read(req)).toString(); const path = new URL(req.url, 'http://x').pathname; const home = `http://${req.headers.host}`;
+    if (path === '/.well-known/oauth-authorization-server') return json(res, 200, { authorization_endpoint: `${home}/authorize`, token_endpoint: `${home}/token`, registration_endpoint: `${home}/register` });
+    if (path === '/register') { c.back = JSON.parse(raw).redirect_uris; return json(res, 201, { client_id: 'client-1' }); }
+    if (path === '/token') {
+      const f = Object.fromEntries(new URLSearchParams(raw)); c.asked.push(f); await new Promise((r) => setTimeout(r, 60));
+      const good = f.grant_type === 'authorization_code' ? f.code === 'good-code' && crypto.createHash('sha256').update(f.code_verifier || '').digest('base64url') === c.challenge : f.refresh_token === c.refresh;
+      if (!good) return json(res, 400, { error: 'invalid_grant' });
+      c.turn++; c.access = `access-secret-${c.turn}`; c.refresh = `refresh-secret-${c.turn}`; return json(res, 200, { access_token: c.access, refresh_token: c.refresh, expires_in: c.ttl });
+    }
+    if (path !== '/mcp') return json(res, 404, {});
+    if (req.headers.authorization !== `Bearer ${c.access}`) return json(res, 401, {});
+    const b = JSON.parse(raw); if (b.method === 'initialize') { res.setHeader('mcp-session-id', 's1'); return json(res, 200, { jsonrpc: '2.0', id: b.id, result: { protocolVersion: '2025-06-18' } }); }
+    if (b.id === undefined) { res.writeHead(202); return res.end(); }
+    const a = b.params.arguments; const tools = Object.fromEntries(TOOLS.map((x) => [x.slug, { toolkit: 'GMAIL', tool_slug: x.slug, description: x.name, input_schema: x.input_parameters }])); let data = {};
+    if (b.params.name === 'COMPOSIO_MANAGE_CONNECTIONS') data = { results: Object.fromEntries(a.toolkits.map((x) => [x.name, x.action === 'add' ? { status: 'initiated', redirect_url: `https://connect.composio.dev/link/${x.name}` } : { status: c.apps[x.name] ? 'active' : 'initiated', accounts: c.apps[x.name] || [] }])) };
+    if (b.params.name === 'COMPOSIO_SEARCH_TOOLS') data = { tool_schemas: tools };
+    if (b.params.name === 'COMPOSIO_GET_TOOL_SCHEMAS') data = { tool_schemas: Object.fromEntries(a.tool_slugs.filter((x) => tools[x]).map((x) => [x, tools[x]])) };
+    if (b.params.name === 'COMPOSIO_MULTI_EXECUTE_TOOL') { c.ran.push(...a.tools); data = { results: a.tools.map((x) => ({ tool_slug: x.tool_slug, response: { successful: true, data: { id: 'm1' } } })) }; }
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.end(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: b.id, result: { content: [{ type: 'text', text: JSON.stringify({ successful: true, data }) }] } })}\n\n`);
+  });
+
   // The post office: makes an address, tells the app about mail, and takes the answers. t.mail(...) is somebody writing to it.
   t.answers = []; const stamp = `whsec_${Buffer.from('a stamp for the test post office').toString('base64')}`;
   const post = await listen(async (req, res) => {
@@ -150,7 +175,7 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
   // Nothing from your own shell gets in, except what Node and Postgres need.
   const mine = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG', 'NODE_EXTRA_CA_CERTS'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
   const all = { ...mine, PORT: port, DATABASE_URL: DB, DATABASE_SSL: process.env.TEST_DATABASE_SSL || 'off', DATABASE_SCHEMA: schema, EMBEDDINGS: 'off', AGENT_KEY, HERMES_API_URL: at(agent), HERMES_API_KEY: 'k', HERMES_ADMIN_URL: admin ? at(door) : '', HERMES_ADMIN_TOKEN: admin ? 'door-token' : '',
-    OWNER_EMAIL: OWNER.email, OWNER_PASSWORD: OWNER.password, COMPOSIO_API_URL: at(composio), COMPOSIO_API_KEY: 'ak_test_key_123456', COMPOSIO_USER_ID: 'owner', AGENTMAIL_API_URL: at(post), TELEGRAM_API_URL: at(door), PHOTON_DASHBOARD_HOST: at(door), PHOTON_SPECTRUM_HOST: at(door), DATABASE_DISK_GB: '100', ...env };
+    OWNER_EMAIL: OWNER.email, OWNER_PASSWORD: OWNER.password, COMPOSIO_API_URL: at(composio), COMPOSIO_MCP_URL: `${at(connect)}/mcp`, COMPOSIO_API_KEY: 'ak_test_key_123456', COMPOSIO_USER_ID: 'owner', AGENTMAIL_API_URL: at(post), TELEGRAM_API_URL: at(door), PHOTON_DASHBOARD_HOST: at(door), PHOTON_SPECTRUM_HOST: at(door), DATABASE_DISK_GB: '100', ...env };
   let app;
   t.start = async () => {
     app = spawn(process.execPath, ['server/index.js'], { env: all }); t.pid = app.pid; app.stdout.on('data', (d) => { t.log += d; }); app.stderr.on('data', (d) => { t.log += d; });
@@ -200,6 +225,6 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
   t.settled = async (chat) => { for (let i = 0; i < 100; i++) { const m = (await t.api('GET', `/api/conversations/${chat}`)).json.messages.at(-1); if (m && m.role === 'assistant' && ['done', 'failed', 'stopped'].includes(m.status)) return m; await sleep(80); } throw new Error('no answer'); };
   t.say = async (chat, text) => { const r = await t.api('POST', `/api/conversations/${chat}/messages`, { text }); if (r.status !== 202) throw new Error(JSON.stringify(r.json)); return t.settled(chat); };
   t.sql = async (text, params) => { const c = new pg.Client({ connectionString: DB, ssl: process.env.TEST_DATABASE_SSL === 'on' ? { rejectUnauthorized: false } : false, options: `-c search_path=${schema},public` }); await c.connect(); try { return (await c.query(text, params)).rows; } finally { await c.end(); } };
-  t.stop = async () => { await t.kill(); for (const s of [agent, door, composio, post]) { s.close(); s.closeAllConnections?.(); } await t.sql(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); };
+  t.stop = async () => { await t.kill(); for (const s of [agent, door, composio, connect, post]) { s.close(); s.closeAllConnections?.(); } await t.sql(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); };
   await t.start(); return t;
 }

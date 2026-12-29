@@ -9,6 +9,8 @@ const nice = (slug) => POPULAR.find(([k]) => k === slug)?.[1] || slug.charAt(0).
 
 export async function show(main, _id, params) {
   if (params.get('linked')) { toast('Signed in. Press “Try it” to see it work.', { ms: 6000 }); history.replaceState({}, '', '/connections'); }
+  const back = params.get('composio');
+  if (back) { toast(back === 'yes' ? 'Signed in to Composio. Now press your first app.' : 'Composio did not finish the sign-in, so nothing was connected. Press “Sign in to Composio” to try again.', { ms: 8000 }); history.replaceState({}, '', '/connections'); }
   const body = h('div');
   const audits = {
     apps: auditBox({ key: 'apps' }, { here: '/connections', words: { title: 'Audit your mail and calendar', passed: 'Your mail and calendar work', go: 'Audit them', text: `Have ${agentName()} write a short mail to your own address in the chat. Press No the first time and OK the second time. Then your app tests it for real: is it your mailbox, does it read what is really there, and did your No hold?` } }),
@@ -27,9 +29,11 @@ export async function show(main, _id, params) {
       h('section', h('h2', 'Your apps'), c.apps.on
         ? [h('p', `${agentName(true)} can look things up and write drafts by itself. Anything that sends, changes or deletes in these apps waits here, word for word as it will go out, until you press OK. Only you can, signed in to this app.`),
           c.apps.problem ? h('p.now.bad', c.apps.problem) : null,
-          c.apps.list.length ? h('div.rows', c.apps.list.map((a) => line(a.state === 'connected' ? 'ok' : a.state === 'pending' ? 'warn' : 'bad', nice(a.app), { connected: 'Connected.', pending: 'Waiting for you to finish signing in.', needs_reconnect: 'Signed out. Sign in again.' }[a.state], a.state === 'connected' ? h('button', { onclick: () => location.assign(`/chat?say=${encodeURIComponent(`Try ${nice(a.app)}: look up one real thing in it and tell me what you found, and which account it is.`)}`) }, 'Try it') : link(a.app, a.state === 'pending' ? 'Finish' : 'Sign in')))) : null,
+          c.apps.list.length ? h('div.rows', c.apps.list.map((a) => line(a.state === 'connected' ? 'ok' : a.state === 'pending' ? 'warn' : 'bad', nice(a.app), { connected: a.who ? `Connected as ${a.who}.` : 'Connected.', pending: 'Waiting for you to finish signing in.', needs_reconnect: 'Signed out. Sign in again.' }[a.state], a.state === 'connected' ? h('button', { onclick: () => location.assign(`/chat?say=${encodeURIComponent(`Try ${nice(a.app)}: look up one real thing in it and tell me what you found, and which account it is.`)}`) }, 'Try it') : link(a.app, a.state === 'pending' ? 'Finish' : 'Sign in')))) : null,
           h('div.row.wrapy', POPULAR.filter(([k]) => !c.apps.list.some((a) => a.app === k)).map(([k, n]) => link(k, n)), h('button', { onclick: otherApp }, 'Another app'), h('button.quiet', { onclick: appsOff }, 'Turn apps off')), c.apps.list.some((a) => ['gmail', 'outlook', 'googlecalendar'].includes(a.app)) ? audits.apps.el : null]
-        : [h('p', 'Email, calendar, files and hundreds more. You sign in to each one yourself, through your own free Composio account.'), h('button.primary', { onclick: appsOn }, 'Connect my apps')]),
+        : [h('p', 'Email, calendar, files and hundreds more. You sign in once at Composio, with a free account, and it brings you back here. Then you pick your apps. There is no key to copy.'),
+          s?.course ? h('p.note', 'Following the course? This has its own lesson later on. You can skip it for now.') : null,
+          doing('button.primary', 'Sign in to Composio', async () => { const r = await api('/api/apps/sign-in', { method: 'POST' }); location.assign(r.url); }, 'Opening Composio…')]),
       c.jobSites.length ? h('section', h('h2', 'Sites your jobs may use'), h('p', 'A job runs while you are away. With your OK it may look things up at these sites by itself, also with something of yours in the address.'),
         h('div.rows', c.jobSites.map((j) => line(j.may.length ? 'ok' : '', j.name, [j.may.join(', '), j.not.length ? `${j.may.length ? 'Not' : 'You said no to'} ${j.not.join(', ')}` : ''].filter(Boolean).join('. '), h('button', { onclick: () => takeBack(j) }, j.may.length ? 'Take back' : 'Ask me again'))))) : null,
       h('section', h('h2', 'Your other AIs'), h('p', 'Claude, ChatGPT and Codex can use the same memory. What you tell one, the others can find.'), h('div.copybox', h('code', c.mcpUrl), h('button', { onclick: () => copy(c.mcpUrl, 'Address copied') }, icon('copy'), 'Copy')),
@@ -40,20 +44,18 @@ export async function show(main, _id, params) {
     function key(t) { return h('div.item', icon('plug'), h('span.grow', h('strong', t.name), h('small', `${t.kind === 'progress' ? 'Sees which setup steps are done and brings your blueprint, nothing else. ' : ''}${t.last_used_at ? `Last used ${when(t.last_used_at)}` : 'Not used yet'}${t.expires_at && t.kind === 'builder' ? `, ends ${date(t.expires_at)}` : ''}`)), h('button', { onclick: async () => { if (await confirmBox(`Disconnect ${t.name}?`, 'It loses access right away. You can connect it again later.', 'Disconnect')) { await api(`/api/access/${t.id}`, { method: 'DELETE' }).catch(oops); draw(); } } }, 'Disconnect')); }
   }
   async function takeBack(j) { if (!j.may.length || await confirmBox(`Take this back from “${j.name}”?`, 'The job skips that part from now on. The next time it needs it, it asks you again.', 'Take back')) { await api(`/api/job-sites/${encodeURIComponent(j.id)}`, { method: 'DELETE' }).catch(oops); draw(); } }
+  // You come back to this tab by yourself, so it looks again when you do.
+  let waiting = 0; const again = () => { if (document.visibilityState === 'visible' && Date.now() < waiting) draw().catch(() => {}); };
+  document.addEventListener('visibilitychange', again);
   async function signIn(slug, button) {
     const w = window.open('', '_blank'); // opened now, or the browser blocks it
     if (button) button.disabled = true;
-    try { const r = await api('/api/apps/link', { body: { app: slug } }); if (w) w.location = r.url; else location.href = r.url; toast('Sign in on the page that opened, then come back here.', { ms: 6000 }); } catch (err) { w?.close(); oops(err); }
+    try { const r = await api('/api/apps/link', { body: { app: slug } }); if (w) w.location = r.url; else location.href = r.url; toast('Sign in on the page that opened, then come back to this tab.', { ms: 6000 }); waiting = Date.now() + 15 * 60_000; } catch (err) { w?.close(); oops(err); }
     if (button) button.disabled = false;
-  }
-  function appsOn() {
-    const key = h('input', { type: 'password', autocomplete: 'off' });
-    const shut = dialog('Connect my apps', h('div', h('ol.how', h('li', 'Make a free account at ', h('a', { href: 'https://platform.composio.dev', target: '_blank', rel: 'noopener' }, 'Composio'), '. It handles the sign-in for each app, so your passwords never pass through here.'), h('li', 'There, open Settings, then API Keys. Create one and copy it.'), h('li', 'Paste it here. It is saved locked.')), field('Composio key', key),
-      h('div.row.end', doing('button.primary', 'Connect', async () => { await api('/api/apps', { body: { key: key.value } }); shut(); toast('Connected. Now sign in to your first app.', { ms: 6000 }); await draw(); }, `Connecting. ${agentName(true)} restarts once…`))));
   }
   function otherApp() {
     const name = h('input', { maxlength: 60, placeholder: 'airtable' });
-    const shut = dialog('Another app', h('div', field('Name of the app', name, 'Small letters, no spaces. The full list is at composio.dev/toolkits.'), h('div.row.end', doing('button.primary', 'Sign in', async () => { const slug = name.value.toLowerCase().replace(/[^a-z0-9_]/g, ''); shut(); await signIn(slug); }))));
+    const shut = dialog('Another app', h('div', field('Name of the app', name, 'Small letters, no spaces, like airtable or google_analytics.'), h('div.row.end', doing('button.primary', 'Sign in', async () => { const slug = name.value.toLowerCase().replace(/[^a-z0-9_]/g, ''); shut(); await signIn(slug); }))));
   }
   async function appsOff() { if (await confirmBox('Turn your apps off?', `${agentName(true)} can no longer reach them. Your accounts at Composio stay as they are.`, 'Turn off', { danger: true })) { toast('Turning off…'); await api('/api/apps', { method: 'DELETE' }).catch(oops); audits.apps.load(); draw(); } }
   function emailOn() {
@@ -67,5 +69,6 @@ export async function show(main, _id, params) {
       h('div.row.end', h('button.bad', { onclick: async () => { if (await confirmBox('Turn email off?', 'The address stops working for your agent.', 'Turn off', { danger: true })) { await api('/api/email', { method: 'DELETE' }).catch(oops); audits.email.load(); shut(); draw(); } } }, 'Turn off'), doing('button.primary', 'Save', async () => { await api('/api/email', { method: 'PATCH', body: { from: from.value.split(',') } }); shut(); draw(); }, 'Saving…'))));
   }
   await draw();
-  return { leave: onLive((ev) => { if (ev.type === 'audit') audits[ev.step]?.show(ev); }) };
+  const off = onLive((ev) => { if (ev.type === 'audit') audits[ev.step]?.show(ev); });
+  return { leave: () => { off(); document.removeEventListener('visibilitychange', again); } };
 }

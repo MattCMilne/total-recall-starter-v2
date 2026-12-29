@@ -11,7 +11,7 @@ import { meet } from './meeting.js';
 import { saveFile, sendFile, MAX_FILE } from './files.js';
 import { openLive, closeLive, publish, BUILD } from './live.js';
 import { telnyxStatus, verifySignature, handleWebhook, sendText } from './telnyx.js';
-import { appsOn, connectApps, disconnectApps, listApps, startLink, runAppTool } from './apps.js';
+import { appsOn, connectApps, signInApps, signedInApps, disconnectApps, listApps, startLink, runAppTool } from './apps.js';
 import { decide, oneOk, waitingOks, settleOks } from './oks.js';
 import { JOB_SITES, maySites, allowSites, jobSites, takeBack } from './jobsites.js';
 import { searchLibrary, openSource, libraryStats } from './library/search.js';
@@ -464,6 +464,14 @@ app.post('/api/apps', requireUser, few, wrap(async (req, res) => {
   await connectApps(req.user.id, req.body?.key);
   const r = await restart(req.user.id).catch(() => ({ ok: false })); // so your agent sees its new tools
   res.json({ ok: true, ready: r.ok });
+}));
+app.post('/api/apps/sign-in', requireUser, few, wrap(async (req, res) => res.json(await signInApps(req.user.id, `${publicUrl(req)}/api/apps/signed-in`))));
+// Composio sends you back here. Only the sign-in you started yourself, in this browser, counts.
+app.get('/api/apps/signed-in', wrap(async (req, res) => {
+  if (!req.user) return res.redirect('/connections?composio=no');
+  try { await signedInApps(req.user.id, req.query); } catch (err) { console.warn('[apps] sign-in:', err.message); return res.redirect('/connections?composio=no'); }
+  restart(req.user.id).catch(() => {}); // so your agent sees its new tools. You don't have to wait for it
+  res.redirect('/connections?composio=yes');
 }));
 app.delete('/api/apps', requireUser, few, wrap(async (req, res) => { await disconnectApps(req.user.id); await restart(req.user.id).catch(() => {}); res.json({ ok: true }); }));
 app.post('/api/apps/link', requireUser, few, wrap(async (req, res) => res.json(await startLink(req.user.id, req.body?.app, `${publicUrl(req)}/connections?linked=1`))));

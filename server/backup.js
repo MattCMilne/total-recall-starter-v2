@@ -18,7 +18,7 @@ import { databaseRoom, tightness } from './room.js';
 
 // What belongs to you. Left out on purpose: sign-ins, one-time codes, and search data that is rebuilt from the text.
 const TABLES = ['settings', 'projects', 'conversations', 'messages', 'approvals', 'dashboard_cards', 'sms_messages', 'sms_optouts', 'files', 'kv', 'tasks', 'people', 'feeds', 'agent_file_versions', 'imports', 'sources', 'facts', 'job_runs'];
-const SKIP_KV = new Set(['phone_sync', 'email', 'apps', 'brain', 'agent_tools', 'nightly', 'audits']); // locked keys and markers that only make sense in the old app
+const SKIP_KV = new Set(['phone_sync', 'email', 'apps', 'more_apps', 'brain', 'agent_tools', 'nightly', 'audits']); // locked keys and markers that only make sense in the old app
 const FOLDER = `${AGENT_HOME}/backups/app`;
 const KEEP = 7;
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');

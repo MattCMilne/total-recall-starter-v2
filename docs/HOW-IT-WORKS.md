@@ -37,7 +37,7 @@ Gmail, Calendar and the rest come in through your own Composio account. Looking 
 
 ## What is a lock, and what is a guard
 
-- **Lock:** connected apps. The Composio key and the OK live in the app. Your agent can ask. Nothing on its computer can answer.
+- **Lock:** connected apps. The Composio sign-in and the OK live in the app. Your agent can ask. Nothing on its computer can answer.
 - **Lock:** its files. A separate service with its own rights keeps copies for 30 days that your agent can't touch, and puts back what got lost (`agent/plugins/ask-first/undo.py`). Your OK is for the files in the question, and nothing else that gets lost at that moment. A file over 25 MB gets its copy in the first quiet minute. One over about a tenth of the disk, or over 1 GB, gets none: it asks before it touches that one.
 - **Lock:** answers, in the app and in email. A picture from another site is a link, and your browser refuses to load it, so reading an answer sends nothing. On your phone your agent does the same (`owner.py`).
 - **Guard:** commands. A command is read before it runs. `guard.py` holds back what deletes. `sending.py` and `programs.py` hold back what sends something of yours, also inside a web address, by way of a small program, in its browser, or by pointing your agent itself at another address. They know the usual ways, not every way. In a job that runs alone the answer is no. One thing you can allow, per job and per site: a look-up with something of yours in the address, like a key (`server/jobsites.js`, listed under Connections).

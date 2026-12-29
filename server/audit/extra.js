@@ -145,7 +145,7 @@ const arrived = async (c, subject) => {
 const OFF = 'Press “Turn apps off” on this page and send the report for help.';
 const apps = [
   { key: 'connected', title: 'Your mail and your calendar are signed in', run: async (c) => {
-    if (!(await appsOn(c.user.id))) return fail('No apps are connected yet.', 'Press “Connect my apps” on this page.', PAGE.apps);
+    if (!(await appsOn(c.user.id))) return fail('No apps are connected yet.', 'Press “Sign in to Composio” on this page.', PAGE.apps);
     const list = await listApps(c.user.id); const find = (names) => names.find((n) => list.some((a) => a.app === n && a.state === 'connected'));
     const sent = (await one(`SELECT lower(split_part(tool, '_', 1)) AS app FROM app_requests WHERE user_id = $1 AND tool ~ '^(GMAIL|OUTLOOK)_.*SEND_EMAIL' ORDER BY created_at DESC LIMIT 1`, [c.user.id]))?.app;
     c.mail = find([sent, ...Object.keys(MAIL)].filter((x) => MAIL[x])); c.calendar = find(Object.keys(CALENDAR)); 
