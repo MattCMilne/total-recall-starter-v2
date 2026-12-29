@@ -1,4 +1,4 @@
-// The whole setup in one file: a database, the app and the agent, in one Railway project.
+// The whole setup in one file: a database, the app, the agent and its computer, in one Railway project.
 // Students never touch this. It exists so the one-click template can be rebuilt exactly, and so an AI can see how it fits.
 //   railway link, then: railway config plan    (shows what would change)    railway config apply
 // Making the template from it: docs/RAILWAY-TEMPLATE.md
@@ -10,6 +10,7 @@ const secret = (length: number) => ({ generator: `\${{secret(${length}, "abcdefg
 export default defineRailway(() => {
   const libraryDisk = volume('library-disk');
   const agentDisk = volume('agent-disk');
+  const computerDisk = volume('computer-disk');
 
   // Postgres with search by meaning built in. No public address: only the app can reach it.
   const database = service('Database', {
@@ -21,6 +22,16 @@ export default defineRailway(() => {
       PGDATA: '/var/lib/postgresql/data/pgdata',
     },
     volumeMounts: { '/var/lib/postgresql/data': libraryDisk },
+  });
+
+  // Your agent's own computer: a real browser on a screen. No public address: your agent has one door, your app the other.
+  const computer = service('Computer', {
+    source: github(REPO, { rootDirectory: 'computer' }),
+    env: {
+      COMPUTER_KEY: secret(48),
+      RAILWAY_DEPLOYMENT_DRAINING_SECONDS: '30', // time to write your sign-ins to the disk before it stops
+    },
+    volumeMounts: { '/data': computerDisk },
   });
 
   const app = service('App', {
@@ -40,6 +51,8 @@ export default defineRailway(() => {
       HERMES_API_KEY: '${{Agent.API_SERVER_KEY}}',
       HERMES_ADMIN_URL: 'http://${{Agent.RAILWAY_PRIVATE_DOMAIN}}:9119',
       HERMES_ADMIN_TOKEN: '${{Agent.HERMES_DASHBOARD_SESSION_TOKEN}}',
+      COMPUTER_URL: `http://${computer.env.RAILWAY_PRIVATE_DOMAIN}:6080`,
+      COMPUTER_KEY: computer.env.COMPUTER_KEY, // your agent never gets this one
     },
   });
 
@@ -51,9 +64,10 @@ export default defineRailway(() => {
       HERMES_DASHBOARD_SESSION_TOKEN: secret(48),
       AGENT_KEY: app.env.AGENT_KEY,
       TR_APP_URL: `http://${app.env.RAILWAY_PRIVATE_DOMAIN}:3000`,
+      BROWSER_CDP_URL: `http://${computer.env.RAILWAY_PRIVATE_DOMAIN}:9223`,
     },
     volumeMounts: { '/opt/data': agentDisk },
   });
 
-  return project('Total Recall', { resources: [libraryDisk, agentDisk, database, app, agent] });
+  return project('Total Recall', { resources: [libraryDisk, agentDisk, computerDisk, database, computer, app, agent] });
 });

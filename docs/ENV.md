@@ -14,6 +14,7 @@ The one-click setup fills all of this in. You only type the first two. Values be
 | `APP_SECRET` | Locks the keys you paste into the app. If it changes, you paste them again. Without it, the lock is made from `DATABASE_URL`. Never give your agent either one. |
 | `HERMES_API_URL`, `HERMES_API_KEY` | Where your agent answers, and its key. |
 | `HERMES_ADMIN_URL`, `HERMES_ADMIN_TOKEN` | How the app changes your agent's settings, and its key. |
+| `COMPUTER_URL`, `COMPUTER_KEY` | Where your agent's computer is, and the key to its screen. Never give your agent this key. Without both there is no Computer page. |
 
 Optional:
 
@@ -35,5 +36,13 @@ Optional:
 | `HERMES_DASHBOARD_SESSION_TOKEN` | The same value as `HERMES_ADMIN_TOKEN` on the app. |
 | `AGENT_KEY` | The same value as on the app. |
 | `TR_APP_URL` | Where the app is, from inside your project. |
+| `BROWSER_CDP_URL` | The door to its computer, port 9223. Without it your agent uses a browser that nobody sees and that forgets every sign-in. |
+
+## Computer
+
+| Name | What it is |
+|---|---|
+| `COMPUTER_KEY` | The same value as on the app, 20 characters or more. |
+| `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `30`, so it can save your sign-ins before it stops. |
 
 Your AI account, phone, email and connected apps are not here. You set those up inside the app.

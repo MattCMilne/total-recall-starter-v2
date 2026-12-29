@@ -578,7 +578,7 @@ export async function aboutTheMirror(userId, text) {
 
 /** What a test can't see. For Claude Code or Codex, before they sign a step off. */
 export const LOOK = {
-  live: ['Open Railway with them. The plan is Hobby or Pro, not the free trial. Three boxes, all green: Database, App, Agent. Only App has a public address (Settings, Networking). Database and Agent have none.', 'No older copy of the same app is still running in another project.', 'Their password is in a password manager, not in a chat or a note.'],
+  live: ['Open Railway with them. The plan is Hobby or Pro, not the free trial. Every box is green: Database, App, Agent and Computer. An older setup has no Computer, and that is fine. Only App has a public address (Settings, Networking). Database and Agent have none.', 'No older copy of the same app is still running in another project.', 'Their password is in a password manager, not in a chat or a note.'],
   brain: ['POST /builder/ask something with two steps in it, for example "Add up 14, 27 and 9, and tell me which weekday it is today." Both parts right?', 'They use a key and not a plan? Then there is a monthly limit set at that company.'],
   you: ['GET /builder/agent/soul and /rules, and read both. Two rules that contradict each other? Something said twice? Anything they never told you?', 'POST /builder/ask three everyday questions. Short answers, with an opinion, in the voice they described? Read one to them and ask: does this sound right?'],
   hello: ['Have them send a photo and ask what is on it.', 'Have them close the app in the middle of a long answer and open it again. The answer is there.'],

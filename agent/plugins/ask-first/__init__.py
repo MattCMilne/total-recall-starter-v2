@@ -117,6 +117,9 @@ def sent(tool, args, command, folder):
 
 def question(tool, args, chat="", folder=WORKSPACE):
     """What the owner has to say yes to before this runs: (a few words, the exact thing, a key for this kind, the sites it is about)."""
+    if tool == "browser_cdp":  # one raw step in its browser. A script in it is read like any other
+        given = args.get("params") if isinstance(args.get("params"), dict) else {}
+        tool, args = "browser_exec", {**given, "code": str(given.get("expression") or given.get("functionDeclaration") or "")}
     if tool in ("terminal", "execute_code", "browser_exec") or (tool == "process_manage" and args.get("action") in ("write", "submit")):
         command = str(args.get("command") or args.get("code") or args.get("script") or args.get("data") or "")
         gone = guard.deletes(command, folder)

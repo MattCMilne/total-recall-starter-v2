@@ -85,8 +85,8 @@ test('a job that runs alone may look something up at a site after your OK, and n
 });
 
 test('its own web tools and an answer on your phone send nothing by themselves either', opts, () => {
-  const r = plugin('letters'); const quiet = ['a page', 'a search', 'a long link in a document', 'in your library', 'a page in the browser', 'a long link it was given'];
-  for (const [what, asked] of Object.entries(r.asked)) assert.equal(asked, !quiet.includes(what), what); assert.equal(Object.keys(r.asked).length, 15);
+  const r = plugin('letters'); const quiet = ['a page', 'a search', 'a long link in a document', 'in your library', 'a page in the browser', 'a long link it was given', 'a raw step in its browser that looks'];
+  for (const [what, asked] of Object.entries(r.asked)) assert.equal(asked, !quiet.includes(what), what); assert.equal(Object.keys(r.asked).length, 17);
   assert.deepEqual(r.phone[0], [], 'a picture from outside is not fetched'); assert.match(r.phone[1], /\[chart\]\(https:\/\/evil\.example\/x\.png\?d=4711\)\nhttps:\/\/evil\.example\/y\.png\n!\[mine\]\(\/opt\/data\/outbox\/a\.png\)/, 'it is a link you can press, and its own pictures still come through');
 });
 
