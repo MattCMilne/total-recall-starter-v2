@@ -11,7 +11,7 @@ const press = (r, yes, then) => async () => {
   then?.({ ...r, ...row });
 };
 const forJob = (r) => r.app === 'Your jobs'; // not one thing to do, but a site that a job may use from now on
-const buttons = (r, then, big = '') => [doing(`button.primary${big}`, forJob(r) ? 'OK, from now on' : 'OK, do it', press(r, true, then), 'Doing it…'), doing(`button${big}`, 'No', press(r, false, then), 'Sending…')];
+const buttons = (r, then, big = '') => [doing(`button.primary${big}`, forJob(r) ? 'OK, from now on' : 'OK, do it', press(r, true, then), 'Sending your OK…'), doing(`button${big}`, 'No', press(r, false, then), 'Sending…')];
 
 const LONG = 900;
 /** What you say OK to, every word of it. A box that ended early without a sign hid the last lines of a short mail. */

@@ -1,3 +1,6 @@
+import { redact } from './library/redact.js';
+import { nameChat } from './chat-names.js';
+import { narration } from './steps.js';
 // Chat with your agent. The browser talks to this server; this server talks to Hermes.
 // Built so that these cannot happen:
 //   - an answer thrown away because it took too long (it is kept, however long it takes)
@@ -7,7 +10,7 @@
 //   - every new chat dragging all the old ones along (each chat has its own lane)
 import crypto from 'node:crypto';
 import { one, many, q } from './db.js';
-import { startRun, streamRunEvents, getRun, stopRun, answerApproval, answerQuestion, resolveUnknown, sessionTitle, hermesConfigured } from './hermes.js';
+import { startRun, streamRunEvents, getRun, stopRun, answerApproval, answerQuestion, resolveUnknown, hermesConfigured } from './hermes.js';
 import { buildInput, collectAgentFiles } from './files.js';
 import { publish } from './live.js';
 import { plainReason } from './plain.js';
@@ -21,7 +24,7 @@ export const onReply = (fn) => listeners.push(fn);
 const tell = (event) => { for (const fn of listeners) Promise.resolve(fn(event)).catch((err) => console.error('[chat] after-answer step failed:', err.message)); };
 
 const following = new Set();      // run ids this process is following
-const drafts = new Map();         // message id -> { text, progress } while an answer is being written
+const drafts = new Map();         // message id -> the words written since the last step
 
 const TOOL_WORDS = [
   [/^terminal$|execute_code|process_manage/, 'Running a command'],
@@ -41,6 +44,9 @@ const TOOL_WORDS = [
   [/cron/, 'Checking the schedule'],
   [/send_message/, 'Sending a message'],
 ];
+const LABELS = new Set([...TOOL_WORDS.map(([, words]) => words), 'Working']);
+/** The last thing your agent said itself, not the name of a tool. */
+export const lastSaid = (steps) => [...(steps || [])].reverse().find((s) => !LABELS.has(s)) || null;
 export const toolWords = (tool) => (TOOL_WORDS.find(([re]) => re.test(String(tool || ''))) || [null, 'Working'])[1];
 
 // This text never changes within a chat. If it did (a clock, for example), the model would have to
@@ -54,16 +60,16 @@ function standingNote(settings) {
 }
 
 export function firstMessageTitle(text) {
-  const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ').slice(0, 7).join(' ');
+  const words = redact(text || '').text.replace(/\s+/g, ' ').trim().split(' ').slice(0, 7).join(' ');
   return (words.length > 48 ? words.slice(0, 48).trim() + '…' : words) || 'New chat';
 }
 
 export async function readChat(user, conversationId) {
-  const conv = await one('SELECT id, title, starred, project_id, archived_at, created_at, updated_at FROM conversations WHERE id = $1 AND user_id = $2', [conversationId, user.id]);
+  const conv = await one('SELECT id, title, starred, unread_message_id, project_id, (SELECT name FROM projects WHERE id = conversations.project_id) AS project_name, archived_at, created_at, updated_at FROM conversations WHERE id = $1 AND user_id = $2', [conversationId, user.id]);
   if (!conv) return null;
   const messages = await many(
-    'SELECT id, role, content, status, error, progress, attachments, created_at, finished_at FROM messages WHERE conversation_id = $1 ORDER BY created_at, role DESC', [conv.id]);
-  for (const m of messages) { const d = drafts.get(m.id); if (d) { m.content = d.text; m.progress = d.progress || m.progress; } }
+    'SELECT id, role, content, status, error, progress, steps, attachments, created_at, finished_at FROM messages WHERE conversation_id = $1 ORDER BY created_at, role DESC', [conv.id]);
+  for (const m of messages) if (drafts.has(m.id)) m.content = drafts.get(m.id);
   const approvals = await many(
     `SELECT a.id, a.message_id, a.summary, a.choices, a.decision, a.decided_at, a.deadline_at FROM approvals a
      JOIN messages m ON m.id = a.message_id WHERE m.conversation_id = $1 ORDER BY a.created_at`, [conv.id]);
@@ -107,8 +113,9 @@ export async function sendMessage(user, conversationId, { text, requestId, fileI
   const reply = await one(
     `INSERT INTO messages (conversation_id, role, content, status, run_id, source, created_at) VALUES ($1, 'assistant', '', $2, $3, $4, now() + interval '1 millisecond') RETURNING *`,
     [conv.id, busy ? 'queued' : 'running', runId, source]);
-  const title = !conv.title_set_by_owner && conv.title === 'New chat' ? firstMessageTitle(text || built.attachments[0]?.name || 'Photo') : conv.title;
-  await q('UPDATE conversations SET updated_at = now(), title = $2 WHERE id = $1', [conv.id, title]);
+  const { title } = await one(
+    `UPDATE conversations SET updated_at = now(), title = CASE WHEN NOT title_set_by_owner AND title = 'New chat'
+     THEN $2 ELSE title END WHERE id = $1 RETURNING title`, [conv.id, firstMessageTitle(text || built.attachments[0]?.name || 'Photo')]);
   publish(user.id, { type: 'message', chat: conv.id, message: userMsg });
   publish(user.id, { type: 'message', chat: conv.id, message: reply });
   publish(user.id, { type: 'title', chat: conv.id, title });
@@ -127,7 +134,7 @@ async function finish(userId, chat, id, status, content, error) {
   if (status === 'done' && text) text = (await collectAgentFiles(userId, text)).content;
   const row = await one(
     `UPDATE messages SET status = $2, content = COALESCE($3, content), error = $4, progress = NULL, updated_at = now(), finished_at = now()
-     WHERE id = $1 AND status IN ('queued','running','waiting') RETURNING id, conversation_id, role, content, status, error, attachments, source, created_at, finished_at`,
+     WHERE id = $1 AND status IN ('queued','running','waiting') RETURNING id, conversation_id, role, content, status, error, steps, attachments, source, created_at, finished_at`,
     [id, status, text, error || null]);
   drafts.delete(id);
   if (!row) return; // already settled
@@ -135,26 +142,13 @@ async function finish(userId, chat, id, status, content, error) {
     `UPDATE approvals SET decision = 'expired', decided_at = now() WHERE message_id = $1 AND decision IS NULL RETURNING id, message_id, summary, choices, decision`, [id]);
   for (const a of late) publish(userId, { type: 'approval', chat, approval: a });
   if (status !== 'done') await withdraw(userId, id);
-  await q('UPDATE conversations SET updated_at = now() WHERE id = $1', [chat]);
+  await q(`UPDATE conversations SET updated_at = now(), unread_message_id = COALESCE($2, unread_message_id)
+    WHERE id = $1`, [chat, status === 'done' ? id : null]);
   publish(userId, { type: 'message', chat, message: row });
   tell({ kind: 'done', userId, message: row });
   if (status === 'done') {
-    nameChat(userId, chat);
+    nameChat(userId, chat).catch(() => {});
     indexConversation(userId, chat).catch((err) => console.error('[library] chat not indexed:', err.message));
-  }
-}
-
-/** Your agent names each chat by itself. If you rename one, your name stays. */
-async function nameChat(userId, chat) {
-  for (const wait of [2500, 9000]) {
-    await new Promise((r) => setTimeout(r, wait));
-    const c = await one('SELECT hermes_session_id, title, title_set_by_owner, auto_title_stage FROM conversations WHERE id = $1', [chat]).catch(() => null);
-    if (!c || c.title_set_by_owner || c.auto_title_stage > 0) return;
-    const name = String(await sessionTitle(c.hermes_session_id) || '').replace(/\s*#\d+$/, '').trim().slice(0, 80);
-    if (!name) continue;
-    const row = await one('UPDATE conversations SET title = $2, auto_title_stage = 1 WHERE id = $1 AND title_set_by_owner = false RETURNING title', [chat, name]);
-    if (row) publish(userId, { type: 'title', chat, title: row.title });
-    return;
   }
 }
 
@@ -188,28 +182,36 @@ export function followRun(userId, chat, messageId, runId) {
   if (following.has(runId)) return;
   following.add(runId);
   (async () => {
-    let lastSeq = -1;
+    const saved = await one('SELECT step_seq FROM messages WHERE id = $1', [messageId]);
+    let lastSeq = Number(saved?.step_seq ?? -1);
     let text = '';
     let settled = false;
-    const draft = { text: '', progress: null };
-    drafts.set(messageId, draft);
-    const say = (progress) => { draft.progress = progress; publish(userId, { type: 'progress', chat, id: messageId, progress }); };
+    const say = (progress) => publish(userId, { type: 'progress', chat, id: messageId, progress });
     const settle = async (status, content, error) => { settled = true; await finish(userId, chat, messageId, status, content, error); };
 
     const onEvent = async (ev) => {
-      if (typeof ev.seq === 'number') lastSeq = ev.seq;
+      if (settled) return;
       switch (ev.event) {
         case 'message.delta':
-          if (!text) await setStatus(userId, chat, messageId, 'running');
+          // You see the words as they come. If a tool follows, they were a step. If not, they are the answer.
+          if (!text) await setStatus(userId, chat, messageId, 'running', 'Writing');
           text += ev.delta || '';
-          draft.text = text.trimStart();
-          publish(userId, { type: 'delta', chat, id: messageId, delta: ev.delta || '', length: draft.text.length });
+          drafts.set(messageId, text.trimStart());
+          publish(userId, { type: 'delta', chat, id: messageId, delta: ev.delta || '', length: text.trimStart().length });
           break;
-        case 'tool.started':
-          // Shows THAT the agent is working, never what it typed or read.
-          await setStatus(userId, chat, messageId, 'running', toolWords(ev.tool));
-          say(toolWords(ev.tool));
+        case 'tool.started': {
+          const progress = toolWords(ev.tool);
+          const labels = [...narration(text), progress];
+          const seq = Number.isSafeInteger(ev.seq) ? ev.seq : null;
+          const row = await one(
+            `UPDATE messages SET steps = steps || $2::jsonb, step_seq = COALESCE($3, step_seq),
+               progress = $4, status = 'running', updated_at = now()
+             WHERE id = $1 AND status IN ('queued','running','waiting') AND ($3::bigint IS NULL OR step_seq < $3)
+             RETURNING steps`, [messageId, JSON.stringify(labels), seq, progress]);
+          text = ''; drafts.delete(messageId);
+          if (row) publish(userId, { type: 'status', chat, id: messageId, status: 'running', progress, steps: row.steps });
           break;
+        }
         case 'approval.request': case 'clarify.request': await saveApproval(userId, chat, messageId, runId, ev); break;
         case 'approval.settled': case 'approval.responded': case 'clarify.settled':
           await q(`UPDATE approvals SET decision = COALESCE(decision, 'expired'), decided_at = COALESCE(decided_at, now()) WHERE run_id = $1 AND request_key = $2`, [runId, ev.prompt_id || ev.request_id || '']);
@@ -221,6 +223,7 @@ export function followRun(userId, chat, messageId, runId) {
         case 'run.interrupted': await settle('failed', text || null, 'Your agent restarted before it finished. Send it again.'); break;
         default: break;
       }
+      if (typeof ev.seq === 'number') lastSeq = ev.seq;
     };
 
     let wait = 1500;

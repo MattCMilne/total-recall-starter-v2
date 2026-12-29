@@ -1,3 +1,6 @@
+import { sizeSelect } from '../text-size.js';
+import { visiblePages } from '../item-menu.js';
+import { activitySetting } from '../activity.js';
 // How your app looks, what is in the menu, and your password.
 import { h, fill, icon, api, toast, oops, doing, field, dialog, confirmBox, ICON_NAMES } from '../ui.js';
 import { app, applyLook, drawFrame, signOut, agentName } from '../app.js';
@@ -13,10 +16,33 @@ export async function show(main) {
   const theme = h('select', [['system', 'Like my device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => h('option', { value: v }, t))); theme.value = s.brand.theme; theme.addEventListener('change', () => save({ brand: { theme: theme.value } }, true).catch(oops));
   const letters = h('input', { value: s.brand.logoText, maxlength: 3, autocapitalize: 'characters', class: 'short' }); const tile = h('span.tile.big', s.brand.logoText); const redraw = () => { name.value = s.brand.appName; letters.value = s.brand.logoText; tile.textContent = s.brand.logoText; };
   name.addEventListener('change', () => save({ brand: { appName: name.value } }).then(redraw).catch(oops)); letters.addEventListener('change', () => save({ brand: { logoText: letters.value } }).then(redraw).catch(oops)); zone.addEventListener('change', () => save({ brand: { timeZone: zone.value } }).catch(oops));
-  const items = h('div.rows');
-  const drawMenu = () => fill(items, s.menu.map((m, i) => h('div.item', icon(m.icon), h('span.grow', m.title, s.home === m.key ? h('small', 'Opens first') : null),
-    h('button.ghost.round', { disabled: i === 0, 'aria-label': 'Move up', onclick: () => { s.menu.splice(i - 1, 0, ...s.menu.splice(i, 1)); push(); } }, icon('down', 'flip')), h('button.ghost', { onclick: () => { m.hidden = !m.hidden; push(); } }, m.hidden ? 'Show' : 'Hide'), h('button.ghost', { onclick: () => change(m) }, 'Change'))));
-  const push = () => save({ menu: s.menu, customPages: s.customPages, home: s.home }, true).then(drawMenu).catch(oops);
+  const items = h('div.menu-settings');
+  const push = (deleteArchivedPage) => save({ menu: s.menu, customPages: s.customPages, home: s.home, deleteArchivedPage }, true)
+    .catch((err) => { Object.assign(s, structuredClone(app.settings)); oops(err); }).then(drawMenu);
+  const update = (m, patch) => { Object.assign(m, patch); push(); };
+  async function remove(m) {
+    if (!await confirmBox('Delete this page?', '“' + m.title + '” and everything on it will be gone for good.', 'Delete page', { danger: true })) return;
+    s.customPages = s.customPages.filter((p) => p.key !== m.key);
+    s.menu = s.menu.filter((x) => x.key !== m.key);
+    push(m.key);
+  }
+  function drawMenu() {
+    const active = visiblePages(s.menu);
+    const archived = s.menu.filter((m) => m.hidden);
+    const nameOf = (m) => [icon(m.icon), h('span.grow', m.title, s.home === m.key ? h('small', 'Opens first') : null)];
+    fill(items, h('div.rows', active.map((m, i) => {
+      const prev = active[i - 1];
+      return h('div.item', nameOf(m),
+        h('button.ghost.round', { disabled: !prev || !!prev.starred !== !!m.starred, 'aria-label': 'Move up', onclick: () => {
+          s.menu.splice(s.menu.indexOf(m), 1); s.menu.splice(s.menu.indexOf(prev), 0, m); push();
+        } }, icon('down', 'flip')),
+        h('button.ghost', { onclick: () => update(m, { starred: !m.starred }) }, m.starred ? 'Remove star' : 'Star'),
+        h('button.ghost', { onclick: () => update(m, { hidden: true }) }, 'Archive'),
+        h('button.ghost', { onclick: () => change(m) }, 'Change'));
+    })), h('h3', 'Archived'), h('div.rows', archived.length ? archived.map((m) => h('div.item', nameOf(m),
+      h('button.ghost', { onclick: () => update(m, { hidden: false }) }, 'Restore'),
+      s.customPages.some((p) => p.key === m.key) ? h('button.ghost.bad', { onclick: () => remove(m) }, 'Delete') : null)) : h('p.note', 'Nothing archived.')));
+  }
   function change(m) {
     const page = s.customPages.find((p) => p.key === m.key); const isNew = !s.menu.includes(m);
     const t = h('input', { value: m.title || '', maxlength: 40, required: true }); const ic = h('select', ICON_NAMES.map((n) => h('option', { value: n }, n))); ic.value = m.icon || 'page';
@@ -29,7 +55,7 @@ export async function show(main) {
       if (isNew) s.menu.push({ key, title: t.value, icon: ic.value, hidden: false }); else Object.assign(m, { title: t.value, icon: ic.value });
       if (first.checked) s.home = key; else if (s.home === key) s.home = 'home';
       shut(); push();
-    } }, field('Name', t), field('Icon', ic), own ? [field('Kind', kind), u, b] : null, h('label.tickrow', first, 'Open this first'), h('div.row.end', page ? h('button.bad', { type: 'button', onclick: async () => { if (await confirmBox(`Delete ${m.title}?`, 'The page and what is on it are gone.', 'Delete', { danger: true })) { s.customPages = s.customPages.filter((p) => p !== page); s.menu = s.menu.filter((x) => x !== m); shut(); push(); } } }, 'Delete') : null, h('button.primary', 'Save'))));
+    } }, field('Name', t), field('Icon', ic), own ? [field('Kind', kind), u, b] : null, h('label.tickrow', first, 'Open this first'), h('div.row.end', h('button.primary', 'Save'))));
   }
   function password() {
     const a = h('input', { type: 'password', autocomplete: 'current-password' }); const b = h('input', { type: 'password', autocomplete: 'new-password', minlength: 10 });
@@ -37,9 +63,9 @@ export async function show(main) {
   }
   drawColors(); drawMenu();
   fill(main, h('div.wrap', h('h1', 'Settings'),
-    h('section', h('h2', 'Look'), field('Name of your app', name), field('Its letters', h('div.row', tile, letters), 'One to three. They are on the icon, and next to the name.'), h('div.field', h('span', 'Color'), swatches), field('Light or dark', theme), field('Time zone', zone, 'Your mornings, your due dates, and what your agent calls today.')),
+    h('section', h('h2', 'Look'), field('Name of your app', name), field('Its letters', h('div.row', tile, letters), 'One to three. They are on the icon, and next to the name.'), h('div.field', h('span', 'Color'), swatches), field('Light or dark', theme), field('Text size', sizeSelect()), h('div.activity-setting', activitySetting()), field('Time zone', zone, 'Your mornings, your due dates, and what your agent calls today.')),
     h('section', h('h2', agentName(true)), h('p', 'Its name, voice and rules live in Setup.'), h('a.button', { href: '/setup/you' }, 'Change who it is')),
     h('section', h('h2', 'Menu', h('button', { onclick: () => change({}) }, icon('plus'), 'Add a page')), items),
     h('section', h('h2', 'You'), h('p', app.me.email), h('div.row', h('button', { onclick: password }, 'Change password'), doing('button', 'Sign out', signOut, 'Signing out…')))));
-  return {};
+  return { settingsChanged() { Object.assign(s, structuredClone(app.settings)); theme.value = s.brand.theme; drawMenu(); } };
 }

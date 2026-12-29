@@ -318,3 +318,11 @@ CREATE TABLE IF NOT EXISTS set_aside (
   removed_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, type, thing)
 );
+
+-- Only plain activity labels are kept. Resume after the last saved tool boundary.
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS steps jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS step_seq bigint NOT NULL DEFAULT -1;
+CREATE INDEX IF NOT EXISTS messages_activity ON messages (updated_at DESC) WHERE role = 'assistant';
+
+-- Existing chats start read. An acknowledgement names the exact answer on screen.
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS unread_message_id uuid;

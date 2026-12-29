@@ -6,11 +6,18 @@ import { okSlip } from './ok.js';
 
 export async function show(main) {
   const body = h('div');
+  const recent = h('details.recent');
+  function continueChats() {
+    const chats = [...app.chats].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 3);
+    recent.hidden = !chats.length;
+    fill(recent, h('summary', 'Continue a chat'), chats.map((c) => h('a.item', { href: '/chat/' + c.id }, icon('chat'), h('span.grow', c.title), h('small', when(c.updated_at)))));
+  }
+  continueChats();
   const hour = new Date().getHours();
   const name = (app.setup?.owner || app.me.name || '').split(' ')[0];
   const hello = `${hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}${name ? `, ${name}` : ''}`;
-  fill(main, h('div.wrap.home', h('h1', hello), h('p.lead', new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })),
-    composer({ placeholder: `Ask ${agentName()} anything`, onsent: (id) => { loadChats(); go(`/chat/${id}`); } }), body));
+  const write = composer({ placeholder: `Ask ${agentName()} anything`, onsent: (id) => { loadChats(); go(`/chat/${id}`); } });
+  fill(main, h('div.wrap.home', h('h1', hello), h('p.lead', new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })), write, body, recent));
 
   let trouble = [];
   async function draw() {
@@ -47,7 +54,8 @@ export async function show(main) {
       h('div.row.end', t.id ? h('button.bad', { type: 'button', onclick: () => save({ status: 'dropped' }).catch(oops) }, 'Drop it') : null, h('button.primary', { type: 'submit' }, 'Save'))));
   }
   await draw();
+  continueChats(); // The chat list may have arrived during the first Home request.
   api('/api/health').then((x) => { trouble = x.problems; setProblems(trouble.length); return draw(); }).catch(() => {});
-  const off = onLive((ev) => { if (['home', 'approval', 'setup-loaded', 'back'].includes(ev.type)) draw().catch(() => {}); });
-  return { leave: off };
+  const off = onLive((ev) => { if (['chats-loaded', 'title'].includes(ev.type)) continueChats(); if (['home', 'approval', 'setup-loaded', 'back'].includes(ev.type)) draw().catch(() => {}); });
+  return { leave: () => { off(); write.disconnect?.(); } };
 }

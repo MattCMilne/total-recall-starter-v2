@@ -42,7 +42,15 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     // Your answer to a question. The real one asks the app back before it believes a yes, and so does this one.
     if (/^\/v1\/runs\/[^/]+\/approval$/.test(u.pathname)) { const { request_id } = JSON.parse(await read(req)); t.checked.push(await (await fetch(`${t.base}/agent/yes/${request_id}`, { headers: { authorization: `Bearer ${AGENT_KEY}` } })).json()); return json(res, 200, { status: 'resolved' }); }
     const m = u.pathname.match(/^\/v1\/runs\/(run_\d+)(\/events)?$/);
-    if (m && m[2]) { res.writeHead(200, { 'content-type': 'text/event-stream' }); const out = await runs.get(m[1]); for (const [i, e] of [{ event: 'message.delta', delta: out }, { event: 'run.completed', output: out }].entries()) res.write(`data: ${JSON.stringify({ ...e, seq: i + 1 })}\n\n`); return res.end(); }
+    if (m && m[2]) {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      const out = await runs.get(m[1]);
+      const events = t.events ? t.events(out, req.headers['last-event-id']) : [{ event: 'message.delta', delta: out }, { event: 'run.completed', output: out }];
+      let seq = 0;
+      for await (const e of events) res.write(`data: ${JSON.stringify({ seq: ++seq, ...e })}\n\n`);
+      return res.end();
+    }
+    if (u.pathname.startsWith('/api/sessions/') && t.sessionTitle) return json(res, 200, { title: await t.sessionTitle(u.pathname) });
     if (m) { const out = await Promise.race([runs.get(m[1]), sleep(200)]); return json(res, 200, out === undefined ? { run_id: m[1], status: 'running' } : { run_id: m[1], status: 'completed', output: out }); }
     json(res, 404, {});
   });

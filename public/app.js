@@ -1,5 +1,10 @@
+import { readDevice, saveDevice } from './device.js';
+import { chatList } from './chat-list.js';
+import { visiblePages, pageMenu, itemRow, shortcuts } from './item-menu.js';
+import { dividers } from './dividers.js';
+import { activityBar } from './activity.js';
 // Starts the app: who is signed in, which page to show, the menu, and the live line to the server.
-import { h, fill, icon, api, toast, whenSignedOut, menu, useZone } from './ui.js';
+import { h, fill, icon, api, toast, whenSignedOut, dialog, useZone } from './ui.js';
 
 export const app = { me: null, settings: null, builtIns: [], setup: null, chats: [], page: null, working: new Map(), online: true }; // working: which answer, in which chat. Two in one chat are two.
 const root = document.getElementById('app');
@@ -73,10 +78,18 @@ let frame = null;
 function shell(active) {
   if (!frame) {
     const main = h('main', { id: 'main', tabindex: '-1' });
-    frame = { main, side: h('aside.side'), top: h('header.phonebar'), tabs: h('nav.tabs', { 'aria-label': 'Main' }) };
-    fill(root, h('div.frame', frame.side, frame.top, main, frame.tabs));
+    frame = { main, chats: chatList(), activity: activityBar(syncWorking), side: h('aside.side'), top: h('header.phonebar'), tabs: h('nav.tabs', { 'aria-label': 'Main' }) };
+    frame.dividers = dividers(frame.side);
+    frame.folded = readDevice('menu-folded') === 'yes';
+    frame.toggle = h('button.ghost.round.divider-toggle', { onclick: () => {
+      frame.folded = !frame.folded;
+      saveDevice('menu-folded', frame.folded ? 'yes' : 'no');
+      drawFrame(); frame.toggle.focus();
+    } });
+    fill(root, h('div.frame', frame.dividers.width, frame.side, frame.activity.strip, frame.top, main, frame.tabs));
   }
   frame.active = active;
+  frame.activity.place();
   frame.main.className = `on-${active}`;
   fill(frame.main);
   frame.main.scrollTop = 0;
@@ -87,30 +100,58 @@ const pathOf = (m) => (app.builtIns.some((b) => b.key === m.key) ? `/${m.key}` :
 export function drawFrame() {
   if (!frame || !app.settings) return;
   const { brand, menu: items } = app.settings;
-  const shown = items.filter((m) => !m.hidden);
+  const shown = visiblePages(items);
   const at = frame.active === 'page' ? location.pathname.split('/')[2] : frame.active;
-  const link = (m, cls = '') => h(`a${cls}`, { href: pathOf(m), 'aria-current': m.key === at ? 'page' : null }, icon(m.icon), h('span', m.title), m.key === 'home' && app.needs ? h('b.count', String(app.needs)) : null);
+  const link = (m, cls = '', onclick) => h(`a${cls}`, { onclick, href: pathOf(m), 'aria-current': m.key === at ? 'page' : null }, icon(m.icon), h('span', m.title), m.key === 'home' && app.needs ? h('b.count', String(app.needs)) : null);
   const s = app.setup;
-  const current = location.pathname.startsWith('/chat/') ? location.pathname.split('/')[2] : '';
   // Your app's own name and letters: on top of the menu, and on a phone on top of Home.
   const own = () => [h('span.tile', brand.logoText), h('strong', brand.appName)];
   fill(frame.top, own()); frame.top.hidden = frame.active !== 'home';
+  const pageRow = (m, close) => itemRow(link(m, close ? '.item' : '', close), m.title, (b) => pageMenu(b, m, close), m.starred);
+  const navScroll = frame.side.querySelector('nav')?.scrollTop || 0;
+  const focused = document.activeElement;
+  const focusSearch = focused === frame.chats.input;
+  frame.chats.draw();
+  frame.side.parentElement.classList.toggle('collapsed', frame.folded);
+  frame.toggle.setAttribute('aria-label', frame.folded ? 'Open menu' : 'Fold menu');
+  frame.toggle.setAttribute('aria-expanded', String(!frame.folded));
+  fill(frame.toggle, icon(frame.folded ? 'next' : 'back'));
   fill(frame.side,
-    h('a.brand', { href: '/' }, own()),
+    h('div.brand-line', h('a.brand', { href: '/' }, own()), frame.toggle),
     h('a.who', { href: '/chat', title: `Talk to ${agentName()}` }, h('span.mark', { class: presence().cls }, h('i')), h('span.who-text', h('strong', brand.agentName), h('small', presence().words))),
-    h('nav', { 'aria-label': 'Main' }, shown.map((m) => link(m))),
+    h('nav', { 'aria-label': 'Main' }, shown.map((m) => pageRow(m))),
+    frame.dividers.height,
     h('div.side-head', h('span', 'Chats'), h('button.ghost.round', { onclick: () => go('/chat'), 'aria-label': 'New chat', title: 'New chat' }, icon('plus'))),
-    h('div.side-chats', app.chats.slice(0, 60).map((c) => h('a', { href: `/chat/${c.id}`, 'aria-current': c.id === current ? 'page' : null, title: c.title }, c.starred ? icon('star', 'on') : null, h('span', c.title), [...app.working.values()].includes(c.id) ? h('i.dot.live') : null))),
+    frame.chats.input, frame.chats.rows,
+    h('a.archived-link', { href: '/chat?archived=1' }, icon('archive'), h('span', 'Archived chats')),
     h('div.side-foot',
       s && s.done < s.of ? h('a.steps', { href: `/setup${s.next ? `/${s.next}` : ''}` }, h('span', `Setup, ${s.done} of ${s.of}`), h('progress', { max: s.of, value: s.done })) : null,
       h('a', { href: '/check', 'aria-current': at === 'check' ? 'page' : null }, icon('pulse'), h('span', 'System check'), app.problems ? h('b.count.amber', String(app.problems)) : null),
       h('a', { href: '/settings', 'aria-current': at === 'settings' ? 'page' : null }, icon('gear'), h('span', 'Settings'))));
-  const main4 = [shown.find((m) => m.key === 'home'), shown.find((m) => m.key === 'chat'), shown.find((m) => m.key === 'library'), shown.find((m) => m.key === 'people')].filter(Boolean);
-  const more = shown.filter((m) => !main4.includes(m));
-  fill(frame.tabs, main4.map((m) => link(m)), h('button', { onclick: (e) => menu(e.currentTarget, [
-    ...more.map((m) => ({ icon: m.icon, label: m.title, run: () => go(pathOf(m)) })),
-    { icon: 'list', label: s && s.done < s.of ? `Setup, ${s.done} of ${s.of}` : 'Setup', run: () => go('/setup') },
-    { icon: 'pulse', label: 'System check', run: () => go('/check') }, { icon: 'gear', label: 'Settings', run: () => go('/settings') }]) }, icon('dots'), h('span', 'More')));
+  frame.dividers.update();
+  frame.side.querySelector('nav').scrollTop = navScroll;
+  if (focusSearch) focused.focus({ preventScroll: true });
+  const main4 = shown.slice(0, 4);
+  const more = () => dialog('Menu', (close) => h('div.rows',
+    shown.slice(4).map((m) => pageRow(m, close)),
+    h('a.item', { href: '/setup', onclick: close }, icon('list'), s && s.done < s.of ? `Setup, ${s.done} of ${s.of}` : 'Setup'),
+    h('a.item', { href: '/check', onclick: close }, icon('pulse'), 'System check'),
+    h('a.item', { href: '/settings', onclick: close }, icon('gear'), 'Settings')));
+  fill(frame.tabs, main4.map((m) => {
+    const tab = link(m);
+    return shortcuts(tab, () => pageMenu(tab, m));
+  }), h('button', { onclick: more }, icon('dots'), h('span', 'More')));
+}
+// Rebuild the visible activity state after a reload or a sleeping phone.
+function syncWorking(rows) {
+  const open = rows.filter((r) => ['running', 'queued', 'waiting'].includes(r.status));
+  const previous = app.working.size;
+  for (const row of rows) app.working.delete(row.id);
+  for (const row of open) app.working.set(row.id, row.chat);
+  if (previous !== app.working.size || open.length && app.doing !== open[0].progress) {
+    app.doing = open[0]?.progress || '';
+    drawFrame();
+  }
 }
 /** What your agent is doing right now, in a few words. */
 export function presence() {
@@ -130,15 +171,22 @@ let build = null;
 function connect() {
   line?.close();
   line = new EventSource('/api/live');
-  line.onopen = () => { const was = app.online; app.online = true; if (!was) { tell({ type: 'back' }); loadChats(); } drawFrame(); };
+  line.onopen = () => { const was = app.online; app.online = true; if (!was) { tell({ type: 'back' }); frame?.activity.refresh(); loadChats(); } drawFrame(); };
   line.onerror = () => { if (app.online) { app.online = false; drawFrame(); } if (line.readyState === 2) setTimeout(() => { if (app.me) api('/api/me', { quiet: true }).then(connect).catch((e) => { if (e.status === 401) signedOut(); else setTimeout(connect, 4000); }); }, 1500); };
   line.onmessage = (e) => {
     const ev = JSON.parse(e.data);
     if (ev.type === 'hello') { if (build && build !== ev.build) newVersion(); build = ev.build; return; }
+    if (['status', 'message', 'title', 'chat-changed'].includes(ev.type)) frame?.activity.refresh();
     if (ev.type === 'message' && ev.message.role === 'assistant') { if (['running', 'queued', 'waiting'].includes(ev.message.status)) app.working.set(ev.message.id, ev.chat); else { app.working.delete(ev.message.id); app.doing = ''; loadChats(); } drawFrame(); }
     if (ev.type === 'progress') { app.doing = ev.progress || ''; drawFrame(); }
-    if (ev.type === 'status') { if (ev.status === 'waiting') { app.doing = 'Waiting for your OK'; } drawFrame(); }
+    if (ev.type === 'status') {
+      app.doing = ev.progress || '';
+      const label = frame?.side.querySelector('.who-text small');
+      if (label) label.textContent = presence().words;
+    }
     if (ev.type === 'title') { const c = app.chats.find((x) => x.id === ev.chat); if (c) { c.title = ev.title; drawFrame(); } }
+    if (ev.type === 'chat-changed' && ev.conversation) app.page?.chatChanged?.(ev.conversation);
+    if (ev.type === 'read' || ev.type === 'chat-changed') loadChats();
     if (ev.type === 'setup') refreshSetup();
     if (ev.type === 'settings') api('/api/me').then((r) => { app.settings = r.settings; applyLook(r.settings.brand); drawFrame(); }).catch(() => {});
     if (ev.type === 'home' || ev.type === 'approval') refreshNeeds();
@@ -153,10 +201,18 @@ function newVersion() {
   toast('A new version is ready.', { action: reload, label: 'Reload', ms: 0 });
   document.addEventListener('visibilitychange', () => { if (document.hidden && idle()) reload(); });
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && app.me) { if (!line || line.readyState === 2) connect(); tell({ type: 'back' }); refreshNeeds(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && app.me) { if (!line || line.readyState === 2) connect(); tell({ type: 'back' }); frame?.activity.refresh(); loadChats(); refreshNeeds(); } });
 
 // ---------- things the frame shows ----------
-export async function loadChats() { app.chats = await api('/api/conversations').catch(() => app.chats); drawFrame(); tell({ type: 'chats-loaded' }); }
+let chatRequest = 0;
+export async function loadChats() {
+  const request = ++chatRequest;
+  const chats = await api('/api/conversations').catch(() => null);
+  if (!chats || request !== chatRequest) return;
+  app.chats = chats;
+  frame?.chats.refresh();
+  tell({ type: 'chats-loaded' });
+}
 export async function refreshSetup(fresh) { const s = await api(`/api/setup${fresh ? '?fresh=1' : ''}`).catch(() => null); if (s) { app.setup = s; drawFrame(); tell({ type: 'setup-loaded' }); } return s; }
 let needsTimer = null;
 function refreshNeeds() { clearTimeout(needsTimer); needsTimer = setTimeout(async () => { const r = await api('/api/home', { quiet: true }).catch(() => null); if (r) { app.needs = r.approvals.length + r.oks.length; drawFrame(); } }, 250); }
@@ -166,7 +222,7 @@ export function setProblems(n) { app.problems = n; drawFrame(); }
 async function login(next) {
   const look = await api('/api/hello', { quiet: true }).catch(() => ({ appName: 'Total Recall', problem: 'The app is starting. Reload in a minute.' }));
   if (look.accent) applyLook({ ...look, theme: 'system' });
-  frame = null;
+  frame?.dividers.remove(); frame = null;
   const email = h('input', { type: 'email', name: 'email', autocomplete: 'username', required: true });
   const pass = h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true });
   const note = h('p.form-note', { role: 'alert' });
@@ -181,7 +237,7 @@ async function login(next) {
     h('details', h('summary', 'Forgot your password?'), h('p', 'Open your project on Railway, click the app, then Variables. Change OWNER_PASSWORD and press Deploy. The new one works in about a minute.'))])));
   email.focus();
 }
-function signedOut() { app.me = null; line?.close(); line = null; frame = null; login(location.pathname + location.search); }
+function signedOut() { app.me = null; line?.close(); line = null; login(location.pathname + location.search); }
 whenSignedOut(signedOut);
 export async function signOut() { await api('/api/logout', { method: 'POST' }).catch(() => {}); signedOut(); history.replaceState({}, '', '/'); }
 

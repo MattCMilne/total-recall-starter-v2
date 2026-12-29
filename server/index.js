@@ -6,7 +6,7 @@ import { pool, migrate, one, many, q, audit, SCHEMA } from './db.js';
 import { loadUser, requireUser, requireAgent, requireBuilder, sameOrigin, rateLimit, verifyPassword, hashPassword, startSession, endSession, endOtherSessions, ensureOwner, owner, findAccessToken, tooManyWrong, countWrong, knownDevice, rememberDevice, PASSWORD_MIN } from './auth.js';
 import { getSettings, sanitizeSettings, saveSettings, chosenZone, zoneOf, BUILT_IN_PAGES } from './settings.js';
 import { dayOf } from './day.js';
-import { sendMessage, readChat, decideApproval, ownerSaidYes, stopReply, resumeOpenRuns } from './chat.js';
+import { sendMessage, readChat, decideApproval, ownerSaidYes, stopReply, resumeOpenRuns, lastSaid } from './chat.js';
 import { saveFile, sendFile, MAX_FILE } from './files.js';
 import { openLive, closeLive, publish, BUILD } from './live.js';
 import { telnyxStatus, verifySignature, handleWebhook, sendText } from './telnyx.js';
@@ -160,6 +160,12 @@ app.get('/api/me', wrap(async (req, res) => {
 app.put('/api/settings', requireUser, wrap(async (req, res) => {
   const current = await getSettings(req.user.id);
   const next = sanitizeSettings(req.body || {}, current);
+  // A stale settings form (including an older client) must never erase a page.
+  const removed = current.customPages.filter((p) => !next.customPages.some((n) => n.key === p.key));
+  if (removed.length && (removed.length !== 1 || req.body?.deleteArchivedPage !== removed[0].key ||
+      !current.menu.some((m) => m.key === removed[0].key && m.hidden))) {
+    return res.status(409).json({ error: 'Delete one page at a time from Archived in Settings.' });
+  }
   await saveSettings(req.user.id, next);
   if (req.body?.brand?.timeZone) agentClock().catch((err) => console.error('[agent] clock:', err.message));
   res.json({ settings: next });
@@ -198,15 +204,30 @@ app.delete('/api/projects/:id', requireUser, wrap(async (req, res) => {
   row ? res.json({ ok: true }) : res.status(404).json({ error: 'Not found.' });
 }));
 
+// One compact record per answer, including work still in progress. No bodies or tool inputs.
+app.get('/api/activity', requireUser, wrap(async (req, res) => {
+  const rows = await many(
+    `SELECT m.id, m.status, m.progress, m.steps, m.updated_at, c.id AS chat, c.title
+       FROM messages m JOIN conversations c ON c.id = m.conversation_id
+      WHERE c.user_id = $1 AND m.role = 'assistant'
+      ORDER BY m.updated_at DESC LIMIT 10`, [req.user.id]);
+  res.json(rows.map(({ steps, ...r }) => ({ ...r, said: lastSaid(steps) })));
+}));
+
 // ---------- conversations ----------
 app.get('/api/conversations', requireUser, wrap(async (req, res) => {
   const archived = req.query.archived === '1';
   const project = isUuid(req.query.project) ? req.query.project : null;
+  const search = String(req.query.q || '').trim().slice(0, 120);
   res.json(await many(
-    `SELECT id, title, starred, project_id, archived_at, created_at, updated_at FROM conversations
+    `SELECT id, title, starred, project_id, unread_message_id IS NOT NULL AS unread, archived_at, created_at, updated_at FROM conversations
      WHERE user_id = $1 AND (archived_at IS NOT NULL) = $2 AND ($3::uuid IS NULL OR project_id = $3)
+       AND ($4 = '' OR strpos(lower(title), lower($4)) > 0 OR id::text IN (
+         SELECT s.external_id FROM sources s JOIN chunks k ON k.source_id = s.id
+         WHERE s.user_id = $1 AND k.user_id = $1 AND s.kind = 'chat' AND s.deleted_at IS NULL
+           AND k.search @@ plainto_tsquery('english', $4)))
      ORDER BY ${archived ? 'archived_at DESC' : 'starred DESC, updated_at DESC'} LIMIT 200`,
-    [req.user.id, archived, project]));
+    [req.user.id, archived, project, search]));
 }));
 
 app.post('/api/conversations', requireUser, wrap(async (req, res) => {
@@ -223,6 +244,14 @@ app.get('/api/conversations/:id', requireUser, wrap(async (req, res) => {
   if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found.' });
   const chat = await readChat(req.user, req.params.id);
   chat ? res.json(chat) : res.status(404).json({ error: 'Chat not found.' });
+}));
+
+app.post('/api/conversations/:id/read', requireUser, wrap(async (req, res) => {
+  if (!isUuid(req.params.id) || !isUuid(req.body?.message)) return res.sendStatus(400);
+  const read = await one(`UPDATE conversations SET unread_message_id = NULL
+    WHERE id = $1 AND user_id = $2 AND unread_message_id = $3 RETURNING id`, [req.params.id, req.user.id, req.body.message]);
+  if (read) publish(req.user.id, { type: 'read', chat: read.id });
+  res.json({ read: !!read });
 }));
 
 // Star, rename, move to a project, archive, restore.
@@ -243,10 +272,11 @@ app.patch('/api/conversations/:id', requireUser, wrap(async (req, res) => {
        starred = COALESCE($4, starred),
        project_id = CASE WHEN $5 THEN $6::uuid ELSE project_id END,
        archived_at = CASE WHEN $7::boolean IS NULL THEN archived_at WHEN $7 THEN now() ELSE NULL END
-     WHERE id = $1 AND user_id = $2 RETURNING id, title, starred, project_id, archived_at, updated_at`,
+     WHERE id = $1 AND user_id = $2 RETURNING id, title, starred, project_id, (SELECT name FROM projects WHERE id = conversations.project_id) AS project_name, archived_at, updated_at`,
     [conv.id, req.user.id, title, typeof b.starred === 'boolean' ? b.starred : null,
       'projectId' in b, b.projectId || null, typeof b.archived === 'boolean' ? b.archived : null]);
   if (typeof b.archived === 'boolean') await audit(req.user.id, b.archived ? 'chat.archive' : 'chat.restore', conv.id);
+  publish(req.user.id, { type: 'chat-changed', chat: row.id, conversation: row });
   res.json(row);
 }));
 
@@ -256,6 +286,7 @@ app.delete('/api/conversations/:id', requireUser, wrap(async (req, res) => {
   const row = await one(
     `DELETE FROM conversations WHERE id = $1 AND user_id = $2 AND archived_at IS NOT NULL RETURNING id`, [req.params.id, req.user.id]);
   if (!row) return res.status(409).json({ error: 'Archive the chat first. Delete lives in Archived chats.' });
+  publish(req.user.id, { type: 'chat-changed', chat: row.id });
   await removeChatCopy(req.user.id, row.id);
   await audit(req.user.id, 'chat.delete', row.id);
   res.json({ ok: true });

@@ -89,13 +89,14 @@ export const oops = (err) => { if (err?.status !== 401) toast(err.message || Str
 export function dialog(title, content, { wide } = {}) {
   const before = document.activeElement;
   const close = () => { box.remove(); document.removeEventListener('keydown', key); before?.focus?.(); };
-  const key = (e) => { if (e.key === 'Escape') close(); };
+  const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.menu') && [...layer().querySelectorAll('.veil')].at(-1) === box) close(); };
   const box = h('div.veil', { onclick: (e) => { if (e.target === box) close(); } },
     h(`div.dialog${wide ? '.wide' : ''}`, { role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('div.dialog-head', h('h2', title), h('button.ghost.round', { onclick: close, 'aria-label': 'Close' }, icon('x'))), typeof content === 'function' ? content(close) : content));
   document.addEventListener('keydown', key);
   for (const t of layer().querySelectorAll('.toast:not(.stay)')) if (!t.querySelector('button')) t.remove(); // on a phone it would lie on top of this
   layer().append(box);
-  box.querySelector('input, textarea, button.primary')?.focus();
+  const first = [...box.querySelectorAll('input, textarea, button.primary, select')].find((el) => !el.closest('[hidden]'));
+  (first || box.querySelector('.rows button, .rows a') || box.querySelector('button'))?.focus();
   return close;
 }
 export const confirmBox = (title, text, yes, { danger } = {}) => new Promise((done) => {
@@ -106,8 +107,15 @@ export function menu(anchor, items) {
   document.querySelector('.menu')?.remove();
   const close = () => { el.remove(); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc); anchor.setAttribute('aria-expanded', 'false'); };
   const away = (e) => { if (!el.contains(e.target)) close(); };
-  const esc = (e) => { if (e.key === 'Escape') { close(); anchor.focus(); } };
-  const el = h('div.menu', { role: 'menu' }, items.filter(Boolean).map((i) => h(`button${i.danger ? '.bad' : ''}`, { role: 'menuitem', onclick: () => { close(); i.run(); } }, icon(i.icon), i.label)));
+  const esc = (e) => {
+    if (e.key === 'Escape') { close(); anchor.focus(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const list = [...el.querySelectorAll('button')];
+      list[(list.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus();
+    }
+  };
+  const el = h('div.menu', { role: 'menu' }, items.filter(Boolean).map((i) => h(`button${i.danger ? '.bad' : ''}${i.apart ? '.apart' : ''}`, { role: 'menuitem', onclick: () => { close(); i.run(); } }, icon(i.icon), i.label)));
   layer().append(el);
   const r = anchor.getBoundingClientRect();
   el.style.top = `${Math.min(r.bottom + 6, innerHeight - el.offsetHeight - 10)}px`;

@@ -1,5 +1,6 @@
+import { chatRow } from '../chat-menu.js';
 // Projects keep chats about the same thing together.
-import { h, fill, icon, api, oops, field, dialog, confirmBox, when, plural, empty } from '../ui.js';
+import { h, fill, icon, api, oops, field, dialog, confirmBox, plural, empty } from '../ui.js';
 import { go, loadChats } from '../app.js';
 
 function form(p, after) {
@@ -18,7 +19,7 @@ export async function show(main, id) {
   const chats = await api(`/api/conversations?project=${p.id}`);
   fill(main, h('div.wrap', h('a.quiet', { href: '/projects' }, 'All projects'), h('div.title-row', h('h1', p.name), h('div.row', h('button', { onclick: () => form(p, () => show(main, id)) }, icon('pencil'), 'Change'),
     h('button.primary', { onclick: async () => { const c = await api('/api/conversations', { body: { projectId: p.id } }).catch(oops); if (c) { loadChats(); go(`/chat/${c.id}`); } } }, icon('plus'), 'New chat'))), p.description ? h('p.lead', p.description) : null,
-  chats.length ? h('div.rows', chats.map((c) => h('a.item', { href: `/chat/${c.id}` }, icon(c.starred ? 'star' : 'chat', c.starred ? 'on' : ''), h('span.grow', c.title), h('small', when(c.updated_at))))) : h('p.note', 'No chats in here yet. Start one, or move one in from its menu.'),
+  chats.length ? h('div.rows', chats.map((c) => chatRow(c, true))) : h('p.note', 'No chats in here yet. Start one, or move one in from its menu.'),
   h('p', h('button.link', { onclick: async () => { if (await confirmBox('Remove this project?', 'Its chats stay. They just lose the label.', 'Remove')) { await api(`/api/projects/${p.id}`, { method: 'DELETE' }).catch(oops); go('/projects'); } } }, 'Remove this project'))));
-  return {};
+  return { chatChanged() { if (location.pathname === '/projects/' + id) show(main, id).catch(oops); } };
 }

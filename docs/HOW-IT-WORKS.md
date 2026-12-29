@@ -10,20 +10,20 @@ Four pieces, one project, one login.
           └── database (Postgres) chats, library, people, tasks
 ```
 
-**The app** (`server/`, `public/`) is what you see. Plain JavaScript, no build step: change a file, restart, done.
+The app lives in `server/` and `public/`. Plain JavaScript, no build step. It updates its tables on startup.
 
-**The agent** (`agent/`) is the official Hermes image plus the settings and skills in that folder. Its memory is on a disk at `/opt/data`.
-
-**The database** holds everything you would miss. The app creates and updates its own tables when it starts.
+The agent runs Hermes with the settings and skills in `agent/`. Its memory lives on a disk at `/opt/data`.
 
 ## What happens when you send a message
 
-1. The app saves your message first, then hands it to your agent. If your phone locks, the answer is still there when you come back.
+1. The app saves each step as your agent works. When it finishes, tap the time above the answer to see the steps again. They stay even if your phone locks.
 2. Your agent reads its personality (`SOUL.md`) and your rules (`HERMES.md`). Both are written by step 3 of Setup, kept under 7,000 characters, and reread before every answer.
 3. It looks things up in your library through one door, `/mcp`. Claude, ChatGPT and Codex can use the same door.
 4. If it wants to do something that can't be undone, it stops and asks you. A command waits for you in the app or on your phone. Something in a connected app always waits in the app, and your phone gets a link to it.
 
 ## Finding things
+
+Tap the latest update to jump to a chat. Search chats by name or saved words. A dot marks an unread answer.
 
 A search looks for meaning first ("who does my books" finds "Priya starts the bookkeeping job Monday"), then gives extra weight to rare words, like names and numbers. Dated facts beat older notes. The search model is free and runs inside the app, so your history stays with you.
 

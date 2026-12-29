@@ -36,7 +36,7 @@ function fullMenu(menu, customPages) {
     const p = known.find((x) => x.key === key);
     if (!p || out.some((x) => x.key === key)) continue;
     const title = RENAMED[m.key] && m.title === 'Dashboard' ? p.title : clean(m.title, 40) || p.title;
-    out.push({ key, title, icon: clean(m.icon, 20) || p.icon, hidden: Boolean(m.hidden) });
+    out.push({ key, title, icon: clean(m.icon, 20) || p.icon, hidden: Boolean(m.hidden), starred: m.starred === true });
   }
   for (const p of known) if (!out.some((x) => x.key === p.key)) out.push({ key: p.key, title: p.title, icon: p.icon, hidden: Boolean(p.hidden) });
   return out;

@@ -40,7 +40,7 @@ export async function switchModel(provider, { model, effort, label }) {
 
 export function modelButton() {
   const name = h('span');
-  const el = h('button.ghost.model', { type: 'button', title: 'Change the AI it thinks with', onclick: () => chooseModel('Chat settings', 'Choose your model. It changes for all your chats and jobs. Your agent keeps its name, memory and skills.', switchModel) }, icon('sliders'), name);
+  const el = h('button.ghost.model', { type: 'button', title: 'Change the AI it thinks with', onclick: () => chooseModel('AI for all chats and jobs', 'Choosing a model changes it right away for every chat and scheduled job. Your agent keeps its name, memory and skills.', switchModel) }, icon('sliders'), name);
   const draw = () => { const m = app.setup?.brain?.label; name.textContent = m || 'Connect an AI'; el.setAttribute('aria-label', m ? `Model: ${m}. Change it` : 'Connect an AI'); };
   let shown = false;
   const off = onLive((ev) => { shown ||= el.isConnected; if (shown && !el.isConnected) return off(); if (ev.type === 'setup-loaded') draw(); });
