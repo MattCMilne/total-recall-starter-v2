@@ -188,14 +188,24 @@ async function finishPhone(userId, platform, ownerId) {
 export async function applyTelegram(userId, id, ownerId) {
   if (!/^\d{4,20}$/.test(String(ownerId || ''))) throw bad('Telegram did not say who you are. Start again.');
   const r = await agent.applyTelegram(id, [String(ownerId)]);
+  await setKv(userId, 'telegram_bot', { name: r.bot_username || null });
   await finishPhone(userId, 'telegram', ownerId);
   return { ok: true, bot: r.bot_username || null };
+}
+/** Which bot this token belongs to, so the page can link to the right one. Null: Telegram didn't answer, and that stops nobody. */
+async function whichBot(token) {
+  const res = await fetch(`${process.env.TELEGRAM_API_URL || 'https://api.telegram.org'}/bot${token}/getMe`, { signal: AbortSignal.timeout(10_000), redirect: 'error' }).catch(() => null);
+  if (res && [401, 404].includes(res.status)) throw bad('Telegram doesn’t know that token. Copy the whole line from @BotFather again.');
+  const name = res?.ok ? (await res.json().catch(() => null))?.result?.username : null;
+  return /^\w{4,40}$/.test(name || '') ? name : null;
 }
 /** The second way in: a bot token from @BotFather. */
 export async function telegramToken(userId, token) {
   const t = String(token || '').trim();
   if (!/^\d{6,12}:[A-Za-z0-9_-]{30,}$/.test(t)) throw bad('That is not a bot token. In Telegram, open @BotFather, send /newbot, and copy the long line it gives you.');
+  const name = await whichBot(t);
   await agent.updatePlatform('telegram', { enabled: true, env: { TELEGRAM_BOT_TOKEN: t } });
+  await setKv(userId, 'telegram_bot', { name });
   await agent.restartAndWait().catch(() => {});
   forgetState();
   return { ok: true };
@@ -204,9 +214,10 @@ export async function phoneRequests() {
   return (await agent.doorRequests()).map((r) => ({ id: r.request_id || r.id, platform: r.platform, name: r.user_name || r.name || r.user_id, userId: r.user_id }));
 }
 /** Did you say which one is you? Until then a bot of your own answers nobody. */
-export async function phoneDoor() {
-  const [who, requests] = await Promise.all([agent.whoMayText('telegram'), phoneRequests()]);
-  return { someone: who.anyone || who.people.length > 0, requests: requests.filter((r) => r.platform === 'telegram') };
+export async function phoneDoor(userId) {
+  const [who, all, bot] = await Promise.all([agent.whoMayText('telegram'), phoneRequests(), getKv(userId, 'telegram_bot')]);
+  const requests = [...new Map(all.map((r) => [`${r.platform} ${r.userId}`, r])).values()]; // wrote twice? Still one person
+  return { someone: who.anyone || who.people.length > 0, bot: bot?.name || null, requests: requests.filter((r) => r.platform === 'telegram') };
 }
 export async function letMeIn(userId, id) {
   const r = (await phoneRequests()).find((x) => x.id === id);
@@ -304,7 +315,7 @@ export function mountSetup(app, { wrap, requireUser }) {
     res.type('image/svg+xml').send(await QR.toString(String(req.query.text || '').slice(0, 600), { type: 'svg', margin: 2, errorCorrectionLevel: 'M' }));
   }));
   get('/api/setup/phone/requests', () => phoneRequests());
-  get('/api/setup/phone/door', () => phoneDoor());
+  get('/api/setup/phone/door', (req) => phoneDoor(req.user.id));
   post('/api/setup/phone/requests/:id', (req) => letMeIn(req.user.id, req.params.id));
   post('/api/setup/phone/test', (req) => testPhone(req.user.id));
 

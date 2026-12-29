@@ -146,6 +146,26 @@ def no_pictures_from_outside():
         pass
 
 
+def say_where_to_go():
+    """Somebody new writes to the bot, and most of the time that is the owner on day one. Hermes would send them to a terminal. The
+    button is in the app. Who gets in doesn't change: only the owner, signed in, can press it."""
+    from gateway import run_inbound_unauthorized as desk
+    real = desk.pairing_code_reply
+    if hasattr(real, "__wrapped__"):
+        return
+
+    @functools.wraps(real)
+    def pairing_code_reply(platform_name, *args, **more):
+        if platform_name != "telegram":
+            return real(platform_name, *args, **more)
+        return ("Hi! I don't know you yet.\n\nIs this your bot? Go back to your app, open Setup, then \"Put it on your phone\". "
+                "Your name is there. Press \"That's me\", then write to me again.\n\nNot your bot? Only its owner can let you in.")
+
+    for module in list(sys.modules.values()):  # somebody may have taken it by name already
+        if getattr(module, "__dict__", {}).get("pairing_code_reply") is real:
+            setattr(module, "pairing_code_reply", pairing_code_reply)
+
+
 def only_the_owner():
     """Puts these checks in front of the one place where Hermes takes a yes, and in front of the two ways a chat app gets there."""
     from approval import gate

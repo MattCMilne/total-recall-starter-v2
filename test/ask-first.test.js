@@ -137,3 +137,9 @@ test('only you can say yes: in the app, or from your own account on the phone', 
   for (const [who, held] of Object.entries(r.held)) assert.equal(held, !yours.includes(who), who);
   assert.equal(Object.keys(r.held).length, 13); assert.deepEqual(r.hermes, [true, false, false, false, false], 'a command, something left in the background, or a copy of s6 is not Hermes');
 });
+
+test('a new chat on Telegram is sent to the button in the app, not to a terminal', opts, () => {
+  const r = plugin('newcomer');
+  assert.match(r.telegram, /That's me/); assert.match(r.telegram, /Only its owner can let you in/); assert.doesNotMatch(r.telegram, /terminal|hermes|ABCD2345/i);
+  assert.match(r.discord, /pairing approve discord ABCD2345/, 'elsewhere there is no button, so Hermes keeps its own words');
+});

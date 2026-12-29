@@ -20,7 +20,8 @@ test('on the phone that link goes straight to the token, and closing everything 
   const s = screen(t, { phone: true }); await s.open('/setup/phone?bot=1'); await s.until((x) => /Copy the long token/.test(x), 'the steps'); assert.equal(s.all('.dialog img.qr').length, 0, 'nobody scans their own screen');
   s.type('Bot token', TOKEN); s.press('Connect'); await s.until((x) => /show it who you are/.test(x), 'the next step', 15000);
   await sleep(8100); const later = screen(t); await later.open('/setup/phone'); await later.until((x) => /Waiting for your message/.test(x), 'the same step, on another screen'); assert.ok(!later.has('Send me a test message')); assert.match(later.text(), /Now show it who you are/); assert.doesNotMatch(later.text(), /Send the test message/);
-  t.knocks = [{ request_id: 'k1', platform: 'telegram', user_id: '7770001', user_name: 'Sam' }]; await later.until((x) => /Is this you\?/.test(x), 'the question'); later.press('That’s me');
+  await later.until((x) => /@ruby_test_bot/.test(x), 'the name of the right bot'); assert.equal(later.find('@ruby_test_bot').getAttribute('href'), 'https://t.me/ruby_test_bot');
+  t.knocks = ['k0', 'k1'].map((request_id) => ({ request_id, platform: 'telegram', user_id: '7770001', user_name: 'Sam' })); await later.until((x) => /Is this you\?/.test(x), 'the question'); assert.equal(later.all('button').filter((b) => b.textContent === 'That’s me').length, 1, 'two messages, one person'); later.press('That’s me');
   await later.until((x) => /Send me a test message/.test(x), 'connected', 15000); assert.equal(t.env.TELEGRAM_HOME_CHANNEL, '7770001'); assert.equal(t.phones[0].env_vars[0].value, '7770001');
 });
 test('a hiccup does not kill a good code, and it never asks twice at once', opts, async () => {
@@ -31,4 +32,8 @@ test('a hiccup does not kill a good code, and it never asks twice at once', opts
 test('a code that is really over says so', opts, async () => {
   t.telegram = () => [410, { detail: 'Telegram setup expired. Start a new setup.' }]; const s = screen(t); await s.open('/setup/phone'); await start(s);
   await s.until((x) => /Telegram setup expired/.test(x), 'the reason'); assert.ok(s.has('Get a new code')); assert.ok(s.has('Do it another way'));
+});
+test('a token Telegram does not know is refused, and nothing is saved', opts, async () => {
+  t.noSuchBot = true; const r = await t.api('POST', '/api/setup/phone/token', { token: TOKEN }); t.noSuchBot = false;
+  assert.equal(r.status, 400); assert.match(r.json.error, /doesn’t know that token/); assert.equal(t.phones.length, 0);
 });

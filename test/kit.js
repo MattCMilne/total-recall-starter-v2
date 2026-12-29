@@ -68,6 +68,7 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     if (p === '/api/messaging/platforms') return json(res, 200, { platforms: t.phones });
     if (p === '/api/pairing') return json(res, 200, { pending: t.knocks || [], approved: t.letIn });
     if (p === '/api/pairing/approve') { const b = body(); const k = (t.knocks || []).find((x) => x.request_id === b.request_id); if (!k) return json(res, 404, {}); t.knocks = t.knocks.filter((x) => x !== k); t.letIn.push({ platform: k.platform, user_id: k.user_id }); return json(res, 200, { ok: true }); }
+    if (/^\/bot[^/]+\/getMe$/.test(p)) return t.noSuchBot ? json(res, 401, { ok: false }) : json(res, 200, { ok: true, result: { username: 'ruby_test_bot' } });
     // Telegram's quick way: t.telegram(what) says what the code is doing, as [status, answer].
     if (p === '/api/messaging/telegram/onboarding/start') return json(res, 200, { pairing_id: 'p1', deep_link: 'https://t.me/newbot/x', qr_payload: 'https://t.me/newbot/x', suggested_username: 'x_bot', expires_at: new Date(Date.now() + 600_000).toISOString() });
     if (p === '/api/messaging/telegram/onboarding/p1') { const [code, out] = await t.telegram('poll'); return json(res, code, out); }
@@ -133,7 +134,7 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
   // Nothing from your own shell gets in, except what Node and Postgres need.
   const mine = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG', 'NODE_EXTRA_CA_CERTS'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
   const all = { ...mine, PORT: port, DATABASE_URL: DB, DATABASE_SSL: process.env.TEST_DATABASE_SSL || 'off', DATABASE_SCHEMA: schema, EMBEDDINGS: 'off', AGENT_KEY, HERMES_API_URL: at(agent), HERMES_API_KEY: 'k', HERMES_ADMIN_URL: admin ? at(door) : '', HERMES_ADMIN_TOKEN: admin ? 'door-token' : '',
-    OWNER_EMAIL: OWNER.email, OWNER_PASSWORD: OWNER.password, COMPOSIO_API_URL: at(composio), COMPOSIO_API_KEY: 'ak_test_key_123456', COMPOSIO_USER_ID: 'owner', AGENTMAIL_API_URL: at(post), DATABASE_DISK_GB: '100', ...env };
+    OWNER_EMAIL: OWNER.email, OWNER_PASSWORD: OWNER.password, COMPOSIO_API_URL: at(composio), COMPOSIO_API_KEY: 'ak_test_key_123456', COMPOSIO_USER_ID: 'owner', AGENTMAIL_API_URL: at(post), TELEGRAM_API_URL: at(door), DATABASE_DISK_GB: '100', ...env };
   let app;
   t.start = async () => {
     app = spawn(process.execPath, ['server/index.js'], { env: all }); t.pid = app.pid; app.stdout.on('data', (d) => { t.log += d; }); app.stderr.on('data', (d) => { t.log += d; });

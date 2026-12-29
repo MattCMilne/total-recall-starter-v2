@@ -343,6 +343,10 @@ def register(ctx):
     except Exception as err:
         log.warning("ask-first: Hermes changed, so a picture link in an answer may open by itself on the phone (%s)", err)
     try:
+        owner.say_where_to_go()
+    except Exception as err:
+        log.warning("ask-first: Hermes changed, so a new chat on the phone gets its own words about a terminal (%s)", err)
+    try:
         keep_keys_out(ctx)
     except Exception as err:
         log.warning("ask-first: the app's key stays visible to commands (%s)", err)

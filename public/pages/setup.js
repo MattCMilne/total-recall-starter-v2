@@ -223,15 +223,16 @@ const STEPS = {
       h('button.choice', { onclick: () => dialog('iMessage', h('div', h('p', 'Your agent can text you in the blue bubbles app you already use. It takes a little longer, and you have to text it first.'), h('p', 'Ask your agent: “Connect iMessage. Use the connect-imessage skill.” It walks you through it.'), h('div.row.end', h('a.button.primary', { href: `/chat?say=${encodeURIComponent('Connect iMessage. Use the connect-imessage skill and take me through it one step at a time.')}` }, 'Ask it now')))) }, h('strong', 'iMessage'), h('span', 'iPhone only. Takes about ten minutes.')));
     /** Its bot is on, but it doesn't know you yet. This stays on the page until you say who you are, also after you closed a window. */
     function waiting() {
-      stop(); const who = h('div', h('p.note', h('i.dot.live'), 'Waiting for your message.'));
+      stop(); const who = h('div', h('p.note', h('i.dot.live'), 'Waiting for your message.')); const which = h('li', 'Open your new bot in Telegram. The link to it is in the message from BotFather.');
       fill(el, h('h2', 'One more thing: show it who you are'), h('p', 'Your bot is on, but it won’t talk to anyone until it knows you.'),
-        h('ol.how', h('li', 'Open your new bot in Telegram. The link to it is in the message from BotFather.'), h('li', 'Press Start and send it “hi”. If it sends you a code, you don’t need it.'), h('li', 'Come back to this page. Your name shows up here with a button, ', h('strong', 'That’s me'), '. Press it.')), who,
+        h('ol.how', which, h('li', 'Press Start and send it “hi”.'), h('li', 'Come back to this page. Your name shows up here with a button, ', h('strong', 'That’s me'), '. Press it.')), who,
         h('details', h('summary', 'Start again with a different bot'), choices()));
       let shown = '';
       const look = async () => {
         if (!el.isConnected) return stop();
         const d = await api('/api/setup/phone/door').catch(() => null);
         if (!d || !who.isConnected) return;
+        if (d.bot && !which.querySelector('a')) fill(which, 'Open ', h('a', { href: `https://t.me/${d.bot}`, target: '_blank', rel: 'noopener' }, `@${d.bot}`), ' in Telegram. It has to be this one. Another bot you made won’t answer.');
         if (d.someone) { stop(); await c.refresh(); return connected(); }
         const key = d.requests.map((r) => r.id).join(); if (key === shown) return; shown = key;
         fill(who, !d.requests.length ? h('p.note', h('i.dot.live'), 'Waiting for your message.') : [h('p', 'Someone wrote to your bot. Is this you? If it isn’t, don’t press the button.'), h('div.rows', d.requests.map((r) => h('div.item', h('span.grow', r.name || r.userId), doing('button.primary', 'That’s me', async () => { stop(); try { await api(`/api/setup/phone/requests/${r.id}`, { method: 'POST' }); } catch (err) { waiting(); throw err; } toast('Your phone is connected'); await c.refresh(); connected(); }, 'Letting you in…'))))]);
