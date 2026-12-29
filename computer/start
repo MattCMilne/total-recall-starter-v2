@@ -42,11 +42,19 @@ stop() {
 }
 trap stop TERM INT
 
-# One program is both the screen and the way to look at it. It only answers this box itself.
-(as computer Xtigervnc "$DISPLAY" -geometry 1440x900 -depth 24 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -nolisten tcp) >/tmp/screen.log 2>&1 &
-for _ in $(seq 1 20); do setpriv --reuid=computer --regid=computer --clear-groups xdpyinfo >/dev/null 2>&1 && break; sleep 0.5; done
-setpriv --reuid=computer --regid=computer --clear-groups xhost +SI:localuser:gate >/dev/null || { echo "[computer] the screen did not start"; exit 1; }
-(as computer dbus-run-session -- computer-session) >/tmp/desktop.log 2>&1 &
+# One program is both the screen and the way to look at it. It only answers this box itself. If it falls over, it starts again with the desktop on it.
+screen() {
+  rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+  (as computer Xtigervnc "$DISPLAY" -geometry 1440x900 -depth 24 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -nolisten tcp) >/tmp/screen.log 2>&1 &
+  local it=$!
+  for _ in $(seq 1 20); do setpriv --reuid=computer --regid=computer --clear-groups xdpyinfo >/dev/null 2>&1 && break; sleep 0.5; done
+  setpriv --reuid=computer --regid=computer --clear-groups xhost +SI:localuser:gate >/dev/null
+  (as computer dbus-run-session -- computer-session) >/tmp/desktop.log 2>&1 &
+  wait "$it"
+}
+(while :; do screen; echo "[computer] the screen stopped, starting it again"; pkill -u computer -f computer-session; sleep 1; done) &
+for _ in $(seq 1 40); do (as gate xdpyinfo) >/dev/null 2>&1 && break; sleep 0.5; done
+(as gate xdpyinfo) >/dev/null 2>&1 || { echo "[computer] the screen did not start"; exit 1; }
 (as computer websockify 127.0.0.1:6081 127.0.0.1:5900) >/tmp/websockify.log 2>&1 &
 # Without the gate nothing is held. So when it stops, the browser goes too, and both start again.
 (while :; do (export COMPUTER_KEY="$KEY" OWNER_FILE=/run/computer-gate/owner; as gate node /opt/computer/gate.mjs); echo "[computer] the gate stopped, both start again"; pkill -o -u computer -x chromium; sleep 1; done) &
