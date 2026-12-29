@@ -44,6 +44,13 @@ setpriv --reuid=computer --regid=computer --clear-groups xhost +SI:localuser:gat
 # If the browser is closed or falls over, it opens again by itself.
 while [ -z "$stopping" ]; do
   rm -f "$PROFILE"/Singleton{Cookie,Lock,Socket} # left behind when it stopped in the middle of something. Never the sign-ins
+  # The window has no buttons of its own: after a tap on minimize you would look at an empty screen.
+  (as computer node -e '
+    const fs = require("fs"), dir = process.argv[1] + "/Default", file = dir + "/Preferences";
+    const p = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+    if (p.browser?.custom_chrome_frame === false) process.exit();
+    (p.browser ||= {}).custom_chrome_frame = false;
+    fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify(p));' "$PROFILE")
   (as computer chromium --no-sandbox --disable-dev-shm-usage --disable-gpu --no-first-run --no-default-browser-check \
     --password-store=basic --start-maximized --remote-debugging-port=9222 --user-data-dir="$PROFILE") >/tmp/chromium.log 2>&1 &
   browser=$!

@@ -29,7 +29,7 @@ export async function show(main) {
     const text = h('input', { 'aria-label': 'Type on its computer', placeholder: 'Tap a field up there, then type or paste here', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
     const key = (name) => h('button', { type: 'button', onclick: () => screen?.sendKey(KEYS[name]) }, name);
     return [h('form', { onsubmit: (e) => { e.preventDefault(); for (const c of text.value) { const n = c.codePointAt(0); screen?.sendKey(n < 0x100 ? n : 0x01000000 + n); } text.value = ''; } }, text, h('button.primary', { type: 'submit' }, 'Type it'), key('Enter'), key('Backspace')),
-      h('p.note', 'Nothing goes over until you press Type it. This app doesn’t save what you type.')];
+      h('p.note', 'These words go over when you press Type it. This app doesn’t save them.')];
   }
   async function take() {
     const before = s; s = { ...s, owner: true }; draw(); // first the keys, so the screen knows how much room is left

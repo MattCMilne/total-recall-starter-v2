@@ -10,6 +10,9 @@ RUN apt-get update \
     && useradd --create-home --uid 10001 computer \
     && useradd --create-home --uid 10002 gate
 
+# No title bar on the window, so no minimize or close either (see start).
+RUN sed -i 's|</applications>|<application class="*"><decor>no</decor></application></applications>|' /etc/xdg/openbox/rc.xml && grep -q '<decor>no</decor></application></applications>' /etc/xdg/openbox/rc.xml
+
 # What the browser may not open: files of this box, its own settings, and the other pieces of your project.
 COPY policy.json /etc/chromium/policies/managed/computer.json
 COPY gate.mjs press.js /opt/computer/
