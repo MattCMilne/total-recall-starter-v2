@@ -235,5 +235,5 @@ main.on-chat, main.on-texts, main.on-computer { display: flex; flex-direction: c
 
 /* ---------- its computer ---------- */
 .monitor { flex: 1; min-height: 0; overflow: hidden; background: #101615; touch-action: none; } .monitor .note { padding: 48px 24px; text-align: center; color: #b9c4c0; }
-.keys:empty { display: none; } .keys { padding-top: 12px; display: grid; gap: 8px; } .keys form { display: flex; gap: 8px; } .keys input { flex: 1; min-width: 0; }
+.keys:empty { display: none; } .keys { padding-top: 12px; display: grid; gap: 8px; border-top: 1px solid var(--rule); } .keys form { display: flex; gap: 8px; } .keys input { flex: 1; min-width: 0; }
 @media (max-width: 860px) { main.on-computer:has(.keys form) + .tabs { display: none; } .keys form { flex-wrap: wrap; } .keys input { flex-basis: 100%; } .keys button { flex: 1; } }

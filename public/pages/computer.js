@@ -2,7 +2,7 @@
 import { h, fill, api, doing, toast } from '../ui.js';
 import { agentName } from '../app.js';
 
-const KEYS = { Enter: 0xff0d, Delete: 0xff08 };
+const KEYS = { Enter: 0xff0d, Backspace: 0xff08 };
 const siteOf = (tab) => { try { return new URL(tab.url).host; } catch { return ''; } };
 
 export async function show(main) {
@@ -18,7 +18,7 @@ export async function show(main) {
   function draw() {
     const now = JSON.stringify([s.owner, s.ready, siteOf(s.tab)]); if (now === drawn) return;
     const was = drawn && JSON.parse(drawn)[0]; drawn = now;
-    fill(bar, h('h1', `${agentName(true)}’s computer`), h('small', s.owner ? 'You are in control' : s.ready ? siteOf(s.tab) || 'Ready' : 'Starting'),
+    fill(bar, h('h1', 'Computer'), h('small', s.owner ? 'You are in control' : s.ready ? `Watching${siteOf(s.tab) ? ` ${siteOf(s.tab)}` : ''}` : 'Starting'),
       s.owner ? doing('button.primary', 'Give it back', give, 'Giving it back…') : s.ready ? doing('button', 'Take over', take, 'Taking over…') : null);
     if (screen) screen.viewOnly = !s.owner;
     if (was === s.owner) return; // you may be in the middle of typing
@@ -28,8 +28,8 @@ export async function show(main) {
   function typing() {
     const text = h('input', { 'aria-label': 'Type on its computer', placeholder: 'Tap a field up there, then type or paste here', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
     const key = (name) => h('button', { type: 'button', onclick: () => screen?.sendKey(KEYS[name]) }, name);
-    return [h('form', { onsubmit: (e) => { e.preventDefault(); for (const c of text.value) { const n = c.codePointAt(0); screen?.sendKey(n < 0x100 ? n : 0x01000000 + n); } text.value = ''; } }, text, h('button.primary', { type: 'submit' }, 'Type it'), key('Enter'), key('Delete')),
-      h('p.note', 'What you type goes straight to that screen. This app doesn’t save it.')];
+    return [h('form', { onsubmit: (e) => { e.preventDefault(); for (const c of text.value) { const n = c.codePointAt(0); screen?.sendKey(n < 0x100 ? n : 0x01000000 + n); } text.value = ''; } }, text, h('button.primary', { type: 'submit' }, 'Type it'), key('Enter'), key('Backspace')),
+      h('p.note', 'Nothing goes over until you press Type it. This app doesn’t save what you type.')];
   }
   async function take() {
     const before = s; s = { ...s, owner: true }; draw(); // first the keys, so the screen knows how much room is left
