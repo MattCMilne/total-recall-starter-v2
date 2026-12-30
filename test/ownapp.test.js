@@ -18,7 +18,7 @@ test('it gets the code, and what it hands in runs only after your OK', opts, asy
   t = await startApp({ admin: true, entry: 'server/start.js' }); await t.api.login();
   const code = await door('app_code'); assert.equal(code.folder, '/opt/data/tmp/my-app'); assert.ok(code.can_not_change.includes('server/oks.js')); assert.ok(t.files['/opt/data/tmp/my-app.tgz'], 'the code is on its disk');
   write({ 'public/hello-own.js': '// one' }); const r = await door('app_update', { title: 'Say hello', what: 'A greeting.', files: ['public/hello-own.js'] }); assert.equal(r.waits_for_ok, true, JSON.stringify(r)); assert.notEqual(await get('/hello-own.js'), '// one', 'nothing runs yet');
-  const [ask] = await waiting(); assert.match(ask.summary, /Say hello[\s\S]*A greeting\.[\s\S]*hello-own\.js \(new\)/); write({ 'public/hello-own.js': '// swapped after you read it' });
+  const [ask] = await waiting(); assert.match(ask.summary, /Say hello[\s\S]*A greeting\.[\s\S]*hello-own\.js \(new\)[\s\S]*can reach everything in it/); write({ 'public/hello-own.js': '// swapped after you read it' });
   assert.equal((await press()).state, 'done'); await until(async () => (await get('/hello-own.js')) === '// one', 'version one'); assert.equal((await t.api('GET', '/api/versions')).json.running, 1);
 });
 test('a second change keeps the first, no means no, and back is one press', opts, async () => {

@@ -1,6 +1,7 @@
 // Your agent builds on this app: it gets the code, changes it on its own disk, and hands the change in.
 //   - nothing of it runs before you press OK, signed in. What runs then is the copy kept here, and never something handed in later
-//   - what asks for your OK, signs you in and keeps your keys can't be replaced (LOCKED in versions.js)
+//   - the files that ask for your OK, sign you in and keep your keys can't be replaced (LOCKED in versions.js). That stops accidents.
+//     Code you say OK to still runs inside the app and can reach what the app can, so your OK is the real guard
 //   - every version is kept, so you can always go back
 import { execFile } from 'node:child_process';
 import { access, readdir, readFile, rm } from 'node:fs/promises';
@@ -92,7 +93,7 @@ export async function handIn(userId, a, line = {}) {
     return t.one(`INSERT INTO app_versions (user_id, number, title, files) SELECT $1, COALESCE(max(number), 0) + 1, $2, $3 FROM app_versions WHERE user_id = $1 RETURNING id, number`, [userId, title, JSON.stringify(files)]);
   });
   const row = await askOwner(userId, { tool: NEW_VERSION, input: { version: v.id }, app: 'This app', title, from: a.chat || null,
-    summary: plain(`Change this app: ${title}\n\n${what}\n\nThe code that changes:\n${shown.join('\n')}\n\nThe app restarts, which takes a few seconds. You can go back in Settings.`) });
+    summary: plain(`Change this app: ${title}\n\n${what}\n\nThe code that changes:\n${shown.join('\n')}\n\nThis code runs inside your app and can reach everything in it. Only say OK to a change you asked for.\n\nThe app restarts, which takes a few seconds. You can go back in Settings.`) });
   return howItEnded(userId, row, line);
 }
 
