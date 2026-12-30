@@ -77,7 +77,7 @@ export async function health(user, { fresh = false } = {}) {
   if (quiet.length) add('feeds', 'Nothing has gone quiet', 'warn', quiet.map((f) => `${f.title}: ${f.last_error || `last heard from ${ago(f.last_run_at)}`}`).join('. '), 'Ask your agent to look at it, or switch the feed off in Library.', '/library');
   else if (stats.feeds.length) add('feeds', 'Nothing has gone quiet', 'ok', `${stats.feeds.length} feed${stats.feeds.length === 1 ? '' : 's'} delivering.`);
   if (search.on && search.waiting > 200) add('search', 'Everything is searchable', 'soon', `Words: all of it. Meaning: ${(search.total - search.waiting).toLocaleString('en-US')} of ${search.total.toLocaleString('en-US')} pieces, the rest is being prepared.`);
-  else if (search.total) add('search', 'Everything is searchable', search.on ? 'ok' : 'warn', search.on ? 'By words and by meaning.' : 'By words only.', search.on ? null : 'See docs/ENV.md under EMBEDDINGS.');
+  else if (search.total) add('search', 'Everything is searchable', search.on ? 'ok' : 'warn', search.on ? 'By words and by meaning.' : 'By words only.', search.on ? null : 'Open Library and run “Does your memory work?”. It tries again and says what to do.');
 
   const b = backups;
   const fine = hours(b.lastGoodApp) < 50 && hours(b.lastGoodAgent) < 50;

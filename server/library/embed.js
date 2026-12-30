@@ -1,7 +1,7 @@
 // Search by meaning, not only by exact words. It runs inside your own app with a small free model:
 // no extra key, no bill, and your history never goes to another company for this.
 // Want OpenAI's instead? Set EMBEDDINGS=openai and OPENAI_API_KEY. Set EMBEDDINGS=off for words only.
-import { Worker } from 'node:worker_threads';
+import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 import { db, many, one, q } from '../db.js';
@@ -24,8 +24,10 @@ function startWorker() {
   if (worker) return Promise.resolve(worker);
   starting ||= new Promise((resolve, reject) => {
     const local = existsSync(`${modelDir}arctic-embed-s/onnx/model_quantized.onnx`);
-    const w = new Worker(new URL('./embed-worker.js', import.meta.url), {
-      workerData: { modelDir, cacheDir: '/tmp/models', model: local ? 'arctic-embed-s' : 'Snowflake/snowflake-arctic-embed-s', allowDownload: !local },
+    // A process of its own, not a thread. On Linux the model's engine loads only once per process, so after its first rest a thread never came back.
+    const w = fork(fileURLToPath(new URL('./embed-worker.js', import.meta.url)), [JSON.stringify({ modelDir, cacheDir: '/tmp/models', model: local ? 'arctic-embed-s' : 'Snowflake/snowflake-arctic-embed-s', allowDownload: !local })], {
+      execArgv: [], stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+      env: Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'NODE_ENV', 'NODE_EXTRA_CA_CERTS'].filter((k) => process.env[k]).map((k) => [k, process.env[k]])), // no keys: it only reads text
     });
     w.once('message', () => { worker = w; starting = null; resolve(w); });
     w.on('message', (m) => { const p = waiting.get(m.id); if (!p) return; waiting.delete(m.id); m.error ? p.reject(new Error(m.error)) : p.resolve(m.vectors); });
@@ -39,7 +41,7 @@ function startWorker() {
 // Give the memory back after ten quiet minutes. It costs money while it sits there.
 function restLater() {
   clearTimeout(idle);
-  idle = setTimeout(() => { if (!waiting.size && worker) { worker.removeAllListeners('exit'); worker.terminate(); worker = null; } }, 600_000);
+  idle = setTimeout(() => { if (!waiting.size && worker) { worker.removeAllListeners('exit'); worker.kill(); worker = null; } }, 600_000);
   idle.unref?.();
 }
 /** Somebody opened the library, so a search is next. Waking the model up takes a few seconds, and this gets a head start. */
@@ -56,7 +58,7 @@ async function embed(texts) {
     return (await res.json()).data.map((d) => d.embedding);
   }
   const w = await startWorker(); restLater();
-  return new Promise((resolve, reject) => { const id = ++seq; waiting.set(id, { resolve, reject }); w.postMessage({ id, texts }); });
+  return new Promise((resolve, reject) => { const id = ++seq; waiting.set(id, { resolve, reject }); w.send({ id, texts }, (err) => { if (err && waiting.delete(id)) reject(err); }); });
 }
 
 export const meaningOn = () => MODE !== 'off' && db.vector && (broken < 5 || Date.now() - brokenAt > 600_000);
@@ -72,6 +74,15 @@ async function soon(work, ms) {
 export async function embedQuery(text, patience = 4000) {
   if (!meaningOn()) return null;
   return soon(embed([(MODE === 'local' ? QUERY_HINT : '') + text.slice(0, 1000)]).then((v) => { broken = 0; return v[0]; }, failed), patience);
+}
+
+/** The audit asks for another try right away, instead of waiting out the ten minutes. True when it answers. */
+export async function wakeMeaning() {
+  if (MODE === 'off' || !db.vector) return false;
+  broken = 0;
+  const ok = Boolean(await embedQuery('Is anybody there?', 30_000));
+  if (ok) embedBacklog(); else { broken = 5; brokenAt = Date.now(); }
+  return ok;
 }
 
 /** Gives these pieces their meaning, and keeps it. */
@@ -104,7 +115,7 @@ export async function embedBacklog() {
   } catch (err) { failed(err); } finally { running = false; if (ready > 100) await countWords(); }
 }
 export async function embedStatus() {
-  if (!meaningOn()) return { on: false, waiting: 0, total: 0 };
+  if (!meaningOn()) return { on: false, off: MODE === 'off', waiting: 0, total: 0 };
   const r = await one('SELECT count(*)::int AS total, count(*) FILTER (WHERE embed_model IS NULL)::int AS waiting FROM chunks');
   return { on: true, ...r, model: MODEL };
 }

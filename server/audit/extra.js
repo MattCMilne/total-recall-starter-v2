@@ -13,7 +13,7 @@ import { readLocked } from '../secrets.js';
 import { askOnce } from '../hermes.js';
 import { zoneOf } from '../settings.js';
 import { redact } from '../library/redact.js';
-import { embedStatus } from '../library/embed.js';
+import { embedStatus, wakeMeaning } from '../library/embed.js';
 import { saveNote } from '../library/store.js';
 import { searchLibrary } from '../library/search.js';
 import { copiesHere, dropCopies, openAgentCopy, readCopy } from './copies.js';
@@ -240,7 +240,7 @@ const MEANT = [
 ];
 const memory = [
   { key: 'store', title: 'The vector database is there', run: async () => (db.vector ? pass('Postgres has its pgvector add-on, so it can keep what things mean.') : fail('Your database has no pgvector add-on, so it can only match exact words.', 'Use a Postgres that has pgvector. The one in the starter kit does. Then restart the app and audit again.')) },
-  { key: 'on', title: 'Search by meaning is switched on', needs: 'store', run: async () => { const e = await embedStatus(); return e.on ? pass(`On, with ${e.model.startsWith('openai') ? 'OpenAI’s model, on your key' : 'the free model inside your own app'}.`) : fail('It is off or resting after an error, so search needs the exact words.', SWITCH_ON); } },
+  { key: 'on', title: 'Search by meaning is switched on', needs: 'store', run: async () => { let e = await embedStatus(); if (!e.off && await wakeMeaning()) e = await embedStatus(); else e.on = false; return e.on ? pass(`On, with ${e.model.startsWith('openai') ? 'OpenAI’s model, on your key' : 'the free model inside your own app'}.`) : e.off ? fail('It is switched off, so search needs the exact words.', SWITCH_ON) : fail('The search model didn’t start, so search needs the exact words for now.', 'Press “Run it again”. Still red? That’s not something you did. Press “Copy a report for help” and send it to Maz in Slack.'); } },
   { key: 'ready', title: 'What you saved is prepared for it', needs: 'on', run: async () => {
     // A note from a minute ago is still being prepared. A few of those are worth a short wait, a whole import is not.
     let e = await embedStatus(); for (let i = 0; i < 30 && e.on && e.waiting && e.waiting <= 40; i++) { await sleep(1000); e = await embedStatus(); }
