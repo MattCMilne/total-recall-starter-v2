@@ -1,5 +1,5 @@
 // Photos and files, in both directions.
-//   You send one: photos go straight into the message. Other files are placed on your agent's disk.
+//   You send one: it is placed on your agent's disk. A photo also goes straight into the message, so your agent sees it.
 //   Your agent sends one: it saves the file in its outbox and writes "MEDIA:<path>" on its own line.
 import crypto from 'node:crypto';
 import { one, q } from './db.js';
@@ -25,6 +25,13 @@ export async function saveFile(userId, { name, mime, buffer, origin = 'owner' })
 }
 export const getFile = (userId, id) => one('SELECT * FROM files WHERE id = $1 AND user_id = $2', [id, userId]);
 
+/** Puts a file on your agent's disk, so it can open it, change it and hand back a new one. Returns the line that says where. */
+async function onDisk(f) {
+  const path = `${AGENT_HOME}/inbox/${new Date().toISOString().slice(0, 7)}/${crypto.randomBytes(3).toString('hex')}-${f.name.replace(/\s+/g, '_')}`;
+  await writeAgentFile(path, f.data, f.mime);
+  return `[Attached file: ${f.name}, saved at ${path}]`;
+}
+
 /** Turns text plus attachments into what the agent receives. A photo without words still arrives. `news` goes in front. */
 export async function buildInput(userId, text, fileIds, news = '') {
   const attachments = [];
@@ -36,19 +43,20 @@ export async function buildInput(userId, text, fileIds, news = '') {
     attachments.push({ id: f.id, name: f.name, mime: f.mime, size: f.size });
     if (isPhoto(f.mime) && f.size <= 6 * 1024 * 1024) {
       photos.push({ type: 'image_url', image_url: { url: `data:${f.mime};base64,${f.data.toString('base64')}` } });
+      // Seeing it is enough to talk about it. To change it, your agent needs the file. A full disk never holds the message back.
+      if (adminConfigured()) { const where = await onDisk(f).catch(() => null); if (where) notes.push(where); }
     } else if (adminConfigured()) {
-      const path = `${AGENT_HOME}/inbox/${new Date().toISOString().slice(0, 7)}/${crypto.randomBytes(3).toString('hex')}-${f.name.replace(/\s+/g, '_')}`;
-      await writeAgentFile(path, f.data, f.mime);
-      notes.push(`[Attached file: ${f.name}, saved at ${path}]`);
+      notes.push(await onDisk(f));
     } else if (TEXTISH.test(f.mime) && f.size < 100_000) {
       notes.push(`[Attached file: ${f.name}]\n${f.data.toString('utf8')}`);
     } else {
       throw Object.assign(new Error('This kind of file needs the app to reach your agent’s disk. Check HERMES_ADMIN_URL.'), { status: 409 });
     }
   }
-  const words = [news, text, ...notes].filter(Boolean).join('\n\n');
+  const said = [news, text].filter(Boolean).join('\n\n') || (photos.length ? 'I sent you a photo. Take a look.' : '');
+  const words = [said, ...notes].filter(Boolean).join('\n\n');
   if (!photos.length) return { input: words, attachments };
-  return { input: [{ role: 'user', content: [{ type: 'text', text: words || 'I sent you a photo. Take a look.' }, ...photos] }], attachments };
+  return { input: [{ role: 'user', content: [{ type: 'text', text: words }, ...photos] }], attachments };
 }
 
 const MEDIA_LINE = /^[ \t>*-]*(?:MEDIA|FILE):[ \t]*[`"']?(\/[^\n`"']+?)[`"']?[ \t]*$/gim;

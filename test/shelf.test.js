@@ -80,3 +80,14 @@ test('a project page finds what is left to do, and adds what stays ticked', ui, 
   const s = screen(t); await s.open(`/projects/${p.id}`); await s.until((x) => /Done by March/.test(x)); s.press('Find what’s left to do in my chats'); await s.until((x) => /Found 2 things in 1 chat/.test(x), 'what it found');
   s.all('.leftover input')[1].click(); await s.until(() => s.has('Add 1 to my list'), 'the count follows the ticks'); s.press('Add 1 to my list'); await wait(async () => (await t.api('GET', `/api/projects/${p.id}`)).json.tasks.length === 1, 'one on the list'); await s.until(() => !s.one('.leftover') && /Order cedar/.test(s.one('.task')?.textContent || ''), 'the list');
 });
+test('a picture you send is on the operator’s disk too, so it can change it', opts, async () => {
+  const t = await start({ admin: true }); const c = await chatIn(t, null); const id = await upload(t, 'gate photo.png', Buffer.from('89504e470d0a1a0a', 'hex'), 'image/png');
+  assert.equal((await t.api('POST', `/api/conversations/${c}/messages`, { text: '', files: [id] })).status, 202); await t.settled(c);
+  const said = t.heard.at(-1); assert.match(said, /I sent you a photo/); assert.match(said, /image_url/); const path = /saved at ([^\]\s]+)\]/.exec(said)?.[1] || ''; assert.match(path, /^\/opt\/data\/inbox\/.+gate_photo\.png$/); assert.ok(t.files[path], 'and it is really there');
+});
+test('you can send a file yourself, and only a link is offered to your operator', ui, async () => {
+  const t = await start(); const id = await upload(t, 'price-list.csv', 'a,b', 'text/csv'); await t.api('POST', '/api/shelf', { fileId: id }); await t.api('POST', '/api/shelf', { url: 'https://example.com/spring-offer' });
+  const s = screen(t); await s.open('/library'); await s.until((x) => /Price list/.test(x) && /Spring offer/.test(x), 'the file and the link');
+  const ways = async (name) => { s.all('.thing').find((x) => x.textContent.includes(name)).click(); await s.until(() => s.one('.one-thing'), 'the open item'); s.press('Send'); await s.until(() => /Download|Copy the link/.test(s.one('.dialog')?.textContent || ''), 'the ways to send'); const text = s.one('.dialog').textContent; s.press('Close'); return text; };
+  const file = await ways('Price list'); assert.match(file, /Download/); assert.doesNotMatch(file, /send it/); assert.match(await ways('Spring offer'), /Have your agent send it/);
+});

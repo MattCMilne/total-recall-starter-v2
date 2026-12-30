@@ -24,7 +24,7 @@ function sendPanel(x) {
   const rows = h('div.rows'); const shut = dialog('Send', h('div', h('p.note', x.title), rows)); let file = null;
   const draw = () => fill(rows,
     navigator.share && (x.url || file) ? way('upload', 'Send it yourself', 'With your own Messages, Mail or another app', () => navigator.share(x.url ? { title: x.title, url: x.url } : { files: [file] }).then(shut, (err) => { if (err.name !== 'AbortError') toast('That did not open. Download it instead.'); })) : null,
-    way('chat', `Have ${agentName()} send it`, 'You say who it’s for, and by text or email', () => { shut(); intoChat(x, 'Send this to '); }),
+    x.url ? way('chat', `Have ${agentName()} send it`, 'You say who it’s for. It goes out after your OK.', () => { shut(); intoChat(x, 'Send this to '); }) : null, // nothing it sends with can carry a file yet
     x.url ? way('copy', 'Copy the link', x.url.replace(/^https?:\/\/(www\.)?/, ''), () => { copy(x.url, 'Link copied'); shut(); }) : h('a.item', { href: fileUrl(x), download: x.name }, icon('download'), h('span.grow', h('strong', 'Download'), h('small', 'To keep it, or attach it yourself'))));
   draw();
   // A phone only opens its own share sheet right after a tap, so the file has to be here before it.
