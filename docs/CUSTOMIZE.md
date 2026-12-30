@@ -2,10 +2,12 @@
 
 ## Without touching code
 
-- **Name, letters, color, time zone, the order of the menu:** Settings. The letters follow the name until you choose your own. Both are on top of the menu, where you sign in, and on the icon.
+- **Name, logo, colors, time zone, the order of the menu:** Settings. Add your logo and the app takes its colors from it, or type the exact codes for your main color, second color and background. Without a logo, your letters stand in for it. It is on top of the menu, where you sign in, and on the icon.
 - **Menu and chats** · Use the dots, right-click or hold an item on your phone. Star it to keep it on top. Archive it to put it away. Restore pages in Settings under Archived, including pages you hid before. Only there can you delete a page you added. Restore chats in Archived chats.
 - **Menu size** · Drag either divider or use its arrow keys. Double-click or press Enter to reset it.
 - **Chat names and projects** · A chat can rename itself as the subject changes. Rename it once to keep your name. The project button lets you start a project, move the chat or take it out. The chat menu can start another chat in the same project, or find a message.
+- **Projects** · Each one has a goal, how your agent should work on it, a to-do list, its chats and its files. “Find what’s left to do in my chats” reads them and shows what is open. Only what you tick goes on the list.
+- **Library** · Files you send, and files your agent makes in a chat, land there by themselves. Open one to work on it in a new chat, send it, or move it to a project. Add links yourself, or ask your agent to keep one.
 - **On this device** · Press Aa at the top right for text size. It is in Settings too. Close the latest update with its cross and bring it back in Settings. Your text size, menu size and update choice stay in this browser.
 - **How it talks and your rules:** Setup, step 3. Every version is kept, so you can go back.
 - **A page of your own in the menu:** Settings, Add a page. A note, or a link.
