@@ -172,7 +172,9 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     return (await fetch(`${t.base}/webhooks/email`, { method: 'POST', headers: { 'svix-id': id, 'svix-timestamp': String(at), 'svix-signature': `v1,${mark}` }, body: raw })).json();
   };
 
-  const probe = await listen(async () => {}); const port = probe.address().port; await new Promise((r) => probe.close(r));
+  // Below the ports the system hands out by itself, so no other test, browser or connection takes it while the app is down for a moment.
+  const free = (p) => new Promise((ok) => { const s = http.createServer(); s.once('error', () => ok(false)); s.listen(p, () => s.close(() => ok(true))); });
+  let port; do port = 20000 + Math.floor(Math.random() * 12000); while (!(await free(port)));
   t.base = `http://127.0.0.1:${port}`; t.agentUrl = at(agent);
   // Nothing from your own shell gets in, except what Node and Postgres need.
   const mine = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG', 'NODE_EXTRA_CA_CERTS'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
