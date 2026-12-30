@@ -8,7 +8,7 @@ import { app, applyLook, drawFrame, signOut, agentName } from '../app.js';
 const COLORS = ['#1D9BF0', '#0E8A6A', '#5B5BD6', '#C2410C', '#B4256B', '#8A6D00', '#334155'];
 export async function show(main) {
   const s = structuredClone(app.settings);
-  const save = async (part, quiet) => { const r = await api('/api/settings', { method: 'PUT', body: part }); app.settings = r.settings; Object.assign(s, structuredClone(r.settings)); applyLook(s.brand); drawFrame(); if (!quiet) toast('Saved'); };
+  const save = async (part, quiet) => { const r = await api('/api/settings', { method: 'PUT', body: part }); app.settings = r.settings; Object.assign(s, structuredClone(r.settings)); applyLook(s.brand); drawFrame(); drawMenu(); if (!quiet) toast('Saved'); }; // the rows hold on to the menu they were drawn from, so a new one needs new rows
   const name = h('input', { value: s.brand.appName, maxlength: 40 }); const zone = h('select', (Intl.supportedValuesOf?.('timeZone') || [s.brand.timeZone]).map((z) => h('option', { value: z }, z.replace(/_/g, ' ')))); zone.value = s.brand.timeZone;
   const custom = h('input', { type: 'color', value: s.brand.accent, 'aria-label': 'Any color' });
   const swatches = h('div.swatches'); const drawColors = () => { custom.value = s.brand.accent; fill(swatches, COLORS.map((c) => h('button', { style: `background:${c}`, 'aria-label': `Color ${c}`, 'aria-pressed': String(c === s.brand.accent), onclick: () => save({ brand: { accent: c } }, true).then(drawColors).catch(oops) })), custom); };

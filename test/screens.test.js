@@ -46,6 +46,16 @@ test('the letters are on the icon, in your color, and a letter it can’t draw g
   const icon = async () => (await t.api('GET', '/icon.svg')).text; await t.api('PUT', '/api/settings', { brand: { appName: 'Rivera Local', logoText: 'RL', accent: '#0E8A6A' } }); const rl = await icon(); assert.equal((rl.match(/<path /g) || []).length, 2); assert.match(rl, /fill="#0E8A6A"/); assert.match(rl, /fill="#ffffff"/); assert.doesNotMatch(rl, /<text/, 'a server has no fonts');
   const png = async () => Buffer.from(await (await fetch(`${t.base}/icon-180.png`)).arrayBuffer()); const a = await png(); await t.api('PUT', '/api/settings', { brand: { logoText: 'RV' } }); assert.notDeepEqual(await png(), a, 'new letters, new icon'); await t.api('PUT', '/api/settings', { brand: { logoText: 'É' } }); assert.match(await icon(), /<circle/); await t.api('PUT', '/api/settings', { brand: { logoText: 'YY', accent: '#F0C400' } }); assert.match(await icon(), /fill="#0d1514"/, 'dark letters on a light color');
 });
+test('the menu buttons work on the first press, also right after a new name or a new color', opts, async () => {
+  const old = (await t.api('GET', '/api/me')).json.settings; const s = screen(t); await s.open('/settings');
+  const names = () => s.all('.side nav a').map((a) => a.textContent.trim()); const row = (title) => s.all('.menu-settings .item').find((x) => x.querySelector('.grow').textContent.startsWith(title));
+  await s.until(() => row('Library'), 'the list of pages'); s.type('Name of your app', 'Rivera Studio'); await s.until(() => /Rivera Studio/.test(s.one('.side .brand').textContent), 'the new name');
+  const before = names(); const at = before.indexOf('Library'); assert.ok(at > 0); row('Library').querySelector('button').click();
+  await s.until(() => names().indexOf('Library') === at - 1, 'Library, one place up'); assert.deepEqual([...names()].sort(), [...before].sort(), 'and nothing else got lost');
+  s.press('Color #0E8A6A'); await s.until(() => s.find('Color #0E8A6A').getAttribute('aria-pressed') === 'true', 'the new color');
+  row('People').querySelectorAll('button').find((b) => b.textContent === 'Archive').click(); await s.until(() => !names().includes('People'), 'People, out of the menu');
+  await t.api('PUT', '/api/settings', { brand: old.brand, menu: old.menu });
+});
 test('somebody who came far in the old order keeps every step: the job stays done, the Mirror stays open, and old links open the right page', opts, async () => {
   const [me] = await t.sql('SELECT id FROM users LIMIT 1'); const ok = (over = {}) => ({ ok: true, passed: true, at: new Date().toISOString(), by: 'app', tests: [{ key: 'x', title: 'x', state: 'ok', seen: 'x' }], ...over });
   const keep = (key, value) => t.sql('INSERT INTO kv (user_id, key, data) VALUES ($1, $2, $3) ON CONFLICT (user_id, key) DO UPDATE SET data = excluded.data', [me.id, key, JSON.stringify(value)]);
