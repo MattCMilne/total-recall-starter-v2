@@ -1,4 +1,3 @@
-import { sizeDialog } from './text-size.js';
 import { h, icon, when, api, oops, dialog, field, menu, toast } from './ui.js';
 import { app, go, loadChats } from './app.js';
 import { itemRow } from './item-menu.js';
@@ -46,7 +45,6 @@ export function chatMenu(anchor, chat, find) {
     { icon: 'folder', label: chat.project_id ? 'Move or remove from project' : 'Add to project', run: () => chooseProject(chat).catch(oops) },
     chat.project_id && { icon: 'plus', label: 'New chat in this project', run: () => sameProject(chat).catch(oops) },
     find && { icon: 'search', label: 'Find in chat', run: find },
-    { icon: 'sliders', label: 'Text size', run: sizeDialog },
     chat.archived_at ? { icon: 'restore', label: 'Restore', apart: true, run: () => patch(chat, { archived: false }).catch(oops) }
       : { icon: 'archive', label: 'Archive', apart: true, run: () => archiveChat(chat).catch(oops) },
   ]);

@@ -214,7 +214,7 @@ test('create, move and remove a project in an open chat, with the same menu on i
   } finally { s.press('Settings'); await s.until(() => s.one('.menu-settings')); s.close(); }
 });
 
-test('four sizes in settings and chat, restored before style loads', ui, async () => {
+test('four sizes in settings and at the top of every page, restored before style loads', ui, async () => {
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   assert.match(html, /early-size\.js[\s\S]*rel="stylesheet"/);
   const s = screen(t); await s.open('/settings');
@@ -224,11 +224,13 @@ test('four sizes in settings and chat, restored before style loads', ui, async (
   delete document.documentElement.dataset.size;
   await import('../public/early-size.js');
   assert.equal(document.documentElement.dataset.size, 'largest');
-  await s.until(() => s.one('.side-chats .item-dots'));
-  s.one('.side-chats .item-dots').click(); s.press('Text size');
-  const size = s.one('.dialog select'); assert.equal(size.value, 'largest');
-  size.value = 'smaller'; size.fire('change');
-  assert.equal(s.field('Text size').value, 'smaller');
+  s.one('.topbar .aa').click(); assert.equal(s.one('.size-box output').textContent, 'Largest'); assert.ok(s.find('Larger text').disabled);
+  for (let i = 0; i < 3; i++) s.press('Smaller text');
+  assert.ok(s.find('Smaller text').disabled); assert.equal(localStorage.getItem('text-size'), 'smaller');
+  assert.equal(s.field('Text size').value, 'smaller', 'Settings follows');
+  s.press('Reset'); assert.equal(document.documentElement.dataset.size, 'normal'); s.one('.topbar .aa').click(); assert.equal(s.one('.size-box'), null);
+  for (const [label, theme] of [['Dark', 'dark'], ['Light', 'light'], ['Like my device', undefined]]) { s.press('Light or dark'); s.press(label); await s.until(() => document.documentElement.dataset.theme === theme, label); }
+  assert.equal((await read('/api/me')).settings.brand.theme, 'system', 'kept for your other devices too');
 });
 
 test('search matches titles and indexed words, unread clears only for the displayed reply', ui, async () => {
@@ -277,7 +279,8 @@ test('the menu folds, Home has recent chats, and a chat menu is only about that 
   s.press('Open menu');
   s.one('.side-chats .item-dots').click();
   const items = s.all('.menu button').map((b) => b.textContent);
-  for (const w of ['Rename', 'Text size', 'Archive']) assert.ok(items.includes(w), w);
+  for (const w of ['Rename', 'Archive']) assert.ok(items.includes(w), w);
+  assert.ok(!items.includes('Text size'), 'that is not about one chat');
   assert.ok(items.length <= 7, items.join(', '));
   assert.equal(items.at(-1), 'Archive', 'the one that puts it away comes last');
 });

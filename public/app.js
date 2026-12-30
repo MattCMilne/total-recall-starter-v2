@@ -3,6 +3,7 @@ import { chatList } from './chat-list.js';
 import { visiblePages, pageMenu, itemRow, shortcuts } from './item-menu.js';
 import { dividers } from './dividers.js';
 import { activityBar } from './activity.js';
+import { topTools } from './top-tools.js';
 // Starts the app: who is signed in, which page to show, the menu, and the live line to the server.
 import { h, fill, icon, api, toast, whenSignedOut, dialog, useZone } from './ui.js';
 
@@ -78,7 +79,8 @@ let frame = null;
 function shell(active) {
   if (!frame) {
     const main = h('main', { id: 'main', tabindex: '-1' });
-    frame = { main, chats: chatList(), activity: activityBar(syncWorking), side: h('aside.side'), top: h('header.phonebar'), tabs: h('nav.tabs', { 'aria-label': 'Main' }) };
+    frame = { main, chats: chatList(), activity: activityBar(syncWorking), side: h('aside.side'), own: h('div.own'), tools: topTools(), tabs: h('nav.tabs', { 'aria-label': 'Main' }) };
+    frame.top = h('header.topbar', frame.own, frame.tools.el);
     frame.dividers = dividers(frame.side);
     frame.folded = readDevice('menu-folded') === 'yes';
     frame.toggle = h('button.ghost.round.divider-toggle', { onclick: () => {
@@ -86,7 +88,7 @@ function shell(active) {
       saveDevice('menu-folded', frame.folded ? 'yes' : 'no');
       drawFrame(); frame.toggle.focus();
     } });
-    fill(root, h('div.frame', frame.dividers.width, frame.side, frame.activity.strip, frame.top, main, frame.tabs));
+    fill(root, h('div.frame', frame.dividers.width, frame.side, frame.top, frame.activity.strip, main, frame.tabs));
   }
   frame.active = active;
   frame.activity.place();
@@ -106,7 +108,7 @@ export function drawFrame() {
   const s = app.setup;
   // Your app's own name and letters: on top of the menu, and on a phone on top of Home.
   const own = () => [h('span.tile', brand.logoText), h('strong', brand.appName)];
-  fill(frame.top, own()); frame.top.hidden = frame.active !== 'home';
+  fill(frame.own, own()); frame.own.hidden = frame.active !== 'home'; frame.tools.draw();
   const pageRow = (m, close) => itemRow(link(m, close ? '.item' : '', close), m.title, (b) => pageMenu(b, m, close), m.starred);
   const navScroll = frame.side.querySelector('nav')?.scrollTop || 0;
   const focused = document.activeElement;
