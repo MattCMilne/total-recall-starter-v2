@@ -189,7 +189,6 @@ const apps = [
 ];
 
 // ---------- its own address ----------
-const WROTE = 'Write it two mails about two different things. Two new mails, not a reply.';
 const email = [
   { key: 'on', title: 'It has an address', run: async (c) => {
     const m = c.setup.email; if (!m.on) return fail('It has none yet.', 'Press “Set up” next to Email on this page.', PAGE.apps);
@@ -222,7 +221,7 @@ const email = [
     const list = await many(`SELECT v.title, count(DISTINCT regexp_replace(m.source, '^email(-sent)?:', ''))::int AS mails, count(*)::int AS answers, count(*) FILTER (WHERE m.source LIKE 'email-sent:%' AND m.status = 'done')::int AS sent
       FROM conversations v JOIN messages m ON m.conversation_id = v.id WHERE v.user_id = $1 AND v.hermes_session_id LIKE 'tr-mail-%' AND m.role = 'assistant' AND m.source ~ '^email(-sent)?:' GROUP BY v.id ORDER BY max(m.created_at) DESC LIMIT 2`, [c.user.id]);
     const name = (x) => `“${short(x.title.replace(/^Email: /, ''), 50)}”`; const from = c.setup.email.from[0];
-    if (!list.length) return fail('No mail from you yet.', `${WROTE} From ${from}, to ${c.setup.email.address}.`);
+    if (!list.length) return fail('No mail from you yet.', `Send the two emails above from ${from}. Sent them already? Look in your mail app’s Outbox, because an email that is still there never left.`);
     if (list.length === 1) return fail(`One subject so far: ${name(list[0])}.`, 'Write it a second mail about something else. A new mail, not a reply.');
     const twice = list.find((x) => x.answers > x.mails); if (twice) return fail(`${name(twice)} was answered more than once.`, 'Send the report for help.');
     const open = list.find((x) => x.sent < x.mails); if (open) return fail(`${name(open)} has no answer yet.`, 'Open that chat in the app. Is it still working on it? Then audit again in a minute.', '/chat');

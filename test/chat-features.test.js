@@ -259,6 +259,7 @@ test('a project row can start a separate conversation in the same project', ui, 
   await change(id, { projectId: project.id, title: 'Notes from May' });
   const s = screen(t);
   await s.open('/projects/' + project.id);
+  await s.until(() => s.one('main .item-dots'));
   s.one('main .item-dots').click();
   s.press('New chat in this project');
   try {

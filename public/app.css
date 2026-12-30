@@ -400,6 +400,9 @@ progress::-webkit-progress-value { background: var(--show); } progress::-moz-pro
 @media (min-width: 861px) { .filters { flex-wrap: wrap; } } .project section > div > button { margin-top: 12px; }
 @media (max-width: 480px) { .shelf { grid-template-columns: 1fr 1fr; gap: 10px; } }
 
+/* Two buttons and a title: on a phone the title gets its own line. */
+@media (max-width: 640px) { .item.mail-ready { flex-wrap: wrap; } .item.mail-ready > .grow { flex: 1 1 100%; } }
+
 /* ---------- the dashboard on Home ---------- */
 .wrap.home { max-width: 1120px; container-type: inline-size; } .dash { display: grid; gap: 18px; } .home .dash > * { margin: 0; } .home > .dash { margin-top: 18px; } .home .for-now > * { margin: 0; }
 .welcome { padding: 30px 30px 26px; border: 1px solid var(--rule); border-radius: 22px; box-shadow: var(--lift); background: radial-gradient(90% 150% at 100% 0%, color-mix(in oklab, var(--show) 24%, var(--sheet)), transparent 62%), linear-gradient(160deg, color-mix(in oklab, var(--accent) 8%, var(--sheet)), var(--sheet) 70%); }
