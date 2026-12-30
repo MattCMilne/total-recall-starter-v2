@@ -592,4 +592,4 @@ const shutdown = () => {
 };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
-if (SECOND) process.on('disconnect', () => process.exit(0)); // yours is gone, so nobody needs this one any more
+if (SECOND || process.env.STARTED_BY === 'start') process.on('disconnect', () => process.exit(0)); // whatever started this one is gone, so nobody needs it any more

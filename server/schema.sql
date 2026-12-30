@@ -185,6 +185,19 @@ CREATE UNIQUE INDEX IF NOT EXISTS shelf_file ON shelf (user_id, file_id) WHERE f
 CREATE UNIQUE INDEX IF NOT EXISTS shelf_url ON shelf (user_id, url) WHERE url IS NOT NULL;
 CREATE INDEX IF NOT EXISTS shelf_recent ON shelf (user_id, removed_at, updated_at DESC);
 
+-- Versions of this app that your agent made for you (server/versions.js). At most one is live. None: the app as it came.
+CREATE TABLE IF NOT EXISTS app_versions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  number integer GENERATED ALWAYS AS IDENTITY,
+  title text NOT NULL,
+  files jsonb NOT NULL,
+  state text NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'live', 'old', 'undone', 'failed', 'outdated', 'refused')),
+  note text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS app_versions_live ON app_versions (user_id) WHERE state = 'live';
+
 -- Small key/value store for the app itself (agent plan, setup marks, saved keys for email).
 CREATE TABLE IF NOT EXISTS kv (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,

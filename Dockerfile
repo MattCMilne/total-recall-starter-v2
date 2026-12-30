@@ -19,4 +19,4 @@ COPY --chown=node:node server server
 COPY --chown=node:node public public
 USER node
 EXPOSE 3000
-CMD ["node", "server/index.js"]
+CMD ["node", "server/start.js"]

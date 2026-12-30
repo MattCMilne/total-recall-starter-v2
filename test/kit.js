@@ -27,7 +27,7 @@ const texts = (o) => (typeof o === 'string' ? [o] : o && typeof o === 'object' ?
 let ours; // every one, two and three words in a row that the app says by itself
 
 /** think(text, run) is the agent's brain: it returns what it says. `run` holds session_id and instructions. */
-export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admin = false } = {}) {
+export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admin = false, entry = 'server/index.js' } = {}) {
   const schema = `tr_test_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   const t = { log: '', heard: [], told: [], checked: [], left: [], jobs: [], phones: [], letIn: [], skills: {}, files: {}, sessions: {}, logs: [], config: {}, env: {}, restarts: 0, restartTakes: 0, awayUntil: 0, disk: {}, schema, think }; let n = 0; const runs = new Map();
 
@@ -180,7 +180,7 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     OWNER_EMAIL: OWNER.email, OWNER_PASSWORD: OWNER.password, COMPOSIO_API_URL: at(composio), COMPOSIO_MCP_URL: `${at(connect)}/mcp`, COMPOSIO_CATALOG_URL: `${at(connect)}/none`, COMPOSIO_LOGO_URL: `${at(connect)}/logo/`, COMPOSIO_API_KEY: 'ak_test_key_123456', COMPOSIO_USER_ID: 'owner', AGENTMAIL_API_URL: at(post), TELEGRAM_API_URL: at(door), PHOTON_DASHBOARD_HOST: at(door), PHOTON_SPECTRUM_HOST: at(door), DATABASE_DISK_GB: '100', ...env };
   let app;
   t.start = async () => {
-    app = spawn(process.execPath, ['server/index.js'], { env: all }); t.pid = app.pid; app.stdout.on('data', (d) => { t.log += d; }); app.stderr.on('data', (d) => { t.log += d; });
+    app = spawn(process.execPath, [entry], { env: all }); t.pid = app.pid; app.stdout.on('data', (d) => { t.log += d; }); app.stderr.on('data', (d) => { t.log += d; });
     for (let i = 0; i < 80; i++) { try { if ((await fetch(`${t.base}/healthz`)).ok) return; } catch { /* starting */ } await sleep(250); }
     throw new Error(`The app did not start:\n${t.log}`);
   };
