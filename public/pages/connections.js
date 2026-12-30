@@ -13,7 +13,7 @@ export async function show(main, _id, params) {
   const top = h('div'); const mine = h('div'); const body = h('div'); let on = false; let list = []; let pages = []; let next = null; let total = 0; let failed = ''; let turn = 0;
   const audits = {
     apps: auditBox({ key: 'apps' }, { here: '/connections', words: { title: 'Audit your mail and calendar', passed: 'Your mail and calendar work', go: 'Audit them', text: `Have ${agentName()} write a short mail to your own address in the chat. Press No the first time and OK the second time. Then your app tests it for real: is it your mailbox, does it read what is really there, and did your No hold?` } }),
-    email: auditBox({ key: 'email' }, { here: '/connections', words: { title: 'Audit its address', passed: 'Its address works', go: 'Audit it', text: 'Write it two new mails about two different things, and wait for the answers. Then your app tests it for real: two chats, one answer each, and nothing done for a stranger.' } }),
+    email: auditBox({ key: 'email' }, { here: '/connections', words: { title: 'Audit its address', passed: 'Its address works', go: 'Audit it', text: 'Send both emails above and wait for the answers. Then your app tests it for real: two chats, one answer each, and nothing done for a stranger.' } }),
   };
   const refresh = doing('button', 'Refresh', async () => { await Promise.all([draw(true), browse()]); }, 'Looking…');
   const search = h('input.search', { type: 'search', maxlength: 80, placeholder: 'Search apps, like Gmail, PayPal, Notion or HighLevel…', 'aria-label': 'Search apps' });
@@ -68,7 +68,7 @@ export async function show(main, _id, params) {
       h('section', h('h2', `Ways to reach ${agentName()}`), h('div.rows',
         line('ok', 'This app', location.host),
         s?.phone ? line(s.phone.state === 'connected' ? 'ok' : 'warn', s.phone.name, s.phone.state === 'connected' ? 'Text it any time.' : s.phone.error || 'Not connected right now.', h('a.button', { href: '/setup/phone' }, 'Change')) : line('', 'Phone', 'Not connected yet.', h('a.button', { href: '/setup/phone' }, 'Connect')),
-        s?.email.on ? line(s.email.problem ? 'warn' : 'ok', s.email.address, s.email.problem || `Answers mail from ${s.email.from.join(' and ')}.`, h('button', { onclick: () => emailBox(s.email) }, 'Manage')) : line('', 'Email', 'Give it its own address, so you can forward things to it.', h('button', { onclick: emailOn }, 'Set up'))), s?.email.on ? audits.email.el : null),
+        s?.email.on ? line(s.email.problem ? 'warn' : 'ok', s.email.address, s.email.problem || `Answers mail from ${s.email.from.join(' and ')}.`, h('button', { onclick: () => emailBox(s.email) }, 'Manage')) : line('', 'Email', 'Give it its own address, so you can forward things to it.', h('button', { onclick: emailOn }, 'Set up'))), s?.email.on ? [firstMails(s.email), audits.email.el] : null),
       on ? h('section', h('h2', 'What your apps may do'), h('p', `${agentName(true)} can look things up and write drafts by itself. Anything that sends, changes or deletes in these apps waits here, word for word as it will go out, until you press OK. Only you can, signed in to this app.`),
         list.some((a) => ['gmail', 'outlook', 'googlecalendar'].includes(a.app)) ? audits.apps.el : null, h('div.row', h('button.quiet', { onclick: appsOff }, 'Turn apps off'))) : null,
       c.jobSites.length ? h('section', h('h2', 'Sites your jobs may use'), h('p', 'A job runs while you are away. With your OK it may look things up at these sites by itself, also with something of yours in the address.'),
@@ -93,7 +93,25 @@ export async function show(main, _id, params) {
   function emailOn() {
     const key = h('input', { type: 'password', autocomplete: 'off' }); const name = h('input', { value: agentName().toLowerCase().replace(/[^a-z0-9]+/g, ''), maxlength: 30 });
     const shut = dialog('Its own email address', h('div', h('ol.how', h('li', 'Make a free account at ', h('a', { href: 'https://console.agentmail.to', target: '_blank', rel: 'noopener' }, 'AgentMail'), '. No card needed.'), h('li', 'There, open API Keys, create a key with full access and copy it. The key on its welcome screen is too limited.'), h('li', 'Paste it here.')), field('AgentMail key', key), field('Address you would like', name, 'Becomes something like ruby@agentmail.to. Made one there already? Type its first part and you keep it.'), h('p.note', `It only acts on mail from ${app.me.email}. Everyone else’s is listed, never obeyed.`),
-      h('div.row.end', doing('button.primary', 'Create the address', async () => { const r = await api('/api/email', { body: { key: key.value, name: name.value } }); shut(); toast(`Write to ${r.address}`, { ms: 7000 }); await draw(); }, 'Creating…'))));
+      h('div.row.end', doing('button.primary', 'Create the address', () => make({}), 'Creating…'))));
+    async function make(more) {
+      const r = await api('/api/email', { body: { key: key.value, name: name.value, ...more } }); shut();
+      if (r.on) { toast(`${r.address} is ready`, { ms: 7000 }); return draw(); }
+      const close = dialog('You already have an address', h('div', h('p', `Which one should ${agentName()} use? Don’t pick one that somebody else’s agent uses.`),
+        h('div.rows', r.have.map((a) => h('div.item', h('span.grow', h('strong', a)), doing('button', 'Use this one', async () => { await make({ inbox: a }); close(); }, 'Setting up…')))),
+        h('div.row.end', doing('button', 'Make a new one', async () => { await make({ fresh: true }); close(); }, 'Creating…'))));
+    }
+  }
+  /** Two emails, already written. Gmail can be told which account to write from. A mail app can't, so the page says which one it has to be. */
+  function firstMails(e) {
+    const from = e.from[0]; const mails = [['First email', 'Quick math', 'What is 5 + 2? Tell me how you got it.'], ['Second email', 'What can you do?', 'Name three things you could take off my plate this week.']];
+    const q = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+    return h('section', h('h2', `Email ${agentName()}`), h('p', 'Both emails are written for you. Open each one and press Send. Check that it says From: ', h('strong', from), `, because ${agentName()} ignores every other address.`),
+      h('div.rows', mails.map(([title, subject, text]) => h('div.item', h('span.grow', h('strong', title), h('small', subject)),
+        h('a.button', { href: `https://mail.google.com/mail/?${q({ authuser: from, view: 'cm', fs: 1, to: e.address, su: subject, body: text })}`, target: '_blank', rel: 'noopener' }, 'Open in Gmail'),
+        h('a.button', { href: `mailto:${e.address}?${q({ subject, body: text })}` }, 'Open in my mail app')))),
+      h('div.copybox', h('code', e.address), h('button', { onclick: () => copy(e.address, 'Address copied') }, icon('copy'), 'Copy')),
+      h('p.note', 'No answer after a few minutes? Look in your mail app’s Outbox first. An email that is still there was never sent.'));
   }
   function emailBox(e) {
     const from = h('input', { value: e.from.join(', ') });

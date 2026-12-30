@@ -161,6 +161,15 @@ test('its own address: the key a new account is shown works, and a no says what 
   await off(); assert.ok(t.posted.some((x) => decodeURIComponent(x) === 'DELETE /inboxes/oz-new@agentmail.to/webhooks/wh1'), 'off means off at AgentMail too');
   assert.match(await on('am_test_key_123456', 'taken'), /^taken-[0-9a-f]{4}@agentmail\.to$/); await off();
   assert.equal(await on('am_test_key_123456', 'mine'), 'mine@agentmail.to'); await off();
+  // An address you already have is offered, and nothing is made until you say which.
+  t.inboxes = ['oz-first@agentmail.to']; t.posted.length = 0; const ask = (await t.api('POST', '/api/email', { key: 'am_test_key_123456', name: 'oz' })).json;
+  assert.deepEqual(ask, { on: false, have: ['oz-first@agentmail.to'] }); assert.ok(!t.posted.some((x) => x.startsWith('POST ')), 'nothing was made');
+  assert.equal((await t.api('POST', '/api/email', { key: 'am_test_key_123456', inbox: 'oz-first@agentmail.to' })).json.address, 'oz-first@agentmail.to'); assert.ok(!t.posted.includes('POST /inboxes')); await off();
+  assert.equal((await t.api('POST', '/api/email', { key: 'am_test_key_123456', name: 'oz', fresh: true })).json.address, 'oz@agentmail.to');
+  if (canShow) { const s = screen(t, { live: true }); try { await s.open('/connections'); await s.until((x) => /Email .*Both emails are written for you/s.test(x), 'the two emails');
+    const links = s.all('a.button').map((a) => a.href || a.getAttribute('href')).filter((x) => /^mailto:|mail\.google/.test(x)); assert.equal(links.length, 4);
+    for (const l of links) { assert.ok(decodeURIComponent(l).includes('oz@agentmail.to'), l); if (/google/.test(l)) assert.ok(decodeURIComponent(l).includes('authuser=sam@example.com'), l); } } finally { s.close(); } }
+  await off(); t.inboxes = [];
   assert.match(await on('am_test_key_123456', 'full'), /Inbox limit exceeded/); assert.match(await on('nonsense-that-is-long'), /^AgentMail does not know that key/);
 });
 

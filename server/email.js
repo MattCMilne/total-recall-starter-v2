@@ -149,7 +149,7 @@ export function mountEmail(app) {
 /** Switching it on and off, from the app. */
 export function mountEmailSettings(app, { publicUrl, wrap }) {
   app.get('/api/email', requireUser, wrap(async (req, res) => res.json(await emailStatus(req.user.id))));
-  app.post('/api/email', requireUser, rateLimit({ windowMs: 60_000, max: 6 }), wrap(async (req, res) => {
+  app.post('/api/email', requireUser, rateLimit({ windowMs: 60_000, max: 20 }), wrap(async (req, res) => {
     // AgentMail's copy button can give the whole line, AGENTMAIL_API_KEY=am_..., so only the key is taken from it.
     const pasted = String(req.body?.key || '').trim(); const key = pasted.match(/\bam_[A-Za-z0-9_-]+/)?.[0] || pasted;
     if (key.length < 12) return res.status(400).json({ error: 'Paste your AgentMail key.' });
@@ -160,8 +160,14 @@ export function mountEmailSettings(app, { publicUrl, wrap }) {
     const tag = crypto.createHash('sha256').update(url).digest('hex').slice(0, 10);
     // The key AgentMail shows a new account belongs to one inbox. It can't make another, so that inbox is the address.
     const me = await call(key, 'GET', '/auth/me'); const mine = me.scope_type === 'inbox' ? me.inbox_id || me.scope_id : null;
-    const make = (username) => call(key, 'POST', '/inboxes', { username, display_name: s.brand.agentName, client_id: `total-recall-${tag}` });
-    const inbox = mine ? await call(key, 'GET', `/inboxes/${encodeURIComponent(mine)}`) : await make(wish || undefined).catch((err) => {
+    const make = (username) => call(key, 'POST', '/inboxes', { username, display_name: s.brand.agentName, client_id: `total-recall-${tag}-${username || 'any'}` });
+    // Addresses this account already has are shown first, so nobody ends up with a second one by accident.
+    const pick = addressOf(req.body?.inbox);
+    if (!mine && !pick && req.body?.fresh !== true) {
+      const have = ((await call(key, 'GET', '/inboxes?limit=50')).inboxes || []).map((x) => addressOf(x.email || x.inbox_id)).filter(Boolean);
+      if (have.length) return res.json({ on: false, have });
+    }
+    const inbox = mine || pick ? await call(key, 'GET', `/inboxes/${encodeURIComponent(mine || pick)}`) : await make(wish || undefined).catch((err) => {
       if (wish && err.code === 'already_exists') return call(key, 'GET', `/inboxes/${encodeURIComponent(`${wish}@agentmail.to`)}`); // yours already
       if (wish && err.code === 'resource_taken') return make(`${wish}-${tag.slice(0, 4)}`); // somebody else's
       throw err;
