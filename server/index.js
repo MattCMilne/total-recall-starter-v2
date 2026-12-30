@@ -9,6 +9,8 @@ import { dayOf } from './day.js';
 import { sendMessage, readChat, decideApproval, ownerSaidYes, stopReply, resumeOpenRuns, lastSaid } from './chat.js';
 import { meet } from './meeting.js';
 import { saveFile, sendFile, MAX_FILE } from './files.js';
+import { listShelf, readItem, changeItem, shelveFiles, shelveLink } from './shelf.js';
+import { openProject, addTask, startScan, takeItems } from './projects.js';
 import { saveLogo, removeLogo, savedLogo, logoIcon, MAX_LOGO, NO_LOGO } from './logo.js';
 import { openLive, closeLive, publish, BUILD } from './live.js';
 import { telnyxStatus, verifySignature, handleWebhook, sendText } from './telnyx.js';
@@ -193,16 +195,17 @@ app.get('/logo', wrap(async (_req, res) => {
 // ---------- projects ----------
 app.get('/api/projects', requireUser, wrap(async (req, res) => {
   res.json(await many(
-    `SELECT p.*, (SELECT count(*)::int FROM conversations c WHERE c.project_id = p.id AND c.archived_at IS NULL) AS chat_count
-     FROM projects p WHERE p.user_id = $1 ORDER BY p.updated_at DESC`, [req.user.id]));
+    `SELECT p.*, (SELECT count(*)::int FROM conversations c WHERE c.project_id = p.id AND c.archived_at IS NULL) AS chat_count,
+       (SELECT count(*)::int FROM tasks t WHERE t.project_id = p.id AND t.status = 'open') AS open_count
+     FROM projects p WHERE p.user_id = $1 AND (p.archived_at IS NOT NULL) = $2 ORDER BY p.updated_at DESC`, [req.user.id, Boolean(req.query.archived)]));
 }));
 
 app.post('/api/projects', requireUser, wrap(async (req, res) => {
   const name = String(req.body?.name || '').trim().slice(0, 120);
   if (!name) return res.status(400).json({ error: 'Give the project a name.' });
   res.status(201).json(await one(
-    `INSERT INTO projects (user_id, name, description) VALUES ($1, $2, $3) RETURNING *`,
-    [req.user.id, name, String(req.body?.description || '').slice(0, 2000)]));
+    `INSERT INTO projects (user_id, name, description, goal, instructions) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+    [req.user.id, name, ...['description', 'goal', 'instructions'].map((k) => String(req.body?.[k] || '').slice(0, 2000))]));
 }));
 
 app.patch('/api/projects/:id', requireUser, wrap(async (req, res) => {
@@ -210,11 +213,17 @@ app.patch('/api/projects/:id', requireUser, wrap(async (req, res) => {
   const name = req.body?.name !== undefined ? String(req.body.name).trim().slice(0, 120) : null;
   if (name === '') return res.status(400).json({ error: 'Name cannot be empty.' });
   const row = await one(
-    `UPDATE projects SET name = COALESCE($3, name), description = COALESCE($4, description), updated_at = now()
+    `UPDATE projects SET name = COALESCE($3, name), description = COALESCE($4, description), goal = COALESCE($5, goal), instructions = COALESCE($6, instructions),
+       archived_at = CASE WHEN $7::boolean IS NULL THEN archived_at WHEN $7 THEN now() ELSE NULL END, updated_at = now()
      WHERE id = $1 AND user_id = $2 RETURNING *`,
-    [req.params.id, req.user.id, name, req.body?.description !== undefined ? String(req.body.description).slice(0, 2000) : null]);
+    [req.params.id, req.user.id, name, ...['description', 'goal', 'instructions'].map((k) => (req.body?.[k] !== undefined ? String(req.body[k]).slice(0, 2000) : null)), typeof req.body?.archived === 'boolean' ? req.body.archived : null]);
   row ? res.json(row) : res.status(404).json({ error: 'Not found.' });
 }));
+
+app.get('/api/projects/:id', requireUser, wrap(async (req, res) => { const p = isUuid(req.params.id) && await openProject(req.user.id, req.params.id); p ? res.json(p) : res.status(404).json({ error: 'Not found.' }); }));
+app.post('/api/projects/:id/tasks', requireUser, wrap(async (req, res) => { if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found.' }); const t = await addTask(req.user.id, req.params.id, req.body || {}); publish(req.user.id, { type: 'home' }); res.status(201).json(t); }));
+app.post('/api/projects/:id/scan', requireUser, rateLimit({ windowMs: 60_000, max: 6 }), wrap(async (req, res) => (isUuid(req.params.id) ? res.status(202).json(await startScan(req.user.id, req.params.id)) : res.status(404).json({ error: 'Not found.' }))));
+app.post('/api/projects/:id/scan/take', requireUser, wrap(async (req, res) => { if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found.' }); const r = await takeItems(req.user.id, req.params.id, req.body?.titles); publish(req.user.id, { type: 'home' }); res.json(r); }));
 
 // Deleting a project keeps its chats. They just lose the project label.
 app.delete('/api/projects/:id', requireUser, wrap(async (req, res) => {
@@ -410,6 +419,20 @@ app.post('/api/texts', requireUser, rateLimit({ windowMs: 60_000, max: 20 }), wr
   res.status(r.status).json(r.body);
 }));
 
+// ---------- the shelf: files and links ----------
+app.get('/api/shelf', requireUser, wrap(async (req, res) => res.json(await listShelf(req.user.id, { group: String(req.query.group || ''), project: isUuid(req.query.project) ? req.query.project : null, find: req.query.q, from: req.query.from }))));
+app.get('/api/shelf/:id', requireUser, wrap(async (req, res) => { const x = isUuid(req.params.id) && await readItem(req.user.id, req.params.id); x ? res.json(x) : res.status(404).json({ error: 'Not found.' }); }));
+app.post('/api/shelf', requireUser, wrap(async (req, res) => {
+  const { fileId, url, title, about, projectId } = req.body || {}; const project = isUuid(projectId) ? projectId : null;
+  if (project && !(await one('SELECT 1 FROM projects WHERE id = $1 AND user_id = $2', [project, req.user.id]))) return res.status(404).json({ error: 'Project not found.' });
+  const id = isUuid(fileId) ? (await shelveFiles(req.user.id, [fileId], { title, about, project }))[0] : url ? (await shelveLink(req.user.id, { url, title, about, project })).id : null;
+  id ? res.status(201).json(await readItem(req.user.id, id)) : res.status(400).json({ error: 'Add a file or a link.' });
+}));
+app.patch('/api/shelf/:id', requireUser, wrap(async (req, res) => {
+  const b = req.body || {}; if (!isUuid(req.params.id) || (b.projectId && !isUuid(b.projectId))) return res.status(404).json({ error: 'Not found.' });
+  res.json(await changeItem(req.user.id, req.params.id, b));
+}));
+
 // ---------- library ----------
 app.get('/api/library', requireUser, wrap(async (req, res) => {
   warmUp();
@@ -417,7 +440,7 @@ app.get('/api/library', requireUser, wrap(async (req, res) => {
   res.json({ ...stats, imports, meaning });
 }));
 app.get('/api/library/recent', requireUser, wrap(async (req, res) => res.json(await many(
-  `SELECT id, kind, title, project, occurred_at AS date, date_from AS "dateFrom", import_id IN (SELECT id FROM imports WHERE practice > 0) AS practice FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND kind <> 'fact' AND ($2::text IS NULL OR kind = $2) ORDER BY occurred_at DESC NULLS LAST LIMIT 50`,
+  `SELECT id, kind, title, project, occurred_at AS date, date_from AS "dateFrom", import_id IN (SELECT id FROM imports WHERE practice > 0) AS practice FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND kind <> 'fact' AND ($2::text IS NULL AND kind <> 'chat' OR kind = $2) ORDER BY occurred_at DESC NULLS LAST LIMIT 50`,
   [req.user.id, req.query.kind || null]))));
 app.get('/api/library/projects', requireUser, wrap(async (req, res) => res.json((await many(`SELECT project FROM sources WHERE user_id = $1 AND deleted_at IS NULL AND project <> '' GROUP BY project ORDER BY count(*) DESC LIMIT 200`, [req.user.id])).map((x) => x.project))));
 app.get('/api/library/search', requireUser, rateLimit({ windowMs: 60_000, max: 60 }), wrap(async (req, res) => {
@@ -453,7 +476,14 @@ app.delete('/api/library/:id', requireUser, wrap(async (req, res) => {
 }));
 app.post('/api/library/document', requireUser, express.raw({ type: () => true, limit: MAX_FILE + 1024 }), wrap(async (req, res) => {
   const name = decodeURIComponent(String(req.get('x-file-name') || 'document'));
-  res.status(201).json(await readDocument(req.user.id, { name, mime: req.get('content-type') || '', buffer: req.body, date: req.get('x-file-date'), importId: await importOf(req.user.id, req.get('x-import-id')) }));
+  const importId = await importOf(req.user.id, req.get('x-import-id')); const mime = req.get('content-type') || '';
+  const made = await readDocument(req.user.id, { name, mime, buffer: req.body, date: req.get('x-file-date'), importId });
+  // The words are in the library. The real file goes on the shelf, so it can be opened, sent and worked on. Practice files don't.
+  const practice = importId && await one('SELECT 1 FROM imports WHERE id = $1 AND practice > 0', [importId]);
+  if (made.id && !practice && !(await one('SELECT 1 FROM shelf WHERE user_id = $1 AND source_id = $2', [req.user.id, made.id]))) {
+    try { const f = await saveFile(req.user.id, { name, mime, buffer: req.body }); const p = req.get('x-project-id'); const project = isUuid(p) && (await one('SELECT id FROM projects WHERE id = $1 AND user_id = $2', [p, req.user.id]))?.id; await shelveFiles(req.user.id, [f.id], { source: made.id, project: project || null }); } catch (err) { console.error('[shelf] original not kept:', err.message); }
+  }
+  res.status(201).json(made);
 }));
 app.post('/api/import/start', requireUser, wrap(async (req, res) => res.json(await startImport(req.user.id, req.body || {}))));
 app.post('/api/import/batch', requireUser, express.json({ limit: '24mb' }), wrap(async (req, res) => res.json(await importBatch(req.user.id, req.body || {}))));

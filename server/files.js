@@ -84,11 +84,20 @@ export async function collectAgentFiles(userId, content) {
 export async function sendFile(req, res) {
   const f = await getFile(req.user.id, req.params.id);
   if (!f) return res.status(404).json({ error: 'File not found.' });
-  const inline = isPhoto(f.mime) || f.mime === 'application/pdf';
+  const plays = /^(video\/(mp4|webm|quicktime)|audio\/[\w.+-]+)$/i.test(f.mime);
+  const inline = isPhoto(f.mime) || f.mime === 'application/pdf' || plays;
   res.setHeader('Content-Type', inline ? f.mime : 'application/octet-stream');
   res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`);
   res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; object-src 'self'; sandbox");
   res.setHeader('Cache-Control', 'private, max-age=86400, immutable');
+  // An iPhone only plays a video when it can ask for it in pieces.
+  const m = plays && /^bytes=(\d*)-(\d*)$/.exec(req.get('range') || '');
+  if (plays) res.setHeader('Accept-Ranges', 'bytes');
+  if (m && (m[1] || m[2])) {
+    const size = f.data.length; const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])); const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (start > end) { res.setHeader('Content-Range', `bytes */${size}`); return res.status(416).end(); }
+    res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`); return res.status(206).end(f.data.subarray(start, end + 1));
+  }
   res.end(f.data);
 }
 
@@ -97,4 +106,5 @@ export const pruneFiles = () => q(
   `DELETE FROM files f WHERE f.created_at < now() - interval '2 days'
    AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.attachments @> jsonb_build_array(jsonb_build_object('id', f.id::text)))
    AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.content LIKE '%/files/' || f.id::text || '%')
+   AND NOT EXISTS (SELECT 1 FROM shelf s WHERE s.file_id = f.id AND (s.removed_at IS NULL OR s.removed_at > now() - interval '9 days'))
    AND NOT EXISTS (SELECT 1 FROM set_aside a WHERE a.rows::text LIKE '%' || f.id::text || '%')`);

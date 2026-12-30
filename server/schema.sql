@@ -162,6 +162,29 @@ CREATE TABLE IF NOT EXISTS files (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- The shelf in your library: everything made, sent or added. A file or a link, the chat it came from, and its project.
+CREATE TABLE IF NOT EXISTS shelf (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind text NOT NULL,
+  title text NOT NULL,
+  about text NOT NULL DEFAULT '',
+  file_id uuid REFERENCES files(id) ON DELETE CASCADE,
+  url text,
+  source_id uuid,                           -- its words in the library, when it is a document that can be read
+  conversation_id uuid REFERENCES conversations(id) ON DELETE SET NULL,
+  project_id uuid REFERENCES projects(id) ON DELETE SET NULL,
+  origin text NOT NULL DEFAULT 'owner' CHECK (origin IN ('owner', 'agent')),
+  starred boolean NOT NULL DEFAULT false,
+  removed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (file_id IS NOT NULL OR url IS NOT NULL)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS shelf_file ON shelf (user_id, file_id) WHERE file_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS shelf_url ON shelf (user_id, url) WHERE url IS NOT NULL;
+CREATE INDEX IF NOT EXISTS shelf_recent ON shelf (user_id, removed_at, updated_at DESC);
+
 -- Small key/value store for the app itself (agent plan, setup marks, saved keys for email).
 CREATE TABLE IF NOT EXISTS kv (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -185,6 +208,10 @@ CREATE TABLE IF NOT EXISTS tasks (
   created_at timestamptz NOT NULL DEFAULT now(),
   closed_at timestamptz
 );
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS goal text NOT NULL DEFAULT '';
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS instructions text NOT NULL DEFAULT '';
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS archived_at timestamptz;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS project_id uuid REFERENCES projects(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS tasks_open ON tasks (user_id, status, due_on);
 
 -- People your agent should know before it writes to them.

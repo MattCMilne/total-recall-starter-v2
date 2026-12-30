@@ -17,7 +17,7 @@ import { zoneOf } from './settings.js';
 import { databaseRoom, tightness } from './room.js';
 
 // What belongs to you. Left out on purpose: sign-ins, one-time codes, and search data that is rebuilt from the text.
-const TABLES = ['settings', 'projects', 'conversations', 'messages', 'approvals', 'dashboard_cards', 'sms_messages', 'sms_optouts', 'files', 'kv', 'tasks', 'people', 'feeds', 'agent_file_versions', 'imports', 'sources', 'facts', 'job_runs'];
+const TABLES = ['settings', 'projects', 'conversations', 'messages', 'approvals', 'dashboard_cards', 'sms_messages', 'sms_optouts', 'files', 'shelf', 'kv', 'tasks', 'people', 'feeds', 'agent_file_versions', 'imports', 'sources', 'facts', 'job_runs'];
 const SKIP_KV = new Set(['phone_sync', 'email', 'apps', 'more_apps', 'seen_apps', 'brain', 'agent_tools', 'nightly', 'audits']); // locked keys and markers that only make sense in the old app
 const FOLDER = `${AGENT_HOME}/backups/app`;
 const KEEP = 7;
@@ -95,12 +95,17 @@ export async function* rowsOf(stream, { head } = {}) {
   if (!ended) throw no('This backup is cut off, so nothing was loaded. Use another copy.');
 }
 
+/** What a row may point at. When that is gone, the row still comes in, only without the link. */
+const LINKS = { conversations: { project_id: 'projects' }, tasks: { project_id: 'projects' }, shelf: { project_id: 'projects', conversation_id: 'conversations', file_id: 'files' } };
+
 /** Puts one row of a copy into a table, under this owner. What is already here is left alone. */
 export async function putRow(c, cols, { t, r }, userId) {
   const def = cols[t]?.filter((x) => r[x.column_name] !== undefined && !(t === 'agent_file_versions' && x.column_name === 'id'));
   if (!def?.length) return 0;
   const row = { ...r };
   if ('user_id' in row) row.user_id = userId;
+  for (const [col, table] of Object.entries(LINKS[t] || {})) if (row[col] && !(await c.query(`SELECT 1 FROM ${table} WHERE id = $1 AND user_id = $2`, [row[col], userId])).rowCount) row[col] = null;
+  if (t === 'shelf' && !row.file_id && !row.url) return 0; // its file is gone, so there is nothing to open
   const names = def.map((x) => `"${x.column_name}"`);
   const picks = def.map((x) => (x.data_type === 'bytea' ? `decode($1::jsonb->>'${x.column_name}', 'base64')` : `r."${x.column_name}"`));
   const from = def.some((x) => x.data_type === 'bytea') ? `jsonb_populate_record(NULL::${t}, $1::jsonb - 'data') r` : `jsonb_populate_record(NULL::${t}, $1::jsonb) r`;

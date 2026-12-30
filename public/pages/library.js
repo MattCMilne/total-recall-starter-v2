@@ -4,6 +4,7 @@ import { go, onLive, agentName, loadChats } from '../app.js';
 import { dropped } from '../import/parts.js';
 import { samsFiles } from '../import/practice.js';
 import { auditBox } from './audit.js';
+import { shelfPanel } from '../shelf.js';
 
 const KIND = { chatgpt: 'ChatGPT', claude: 'Claude', 'claude-code': 'Claude Code', codex: 'Codex', chat: 'My agent', note: 'Note', document: 'Document', meeting: 'Meeting', email: 'Email', text: 'Texts', web: 'Web page', gemini: 'Gemini', grok: 'Grok', other: 'Could not be read' };
 export const kindName = (k) => KIND[k] || k;
@@ -15,9 +16,9 @@ export async function show(main, id, params) {
   if (id) open(id, '', again);
   const q = h('input.search', { type: 'search', placeholder: 'Find anything you ever said, asked or saved', 'aria-label': 'Search your library', value: params.get('q') || '' });
   const kind = h('select', { 'aria-label': 'Kind' }, h('option', { value: '' }, 'Everything'));
-  const out = h('div');
+  const out = h('div'); const shelf = shelfPanel({ read: (source) => open(source, '', again) });
   const proof = auditBox({ key: 'memory' }, { here: '/library', words: { title: 'Does your memory work?', passed: 'Your memory works', go: 'Audit my memory', text: `Your app saves three notes, asks for them in completely different words, has ${agentName()} answer from one, and takes them out again.` } });
-  const drop = h('div.wrap', h('div.title-row', h('h1', 'Library'), h('div.row', h('button', { onclick: note }, icon('pencil'), 'Write a note'), h('button.primary', { onclick: bring }, icon('upload'), 'Bring things in'))), h('div.search-row', icon('search'), q, kind), out, proof.el);
+  const drop = h('div.wrap', h('div.title-row', h('h1', 'Library'), h('div.row', h('button', { onclick: note }, icon('pencil'), 'Write a note'), h('button.primary', { onclick: bring }, icon('upload'), 'Bring things in'))), h('div.search-row', icon('search'), q, kind), shelf.el, out, proof.el);
   fill(main, drop);
   let timer = null; let turn = 0;
   let samIn = true; // practice files are in, or nobody looked yet
@@ -26,6 +27,7 @@ export async function show(main, id, params) {
   async function search(tries = 0) {
     const text = q.value.trim(); const mine = ++turn; clearTimeout(timer);
     history.replaceState({}, '', text ? `/library?q=${encodeURIComponent(text)}` : '/library');
+    shelf.search(text).catch(oops);
     if (!text) return overview();
     const r = await api(`/api/library/search?q=${encodeURIComponent(text)}${kind.value ? `&kind=${kind.value}` : ''}`).catch((err) => { oops(err); return null; });
     if (!r || mine !== turn) return;
@@ -38,15 +40,16 @@ export async function show(main, id, params) {
       r.results.length ? h('div.rows', r.results.map((x) => h('button.item.hit', { onclick: () => open(x.id, text, again) }, h('span.grow', h('strong', x.title), h('span.snip', x.snippet.replace(/\s+/g, ' ')), h('small', [x.practice ? 'Practice' : '', kindName(x.kind), x.project, dayOf(x)].filter(Boolean).join(', ')))))) : empty('Nothing found', `Try other words, or ask ${agentName()}: it searches several ways at once.`, h('button', { onclick: () => go(`/chat?say=${encodeURIComponent(`Look in my library: ${text}`)}`) }, `Ask ${agentName()}`)),
       h('p.note', `${plural(r.results.length, 'result')} in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} seconds`}`));
   }
+  const whole = () => { shelf.draw().catch(oops); return overview(); };
   async function overview() {
     const [s, recent, facts, sam] = await Promise.all([api('/api/library'), api(`/api/library/recent${kind.value ? `?kind=${kind.value}` : ''}`), api('/api/facts'), api('/api/practice')]);
     samIn = sam.on; const chosen = kind.value; fill(kind, h('option', { value: '' }, 'Everything'), s.kinds.map((k) => h('option', { value: k.kind }, `${kindName(k.kind)} (${num(k.n)})`))); kind.value = s.kinds.some((k) => k.kind === chosen) ? chosen : '';
-    if (!s.sources && !facts.length) return fill(out, first ||= bringPanel({ after: overview, practice: !sam.on }));
+    if (!s.sources && !facts.length) return fill(out, first ||= bringPanel({ after: whole, practice: !sam.on }));
     fill(out, sam.on ? practiceBar(sam) : null, first, h('p.lead', `${plural(s.sources, 'thing')} saved, from ${date(s.oldest)}${date(s.oldest) === date(s.newest) ? '' : ` to ${date(s.newest)}`}.`), s.meaning.on && s.meaning.waiting > 50 ? h('p.note', h('i.dot.live'), `Getting ${num(s.meaning.waiting)} pieces ready for search by meaning. You can already search by words.`) : null,
       s.feeds.length ? h('section', h('h2', 'Feeds'), h('div.rows', s.feeds.map((f) => h('div.item', h(`i.dot.${f.quiet ? 'warn' : 'ok'}`), h('span.grow', h('strong', f.title), h('small', f.last_error || `Last heard from ${when(f.last_run_at) || 'never'}`)))))) : null,
       h('section', h('h2', 'True right now', h('button.ghost.round', { 'aria-label': 'Add a fact', onclick: () => fact(overview) }, icon('plus'))), facts.length ? h('div.rows', facts.slice(0, 12).map((f) => h('div.item', h('span.grow', h('strong', f.subject), h('small', f.statement)), h('small', day(f.as_of)), h('button.ghost.round', { 'aria-label': 'Remove', onclick: async () => { if (await confirmBox('Remove this fact?', `“${f.subject}: ${f.statement}” For nine days, System check can bring it back.`, 'Remove')) { await api(`/api/facts/${f.id}`, { method: 'DELETE' }).catch(oops); overview(); } } }, icon('x')))))
         : h('p.note', 'Did a price, a date or a decision change? Write down the new one here, and it comes before every older note. ', h('button.link', { onclick: () => fact(overview) }, 'Add the first one'))),
-      h('section', h('h2', 'Lately'), h('div.rows', recent.map((x) => h('button.item', { onclick: () => open(x.id, '', again) }, h('span.grow', h('strong', x.title || 'Untitled'), h('small', [x.practice ? 'Practice' : '', kindName(x.kind), x.project].filter(Boolean).join(', '))), h('small', dayOf(x)))))),
+      recent.length ? h('section', h('h2', kind.value ? kindName(kind.value) : 'Notes and documents'), h('div.rows', recent.map((x) => h('button.item', { onclick: () => open(x.id, '', again) }, h('span.grow', h('strong', x.title || 'Untitled'), h('small', [x.practice ? 'Practice' : '', kindName(x.kind), x.project].filter(Boolean).join(', '))), h('small', dayOf(x)))))) : null,
       s.imports.length ? h('details', h('summary', 'What you brought in'), h('div.rows', s.imports.map((i) => h('div.item', h(`i.dot.${i.replaced ? '' : i.status === 'failed' || i.odd || i.broken || i.absent?.length ? 'bad' : i.status !== 'done' || i.failed || i.guessed || i.first ? 'warn' : 'ok'}`), h('span.grow', h('strong', `${kindName(i.kind)}: ${i.label}`), h('small', [`${num(i.added)} new`, `${num(i.skipped + i.updated)} already here`, i.empty ? `${num(i.empty)} had nothing in them` : '', i.odd ? `${num(i.odd)} not understood` : '', i.broken ? `${plural(i.broken, 'file')} could not be read to the end` : '', i.absent?.length ? `${i.absent.map((n) => `“${n}”`).join(', ')} not here yet` : '', i.failed ? `${num(i.failed)} failed` : '', i.removed_secrets ? `${num(i.removed_secrets)} passwords and numbers taken out` : ''].filter(Boolean).join(', ')), ...(i.replaced ? [h('small', 'A newer file took its place.')] : i.problems.slice(0, 6).map((p) => h('small', p)))), h('small', when(i.created_at)), h('button.ghost', { onclick: () => takeOut(i) }, 'Take out'))))) : null);
   }
   /** The wrong file, or somebody else's. What it added goes, and dropping it again brings it back. */
@@ -58,7 +61,7 @@ export async function show(main, id, params) {
     const title = h('input', { maxlength: 200 }); const text = h('textarea', { rows: 9 });
     const shut = dialog('Write a note', h('form', { onsubmit: (e) => { e.preventDefault(); api('/api/library/note', { body: { title: title.value, text: text.value } }).then(() => { shut(); toast('Saved'); overview(); }).catch(oops); } }, field('Title', title), field('Note', text), h('div.row.end', h('button.primary', 'Save'))));
   }
-  function bring() { dialog('Bring things in', bringPanel({ after: overview, practice: !samIn }), { wide: true }); }
+  function bring() { dialog('Bring things in', bringPanel({ after: whole, practice: !samIn }), { wide: true }); }
 
   /** While Sam's files are in, this stays on top. One press and they are gone. */
   function practiceBar(sam) {
@@ -79,7 +82,7 @@ export async function show(main, id, params) {
   q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => search().catch(oops), 280); });
   kind.addEventListener('change', () => search().catch(oops));
   drop.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files') && !document.querySelector('.veil')) { e.preventDefault(); bring(); } });
-  await (q.value ? search() : overview());
+  await (q.value ? search() : whole());
   if (matchMedia('(hover: hover)').matches) q.focus();
   const off = onLive((ev) => { if (ev.type === 'back' && !q.value) overview().catch(() => {}); if (ev.type === 'audit' && ev.step === 'memory') proof.show(ev); });
 

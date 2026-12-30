@@ -15,7 +15,8 @@ const ROWS = {
   chat: `SELECT t, r FROM (SELECT 1 AS n, 'conversations' AS t, to_jsonb(c) AS r FROM conversations c WHERE user_id = $1 AND id = $2
     UNION ALL SELECT 2, 'messages', to_jsonb(m) FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.user_id = $1 AND c.id = $2
     UNION ALL SELECT 3, 'approvals', to_jsonb(a) FROM approvals a JOIN messages m ON m.id = a.message_id JOIN conversations c ON c.id = m.conversation_id WHERE c.user_id = $1 AND c.id = $2
-    UNION ALL SELECT 4, 'sources', to_jsonb(s) FROM sources s WHERE user_id = $1 AND kind = 'chat' AND external_id = $2::text AND deleted_at IS NULL) x ORDER BY n`,
+    UNION ALL SELECT 4, 'sources', to_jsonb(s) FROM sources s WHERE user_id = $1 AND kind = 'chat' AND external_id = $2::text AND deleted_at IS NULL
+    UNION ALL SELECT 5, 'shelf', to_jsonb(h) FROM shelf h WHERE user_id = $1 AND conversation_id = $2) x ORDER BY n`,
 };
 
 /** Call this before the thing goes. */

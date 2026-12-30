@@ -24,6 +24,7 @@ export function composer({ chat = null, placeholder, onsent, autofocus }) {
   const send = h('button.send', { type: 'button', 'aria-label': 'Send' }, icon('send'));
   let sending = false;
   let requestId = null;
+  let project = null; // a new chat about something from a project starts in that project
   const size = () => { box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight, 220)}px`; };
   const ready = () => { send.disabled = sending || files.some((f) => !f.id) || !(box.value.trim() || files.some((f) => f.id)); };
   const drawChips = () => fill(chips, files.map((f) => h(`span.chip${f.failed ? '.bad' : ''}`, f.preview ? h('img', { src: f.preview, alt: '' }) : icon('page'), h('span', f.name), f.id || f.failed ? null : h('small', 'Uploading'), h('button', { 'aria-label': `Remove ${f.name}`, onclick: () => { files.splice(files.indexOf(f), 1); drawChips(); ready(); } }, icon('x')))));
@@ -44,7 +45,7 @@ export function composer({ chat = null, placeholder, onsent, autofocus }) {
     requestId ||= crypto.randomUUID();
     sending = true; ready(); box.readOnly = true;
     try {
-      const id = chat || (await api('/api/conversations', { body: {} })).id;
+      const id = chat || (await api('/api/conversations', { body: project ? { projectId: project } : {} })).id;
       const r = await api(`/api/conversations/${id}/messages`, { body: { text, files: ids, requestId } });
       requestId = null; box.value = ''; files.length = 0; drawChips(); keep.save(''); size();
       onsent?.(id, r);
@@ -65,7 +66,9 @@ export function composer({ chat = null, placeholder, onsent, autofocus }) {
   return Object.assign(el, { disconnect, reuse: async (text) => {
     if (box.value && box.value !== text && !await confirmBox('Replace your draft?', 'The text in the message box will be replaced.', 'Replace')) return;
     el.write(text);
-  }, write: (t) => { requestId = null; box.value = t; size(); ready(); box.focus(); keep.save(t); }, attach });
+  }, write: (t) => { requestId = null; box.value = t; size(); ready(); box.focus(); keep.save(t); }, attach,
+    /** A file the app has already. */
+    give: (f, inProject) => { files.push({ id: f.file, name: f.name, mime: f.mime, size: f.size, preview: /^image\//.test(f.mime) ? `/files/${f.file}` : null }); project = inProject || null; requestId = null; drawChips(); ready(); }, into: (id) => { project = id || null; } });
 }
 
 /** An OK request. Also shown on Home. */
@@ -250,7 +253,11 @@ function newChat(main, params) {
     search?.focus(); search?.scrollIntoView({ block: 'center' });
   }, 0);
   if (params.get('archived')) archive();
-  if (params.get('say')) write.write(params.get('say'));
+  const say = params.get('say') || '';
+  if (params.get('with')) api(`/api/shelf/${encodeURIComponent(params.get('with'))}`).then((x) => {
+    history.replaceState({}, '', '/chat');
+    if (x.url) { write.into(x.project_id); write.write(`${x.title}: ${x.url}\n\n${say}`); } else { write.give(x, x.project_id); write.write(say); }
+  }).catch(oops); else if (say) write.write(say);
   return { leave: () => { off(); write.disconnect?.(); } };
 }
 
@@ -261,7 +268,7 @@ async function archive() {
     const list = await api('/api/conversations?archived=1');
     fill(rows, list.length ? list.map((c) => h('div.item', h('span.grow', c.title), h('small', when(c.archived_at)),
       h('button', { onclick: async () => { await api(`/api/conversations/${c.id}`, { method: 'PATCH', body: { archived: false } }).catch(oops); loadChats(); draw(); } }, 'Restore'),
-      h('button.bad', { onclick: async () => { if (await confirmBox('Delete this chat for good?', `“${c.title}” will be gone. This cannot be undone.`, 'Delete it', { danger: true })) { await api(`/api/conversations/${c.id}`, { method: 'DELETE' }).catch(oops); draw(); } } }, 'Delete'))) : h('p.note', 'Nothing archived.'));
+      h('button.bad', { onclick: async () => { if (await confirmBox('Delete this chat for good?', `“${c.title}” will be gone. This cannot be undone. Its files stay in your Library.`, 'Delete it', { danger: true })) { await api(`/api/conversations/${c.id}`, { method: 'DELETE' }).catch(oops); draw(); } } }, 'Delete'))) : h('p.note', 'Nothing archived.'));
   };
   await draw().catch(oops);
 

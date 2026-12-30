@@ -79,7 +79,7 @@ export async function removedLately(userId) {
   return { items: await withNewer(userId, items.sort((a, b) => new Date(b.removed) - new Date(a.removed)).slice(0, 500)), missing: away.size, copies: read };
 }
 
-const ORDER = ['conversations', 'messages', 'approvals', 'people', 'tasks', 'job_runs', 'facts', 'sources'];
+const ORDER = ['conversations', 'messages', 'approvals', 'people', 'tasks', 'job_runs', 'facts', 'sources', 'shelf'];
 /** Brings back what the owner ticked, from the copy it is in: the whole thing, with its own day. */
 export async function bringBack(userId, items) {
   const away = await takenAway(userId); const picks = new Map();
@@ -94,7 +94,7 @@ export async function bringBack(userId, items) {
         if (t === 'conversations' && hit) talks.add(r.id);
         if (t === 'messages' && talks.has(r.conversation_id)) words.add(r.id);
         if (t === 'facts' && r.replaced_by && keys.has(`fact:${r.replaced_by}`)) older.push([r.id, r.replaced_by]);
-        const wanted = hit || (t === 'messages' && words.has(r.id)) || (t === 'approvals' && words.has(r.message_id)) || (t === 'sources' && r.kind === 'chat' && !r.deleted_at && keys.has(`chat:${r.external_id}`));
+        const wanted = hit || (t === 'messages' && words.has(r.id)) || (t === 'approvals' && words.has(r.message_id)) || (t === 'shelf' && talks.has(r.conversation_id)) || (t === 'sources' && r.kind === 'chat' && !r.deleted_at && keys.has(`chat:${r.external_id}`));
         if (wanted) later.push({ t, r }); // a copy lists chats before their messages, and what is ticked is small
         if (hit && !(t === 'sources' && r.kind === 'fact')) back++;
       }

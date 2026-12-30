@@ -218,7 +218,7 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
   t.leaks = async () => {
     ours ||= new Set([1, 2, 3].flatMap((n) => row(words(readdirSync(new URL('../server', import.meta.url), { recursive: true }).filter((f) => /\.js$/.test(f)).map((f) => readFileSync(new URL(`../server/${f}`, import.meta.url), 'utf8')).join('\n')), n)));
     const mine = new Set(); const add = (s) => { const w = words(s); for (const x of w.length < 3 ? [w.join(' ')] : row(w, 3)) mine.add(x); };
-    for (const table of ['users', 'projects', 'conversations', 'messages', 'job_runs', 'dashboard_cards', 'files', 'tasks', 'people', 'facts', 'app_requests', 'set_aside', 'sources']) for (const r of await t.sql(`SELECT to_jsonb(x) - 'password_hash' AS r FROM ${table} x LIMIT 400`)) texts(r.r).forEach(add);
+    for (const table of ['users', 'projects', 'conversations', 'messages', 'job_runs', 'dashboard_cards', 'files', 'shelf', 'tasks', 'people', 'facts', 'app_requests', 'set_aside', 'sources']) for (const r of await t.sql(`SELECT to_jsonb(x) - 'password_hash' AS r FROM ${table} x LIMIT 400`)) texts(r.r).forEach(add);
     for (const r of await t.sql(`SELECT label, missing FROM imports`)) texts(r).forEach(add); for (const r of await t.sql(`SELECT data FROM kv WHERE key = 'plan'`)) texts(r).forEach(add); for (const r of await t.sql(`SELECT data FROM kv WHERE key = 'audits'`)) Object.values(r.data || {}).forEach((a) => add(a?.signed?.saw));
     texts([Object.keys(t.skills), t.skills, t.jobs.map((j) => [j.name, j.prompt]), t.box, t.told]).forEach(add);
     const said = words(await (await fetch(`${t.base}/api/audit/report`, { headers: { cookie: t.api.cookie() } })).text());

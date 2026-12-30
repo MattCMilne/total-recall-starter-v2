@@ -34,7 +34,7 @@ const GONE = {
   // A fact goes with the ones it replaced during practice. The one from before practice, if there was one, counts again.
   fact: async (userId, id, since) => { for (const f of await many(`WITH RECURSIVE c AS (SELECT id, 0 AS n FROM facts WHERE user_id = $1 AND id = $2 UNION ALL SELECT f.id, c.n + 1 FROM facts f JOIN c ON f.replaced_by = c.id WHERE f.created_at >= $3) SELECT id FROM c ORDER BY n`, [userId, id, since])) await removeFact(userId, f.id, { trace: false }); },
   note: byId('sources'), person: byId('people'), task: byId('tasks'), run: byId('job_runs'),
-  chat: async (userId, id) => { await q(`DELETE FROM sources WHERE user_id = $1 AND kind = 'chat' AND external_id = $2`, [userId, id]); await byId('conversations')(userId, id); },
+  chat: async (userId, id) => { await q(`DELETE FROM sources WHERE user_id = $1 AND kind = 'chat' AND external_id = $2`, [userId, id]); await q('DELETE FROM shelf WHERE user_id = $1 AND conversation_id = $2', [userId, id]); await byId('conversations')(userId, id); },
   phone: removeSource, // it still lives on the phone, so it leaves a mark that keeps it out
 };
 

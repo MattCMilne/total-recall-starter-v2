@@ -43,7 +43,7 @@ test('exact color codes in Settings, and a wrong one changes nothing', { ...opts
   const code = (name) => s.all('input').find((x) => x.getAttribute('aria-label') === `${name} code`); const type = (name, v) => { const i = code(name); i.value = v; i.fire('change'); };
   type('Main color', 'c8201c'); await s.until(() => code('Main color').value === '#C8201C', 'the main color'); type('Second color', '#19f'); await s.until(() => code('Second color').value === '#1199FF', 'the second color');
   type('Background', 'navy'); assert.equal(code('Background').value, ''); let b = await brandOf(t); assert.deepEqual([b.accent, b.second, b.ground], ['#C8201C', '#1199FF', '']);
-  type('Second color', ''); await s.until(() => code('Second color').value === '', 'empty again'); b = await brandOf(t); assert.equal(b.second, '');
+  type('Second color', ''); for (let i = 0; i < 50 && (b = await brandOf(t)).second; i++) await new Promise((r) => setTimeout(r, 60)); assert.equal(b.second, ''); assert.equal(code('Second color').value, '');
 });
 
 test('a new chat greets you by the time of day', { ...opts, skip: opts.skip || (!canShow && 'this Node is too old') }, async () => {

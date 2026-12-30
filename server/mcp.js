@@ -1,5 +1,7 @@
 // The door your AIs use to reach your memory: your agent, and any other AI you connect (Claude, ChatGPT, Codex ...).
 // It speaks MCP over plain HTTP. Few tools, short descriptions: every word here is reread before every answer.
+import { shelveLink } from './shelf.js';
+import { findProject, openProject, addTask } from './projects.js';
 import { searchLibrary, openSource, libraryStats } from './library/search.js';
 import { saveNote, touchFeed } from './library/store.js';
 import { findPeople, savePerson } from './people.js';
@@ -11,7 +13,7 @@ import { okList } from './oks.js';
 import { computerOn, pressEnded } from './computer.js';
 import { saveRun } from './jobruns.js';
 import { createHash } from 'node:crypto';
-import { setKv } from './db.js';
+import { many, setKv } from './db.js';
 import { publish } from './live.js';
 import { renameAgent } from './plan.js';
 import { jobs, saveJob, removeJob } from './schedule.js';
@@ -55,6 +57,22 @@ const TOOLS = [
       if (a.feed) await touchFeed(u.id, String(a.feed).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40), { title: a.feed, itemAt: a.date || new Date() });
       return { saved: true, id: r.id, already_there: !r.new, secrets_removed: r.removed, by: via };
     } },
+  { name: 'library_keep',
+    description: 'Put a link on the shelf in the owner’s library: a page, video or document you made or they want to keep. Files you hand over in a chat land there by themselves.',
+    inputSchema: { type: 'object', required: ['url', 'title'], properties: { url: str(''), title: str('What the owner would call it'), about: str('One short sentence'), project: str('Name or id of a project') } },
+    run: async (u, a) => { const p = a.project ? await findProject(u.id, a.project) : null; if (a.project && !p) return { error: 'No single project has that name.' }; return { saved: true, id: (await shelveLink(u.id, { url: a.url, title: a.title, about: a.about, project: p?.id, origin: 'agent' })).id }; } },
+  { name: 'project_open', readOnly: true,
+    description: 'One project of the owner: its goal, its to-do list, its files, and all its chats. Read a chat with library_open and its library_id. Without a name: the list of projects.',
+    inputSchema: { type: 'object', properties: { project: str('Name or id') } },
+    run: async (u, a) => {
+      if (!a.project) return { projects: await many('SELECT id, name, goal FROM projects WHERE user_id = $1 AND archived_at IS NULL ORDER BY updated_at DESC', [u.id]) };
+      const p = await findProject(u.id, a.project); if (!p) return { error: 'No single project has that name. Call it without a name for the list.' };
+      const { scan, user_id, shelf, ...rest } = await openProject(u.id, p.id); return { ...rest, files: shelf.items.map((x) => ({ title: x.title, kind: x.kind, link: x.url || `/files/${x.file}` })) };
+    } },
+  { name: 'project_task',
+    description: 'Put something to do on the list of a project. Always set due_on when a date was said.',
+    inputSchema: { type: 'object', required: ['project', 'title'], properties: { project: str('Name or id'), title: str(''), detail: str(''), due_on: str('YYYY-MM-DD') } },
+    run: async (u, a, via) => { const p = await findProject(u.id, a.project); if (!p) return { error: 'No single project has that name.' }; const t = await addTask(u.id, p.id, a, via); publish(u.id, { type: 'home' }); return t; } },
   { name: 'fact_save',
     description: 'Save one dated fact that is true now (a price, a decision, a date). Pass replaces when it changes an older fact.',
     inputSchema: { type: 'object', required: ['subject', 'statement'], properties: { subject: str('Who or what it is about'), statement: str(''), as_of: str('YYYY-MM-DD'), replaces: str('id of the fact it replaces') } },

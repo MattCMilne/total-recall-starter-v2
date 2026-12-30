@@ -12,6 +12,8 @@ import crypto from 'node:crypto';
 import { one, many, q, getKv } from './db.js';
 import { startRun, streamRunEvents, getRun, stopRun, answerApproval, answerQuestion, resolveUnknown, hermesConfigured } from './hermes.js';
 import { buildInput, collectAgentFiles } from './files.js';
+import { shelveFiles } from './shelf.js';
+import { projectNote } from './projects.js';
 import { publish } from './live.js';
 import { plainReason } from './plain.js';
 import { getSettings } from './settings.js';
@@ -88,6 +90,7 @@ export async function sendMessage(user, conversationId, { text, requestId, fileI
   try { built = await buildInput(user.id, text, fileIds, news.text); } catch (err) { return { status: err.status || 502, body: { error: err.message } }; }
 
   if (conv.hermes_session_id.startsWith('tr-meet-')) context ||= (await getKv(user.id, `meeting_${conv.id}`))?.note || ''; // the first meeting (meeting.js)
+  if (conv.project_id) context = [context, await projectNote(user.id, conv.project_id)].filter(Boolean).join(' ');
   const settings = await getSettings(user.id);
   let started;
   try {
@@ -111,6 +114,7 @@ export async function sendMessage(user, conversationId, { text, requestId, fileI
   const userMsg = await one(
     `INSERT INTO messages (conversation_id, role, content, status, attachments) VALUES ($1, 'user', $2, 'done', $3) RETURNING *`,
     [conv.id, text, JSON.stringify(built.attachments)]);
+  if (built.attachments.length) await shelveFiles(user.id, built.attachments.map((f) => f.id), { chat: conv.id }).catch((err) => console.error('[shelf]', err.message));
   const reply = await one(
     `INSERT INTO messages (conversation_id, role, content, status, run_id, source, created_at) VALUES ($1, 'assistant', '', $2, $3, $4, now() + interval '1 millisecond') RETURNING *`,
     [conv.id, busy ? 'queued' : 'running', runId, source]);
@@ -131,14 +135,15 @@ export async function setStatus(userId, chat, id, status, progress = null) {
 }
 
 async function finish(userId, chat, id, status, content, error) {
-  let text = content;
-  if (status === 'done' && text) text = (await collectAgentFiles(userId, text)).content;
+  let text = content; let made = [];
+  if (status === 'done' && text) ({ content: text, files: made } = await collectAgentFiles(userId, text));
   const row = await one(
     `UPDATE messages SET status = $2, content = COALESCE($3, content), error = $4, progress = NULL, updated_at = now(), finished_at = now()
      WHERE id = $1 AND status IN ('queued','running','waiting') RETURNING id, conversation_id, role, content, status, error, steps, attachments, source, created_at, finished_at`,
     [id, status, text, error || null]);
   drafts.delete(id);
   if (!row) return; // already settled
+  if (made.length) await shelveFiles(userId, made.map((f) => f.id), { chat, origin: 'agent' }).catch((err) => console.error('[shelf]', err.message));
   const late = await many(
     `UPDATE approvals SET decision = 'expired', decided_at = now() WHERE message_id = $1 AND decision IS NULL RETURNING id, message_id, summary, choices, decision`, [id]);
   for (const a of late) publish(userId, { type: 'approval', chat, approval: a });
