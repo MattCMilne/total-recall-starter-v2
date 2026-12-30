@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto';
 import { many, setKv } from './db.js';
 import { publish } from './live.js';
 import { renameAgent } from './plan.js';
+import { changeApp } from './change.js';
 import { jobs, saveJob, removeJob } from './schedule.js';
 import { zoneOf } from './settings.js';
 import { dayOf, inOwnTime } from './day.js';
@@ -105,6 +106,12 @@ const TOOLS = [
     description: 'Change your own name, after the owner clearly picked it.',
     inputSchema: { type: 'object', required: ['name'], properties: { name: str('') } },
     run: async (u, a, via) => { const r = await renameAgent(u.id, a.name, via); publish(u.id, { type: 'settings' }); publish(u.id, { type: 'setup' }); return r; } },
+  { name: 'app_change', onlyAgent: true,
+    description: 'Change the owner’s app itself when they ask: colors, name, light or dark, the menu, and pages of notes or links. It shows right away. Empty: how it is now. undo: one step back.',
+    inputSchema: { type: 'object', properties: { main_color: str('#1D9BF0'), second_color: str('Code, or empty to follow the main color'), background: str('Code, or empty. Only a hint of it shows'), theme: { type: 'string', enum: ['light', 'dark', 'system'] }, app_name: str(''), letters: str('1 to 3, shown when there is no logo'), time_zone: str(''),
+      menu: { type: 'array', description: 'Pages in the order they want. The ones you leave out keep their place after these', items: { type: 'object', required: ['page'], properties: { page: str('Its key or title'), title: str('New title'), hidden: { type: 'boolean' } } } }, opens_first: str('Key or title'),
+      page: { type: 'object', description: 'Add, change or remove one page of their own', required: ['title'], properties: { title: str(''), text: str('Markdown'), link: str('https://'), remove: { type: 'boolean' } } }, undo: { type: 'boolean' } } },
+    run: (u, a, via) => changeApp(u.id, a, via) },
   { name: 'jobs_list', readOnly: true, onlyAgent: true,
     description: 'Your scheduled jobs and reminders: when each runs next and how it went last time.',
     inputSchema: { type: 'object', properties: {} },

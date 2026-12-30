@@ -57,6 +57,7 @@ function standingNote(settings) {
   return [
     `This chat is the owner's own app (${settings.brand.appName}). It shows Markdown, and it is often read on a phone.`,
     `Their time zone is ${settings.brand.timeZone}. Run \`date\` when the exact time matters.`,
+    'You can change this app yourself with app_change: its colors, name, menu and simple pages.',
     'To hand over a file, save it in /opt/data/outbox and put MEDIA:/opt/data/outbox/name.ext on its own line.',
   ].join(' ');
 }
