@@ -1,5 +1,9 @@
 # Make it yours
 
+## Ask your agent
+
+Say it in a chat: “Make the buttons green”, “Add a page with my open quotes”, “This list should be sorted by date”. Colors, name, menu and simple pages change right away. For anything else it writes the code, shows you what changes, and waits for your OK. A version that doesn't start is taken out by itself, and Settings, **Changes to this app**, takes you back. It can't touch what guards your OK, your sign-in and your keys.
+
 ## Without touching code
 
 - **Name, logo, colors, time zone, the order of the menu:** Settings. Add your logo and the app takes its colors from it, or type the exact codes for your main color, second color and background. Without a logo, your letters stand in for it. It is on top of the menu, where you sign in, and on the icon.

@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { one, tx } from './db.js';
 
 /** What asks for your OK, signs you in, keeps your keys and starts the app. A version of your own can't replace these. */
-export const LOCKED = new Set(['start', 'versions', 'oks', 'auth', 'secrets', 'db', 'apps', 'jobsites', 'computer'].map((f) => `server/${f}.js`));
+export const LOCKED = new Set(['start', 'versions', 'oks', 'auth', 'secrets', 'db', 'apps', 'jobsites', 'computer', 'ownapp'].map((f) => `server/${f}.js`).concat('public/index.html', 'public/way-back.js'));
 export const mayChange = (path) => /^(server|public)\/[\w./-]+$/.test(path) && !path.split('/').some((x) => x === '' || x.startsWith('.')) && !LOCKED.has(path);
 export const sha = (data) => createHash('sha256').update(data).digest('hex');
 export const original = (root, path) => readFile(join(root, path)).catch((err) => { if (err.code === 'ENOENT') return null; throw err; });
@@ -19,8 +19,8 @@ export const stepBack = (v, state, note) => tx(async (t) => {
 });
 
 /** Puts the whole app together in a folder of its own: as it came, with your files on top. `files` is { path: { base, data } }, data in base64, or null for a file that goes. */
-export async function build(v, root) {
-  const dir = join(tmpdir(), `own-app-${v.id}`); await rm(dir, { recursive: true, force: true }); await mkdir(dir, { recursive: true });
+export async function build(v, root, name = 'own-app') {
+  const dir = join(tmpdir(), `${name}-${v.id}`); await rm(dir, { recursive: true, force: true }); await mkdir(dir, { recursive: true });
   for (const part of ['server', 'public', 'package.json']) await cp(join(root, part), join(dir, part), { recursive: true });
   for (const part of ['node_modules', 'models']) { const real = await realpath(join(root, part)).catch(() => null); if (real) await symlink(real, join(dir, part)); }
   for (const [path, f] of Object.entries(v.files)) {

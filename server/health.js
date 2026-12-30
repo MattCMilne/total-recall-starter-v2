@@ -1,5 +1,6 @@
 // The system check. It looks at the real thing every time, and says in plain words what to do.
 // Problems also show on Home, and your agent mentions them in the morning brief, so nothing breaks quietly.
+import { versionTrouble } from './ownapp.js';
 import { modelName } from './models.js';
 import { one, getKv } from './db.js';
 import { agentState } from './state.js';
@@ -57,6 +58,8 @@ export async function health(user, { fresh = false } = {}) {
 
   const sam = await one(`SELECT min(created_at) AS since FROM imports WHERE user_id = $1 AND practice > 0`, [user.id]);
   if (hours(sam?.since) > 24 && sam?.since) add('practice', 'Only your own things are in your library', 'warn', `Sam’s practice files are still in there. You put them in ${ago(sam.since)}.`, 'Open Library and press “Take it all out”.', '/library');
+  const own = await versionTrouble(user.id);
+  if (own) add('version', 'Your own version of the app runs', 'warn', `Version ${own.number}, “${own.title}”, was taken out by itself. ${own.note}`, own.state === 'outdated' ? 'Ask your agent: “An update took out my last change to the app. Make it again.”' : 'Ask your agent: “My last change to the app didn’t work. Find out why and fix it.”', '/chat');
   if (room) { const w = roomWord(room); add('database', 'Your library has room', w.state, w.detail, w.fix); }
   const disk = s.status?.disk?.used_percent;
   if (typeof disk === 'number') add('disk', 'Your agent has room', disk >= 85 ? 'bad' : disk >= 70 ? 'warn' : 'ok', `Its own disk is ${Math.round(disk)}% full.`, disk >= 70 ? 'Ask your agent: “What is filling up your disk? Show me before you delete anything.” Or make the volume bigger on Railway.' : null);

@@ -1,6 +1,7 @@
 // Starts your app: your own version when there is one, and otherwise the app as it came.
 // A version of your own that doesn't start, or falls over in its first minutes, is taken out by itself, so a mistake never locks you out.
 import { spawn } from 'node:child_process';
+import { rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build, liveVersion, stepBack } from './versions.js';
 
@@ -20,7 +21,7 @@ async function pick() {
   }
 }
 function run(dir, v) {
-  child = spawn(process.execPath, ['server/index.js'], { cwd: dir, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { ...process.env, STARTED_BY: 'start', APP_VERSION: v ? String(v.number) : '' } });
+  child = spawn(process.execPath, ['server/index.js'], { cwd: dir, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { ...process.env, STARTED_BY: 'start', APP_ROOT: ROOT, APP_VERSION: v ? String(v.number) : '' } });
   return new Promise((gone) => { child.once('exit', (code) => gone({ code })); child.once('error', () => gone({ code: 1 })); });
 }
 async function answers(state, ms) {
@@ -39,6 +40,7 @@ for (;;) {
   if (v && !(await answers(state, 120_000)) && !closing) { if (!state.gone) child.kill('SIGKILL'); await gone; child = null; await out(v, 'failed', 'It did not start.'); continue; }
   const { code } = await gone; child = null;
   if (closing) process.exit(0);
+  if (v) await rm(dir, { recursive: true, force: true }).catch(() => {});
   if (code === AGAIN) continue;
   if (v && Date.now() - began < 5 * 60_000) { await out(v, 'failed', 'It stopped by itself within five minutes.'); continue; }
   process.exit(code ?? 1);

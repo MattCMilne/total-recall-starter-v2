@@ -258,5 +258,5 @@ HOW TO HELP
 
 6. WHEN THEY ARE DONE
   Tell them what works now, in three lines. Then DELETE /builder/pair, which switches your key off.
-  Want to change how the app itself looks or works? That is code: docs/CUSTOMIZE.md in the repository, on their own copy.
+  Want to change how the app itself looks or works? Their agent does that: they ask for it in a chat. What it can't change is in docs/CUSTOMIZE.md in the repository.
 `;

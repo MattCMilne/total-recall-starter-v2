@@ -189,7 +189,7 @@ CREATE INDEX IF NOT EXISTS shelf_recent ON shelf (user_id, removed_at, updated_a
 CREATE TABLE IF NOT EXISTS app_versions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  number integer GENERATED ALWAYS AS IDENTITY,
+  number integer NOT NULL,
   title text NOT NULL,
   files jsonb NOT NULL,
   state text NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'live', 'old', 'undone', 'failed', 'outdated', 'refused')),
