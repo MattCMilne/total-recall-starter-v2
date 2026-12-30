@@ -27,6 +27,7 @@ async function call(key, method, path, body, { raw = false } = {}) {
   const json = await res.json().catch(() => ({}));
   // A no with a reason is about the request. Only a no without one is about the key.
   const code = json?.code || null; const said = String(json?.message || json?.error || `AgentMail answered HTTP ${res.status}.`);
+  if (!res.ok && code) console.error('[email] AgentMail said no:', method, path.split('/').at(-1).replace(/.*(@|%40).*/, 'inbox'), code, /'([a-z_]+)' permission/.exec(json?.fix || '')?.[1] || ''); // which step and which permission, never the key
   if (!res.ok) throw Object.assign(new Error((!code || code === 'api_key_expired') && (res.status === 401 || res.status === 403) ? 'AgentMail does not know that key. Copy the whole key again, or make a new one there and paste that.'
     : code === 'missing_permission' || code === 'forbidden' ? 'That key works, but it is not allowed to do this. In AgentMail, open API Keys, make a new one without limits and paste that.'
       : code === 'limit_exceeded' ? `AgentMail says: ${said}. Delete an inbox you do not use there, or paste a key that belongs to the one you want.` : said.slice(0, 300)), { code, status: res.status < 500 ? 400 : 502 });
