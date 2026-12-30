@@ -2,7 +2,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { startApp, opts } from './kit.js';
+import { startApp, opts, inside } from './kit.js';
 
 let t; after(async () => { await t?.stop(); });
 const F = '/opt/data/tmp/my-app/'; const door = (name, args = {}) => t.tool(name, args, '/mcp/apps');
@@ -18,7 +18,7 @@ test('it gets the code, and what it hands in runs only after your OK', opts, asy
   t = await startApp({ admin: true, entry: 'server/start.js' }); await t.api.login();
   const code = await door('app_code'); assert.equal(code.folder, '/opt/data/tmp/my-app'); assert.ok(code.can_not_change.includes('server/oks.js')); assert.ok(t.files['/opt/data/tmp/my-app.tgz'], 'the code is on its disk');
   write({ 'public/hello-own.js': '// one' }); const r = await door('app_update', { title: 'Say hello', what: 'A greeting.', files: ['public/hello-own.js'] }); assert.equal(r.waits_for_ok, true, JSON.stringify(r)); assert.notEqual(await get('/hello-own.js'), '// one', 'nothing runs yet');
-  const [ask] = await waiting(); assert.match(ask.summary, /Say hello[\s\S]*A greeting\.[\s\S]*hello-own\.js \(new\)[\s\S]*can reach everything in it/); write({ 'public/hello-own.js': '// swapped after you read it' });
+  const [ask] = await waiting(); assert.match(ask.summary, /Say hello[\s\S]*A greeting\.[\s\S]*can reach everything in it[\s\S]*hello-own\.js \(new\)/); write({ 'public/hello-own.js': '// swapped after you read it' });
   assert.equal((await press()).state, 'done'); await until(async () => (await get('/hello-own.js')) === '// one', 'version one'); assert.equal((await t.api('GET', '/api/versions')).json.running, 1);
 });
 test('a second change keeps the first, no means no, and back is one press', opts, async () => {
@@ -36,4 +36,11 @@ test('one that falls over goes back by itself, and System check says so', opts, 
   write({ 'server/index.js': 'throw new Error("on purpose");' }); await door('app_update', { title: 'Falls over', what: 'z', files: ['server/index.js'] }); await press(); await until(async () => (await state()).includes('4 failed'), 'taken out'); await until(async () => (await get('/hello-own.js')) === '// one', 'the last good one');
   assert.match((await t.api('GET', '/api/health?fresh=1')).json.problems.find((p) => p.key === 'version')?.detail || '', /Falls over/);
   await t.api('POST', '/api/versions/back', { all: true }); await until(async () => (await t.api('GET', '/api/versions')).json.running === 0, 'as it came'); assert.equal((await fetch(`${t.base}/api/versions`)).status, 401);
+});
+test('the code that lands on its disk unpacks into exactly the app that runs', opts, async () => {
+  const said = inside(t, `const { tar } = await import('./server/ownapp.js'); const fs = await import('node:fs'); const os = await import('node:os'); const { execFileSync } = await import('node:child_process'); const { gzipSync } = await import('node:zlib');
+    const list = ['server', 'public'].flatMap((d) => fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => (e.parentPath || e.path) + '/' + e.name)); const dir = fs.mkdtempSync(os.tmpdir() + '/unpack-');
+    fs.writeFileSync(dir + '/a.tgz', gzipSync(tar(list.map((f) => [f, fs.readFileSync(f)])))); fs.mkdirSync(dir + '/x'); execFileSync('tar', ['xzf', dir + '/a.tgz', '-C', dir + '/x']);
+    const same = list.filter((f) => fs.readFileSync(dir + '/x/' + f).equals(fs.readFileSync(f))).length; fs.rmSync(dir, { recursive: true }); console.log(JSON.stringify([list.length, same]))`);
+  const [all, same] = JSON.parse(said.trim().split('\n').at(-1)); assert.ok(all > 100); assert.equal(same, all);
 });

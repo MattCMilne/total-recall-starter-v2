@@ -68,7 +68,7 @@ export async function show(main) {
     const r = await api('/api/versions'); versions.hidden = !r.versions.length; if (versions.hidden) return;
     const back = (all) => async () => { await api('/api/versions/back', { body: { all } }); toast('Going back. The app restarts, that takes a few seconds.', { ms: 9000 }); };
     fill(versions, h('h2', 'Changes to this app'), h('p', `What ${agentName()} built for you. Going back never touches what you saved.`), h('div.rows', r.versions.map((v) => h('div.item', h('span.grow', h('strong', v.title), h('small', [WORD[v.state], v.state === 'failed' ? v.note : ''].filter(Boolean).join('. '))), h('small', `Version ${v.number}`)))),
-      r.running ? h('div.row', doing('button', 'Go back one step', back(false), 'Going back…'), doing('button.ghost', 'Back to the app as it came', back(true), 'Going back…')) : null);
+      r.running ? h('div.row', r.versions.some((v) => v.state === 'old') ? doing('button', 'Undo the last change', back(false), 'Going back…') : null, doing('button', 'Undo everything, back to how it came', back(true), 'Going back…')) : null);
   };
   drawVersions().catch(oops);
   drawColors(); drawMenu();

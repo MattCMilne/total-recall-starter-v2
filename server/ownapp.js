@@ -28,9 +28,10 @@ async function filesIn(dir, at = '') {
   const out = []; for (const e of await readdir(join(dir, at), { withFileTypes: true })) { const p = at ? `${at}/${e.name}` : e.name; if (e.isDirectory()) out.push(...await filesIn(dir, p)); else if (e.isFile()) out.push(p); } return out;
 }
 /** A plain tar file, made by hand so it needs no program. */
-function tar(entries) {
+export function tar(entries) {
   const parts = [];
   for (const [name, data] of entries) {
+    if (Buffer.byteLength(name) > 100) throw new Error(`${name} has too long a name.`);
     const head = Buffer.alloc(512); head.write(name, 0, 100); head.write('0000644\0', 100); head.write('0000000\0', 108); head.write('0000000\0', 116); head.write(`${data.length.toString(8).padStart(11, '0')}\0`, 124); head.write(`${Math.floor(Date.now() / 1000).toString(8).padStart(11, '0')}\0`, 136);
     head.write('        ', 148); head.write('0', 156); head.write('ustar\0', 257); head.write('00', 263); head.write(`${head.reduce((a, b) => a + b, 0).toString(8).padStart(6, '0')}\0 `, 148);
     parts.push(head, data, Buffer.alloc((512 - (data.length % 512)) % 512));
@@ -48,7 +49,7 @@ export async function handOverCode(userId) {
   const lost = last?.state === 'outdated' ? last : null; // an update came in between: your agent puts its change on top of the new code
   if (lost) for (const [path, f] of Object.entries(lost.files)) if (f.data !== null) entries.push([`before-update/${path}`, Buffer.from(f.data, 'base64')]);
   await writeAgentFile(`${FOLDER}.tgz`, gzipSync(tar(entries)), 'application/gzip');
-  return { unpack: `rm -rf ${FOLDER} && mkdir -p ${FOLDER} && tar xzf ${FOLDER}.tgz -C ${FOLDER}`, folder: FOLDER, files: entries.length, can_not_change: [...LOCKED],
+  return { unpack: `mkdir -p ${FOLDER} && tar xzf ${FOLDER}.tgz -C ${FOLDER}`, folder: FOLDER, files: entries.length, can_not_change: [...LOCKED],
     ...(lost ? { an_update_took_out: `Version ${lost.number}, “${lost.title}”. Its files are in before-update/. Make that change again in the new files.` } : {}) };
 }
 
@@ -93,7 +94,7 @@ export async function handIn(userId, a, line = {}) {
     return t.one(`INSERT INTO app_versions (user_id, number, title, files) SELECT $1, COALESCE(max(number), 0) + 1, $2, $3 FROM app_versions WHERE user_id = $1 RETURNING id, number`, [userId, title, JSON.stringify(files)]);
   });
   const row = await askOwner(userId, { tool: NEW_VERSION, input: { version: v.id }, app: 'This app', title, from: a.chat || null,
-    summary: plain(`Change this app: ${title}\n\n${what}\n\nThe code that changes:\n${shown.join('\n')}\n\nThis code runs inside your app and can reach everything in it. Only say OK to a change you asked for.\n\nThe app restarts, which takes a few seconds. You can go back in Settings.`) });
+    summary: plain(`Change this app: ${title}\n\n${what}\n\nOnly say OK if you asked for this. New code runs inside your app and can reach everything in it.\n\nThe app restarts, which takes a few seconds. You can undo it in Settings, under “Changes to this app”.\n\nFor who wants to know, the files:\n${shown.join('\n')}`) });
   return howItEnded(userId, row, line);
 }
 
