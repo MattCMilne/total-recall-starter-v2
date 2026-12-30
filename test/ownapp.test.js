@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { startApp, opts, inside } from './kit.js';
 
 let t; after(async () => { await t?.stop(); });
-const F = '/opt/data/tmp/my-app/'; const door = (name, args = {}) => t.tool(name, args, '/mcp/apps');
+let F = ''; const door = (name, args = {}) => t.tool(name, args, '/mcp/apps');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const write = (files) => { for (const [p, s] of Object.entries(files)) t.disk[F + p] = Buffer.from(s); };
 const waiting = async () => (await t.api('GET', '/api/home')).json.oks;
@@ -16,7 +16,7 @@ const state = async () => (await t.sql('SELECT number, state FROM app_versions O
 
 test('it gets the code, and what it hands in runs only after your OK', opts, async () => {
   t = await startApp({ admin: true, entry: 'server/start.js' }); await t.api.login();
-  const code = await door('app_code'); assert.equal(code.folder, '/opt/data/tmp/my-app'); assert.ok(code.can_not_change.includes('server/oks.js')); assert.ok(t.files['/opt/data/tmp/my-app.tgz'], 'the code is on its disk');
+  const before = await door('app_code'); const code = await door('app_code'); assert.match(code.folder, /^\/opt\/data\/tmp\/my-app-\w+$/); assert.notEqual(code.folder, before.folder, 'nothing to clear first'); assert.doesNotMatch(code.unpack, /\brm\b/); assert.match(code.how, /file tools/); F = `${code.folder}/`; assert.ok(code.can_not_change.includes('server/oks.js')); assert.ok(t.files[`${code.folder}.tgz`], 'the code is on its disk');
   write({ 'public/hello-own.js': '// one' }); const r = await door('app_update', { title: 'Say hello', what: 'A greeting.', files: ['public/hello-own.js'] }); assert.equal(r.waits_for_ok, true, JSON.stringify(r)); assert.notEqual(await get('/hello-own.js'), '// one', 'nothing runs yet');
   const [ask] = await waiting(); assert.match(ask.summary, /Say hello[\s\S]*A greeting\.[\s\S]*can reach everything in it[\s\S]*hello-own\.js \(new\)/); write({ 'public/hello-own.js': '// swapped after you read it' });
   assert.equal((await press()).state, 'done'); await until(async () => (await get('/hello-own.js')) === '// one', 'version one'); assert.equal((await t.api('GET', '/api/versions')).json.running, 1);

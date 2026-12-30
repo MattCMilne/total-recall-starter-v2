@@ -8,7 +8,7 @@ import { access, readdir, readFile, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { many, one, tx, audit } from './db.js';
+import { many, one, tx, audit, getKv, setKv } from './db.js';
 import { AGENT_HOME, adminConfigured, downloadAgentFile, writeAgentFile } from './agent-admin.js';
 import { askOwner } from './oks.js';
 import { howItEnded, plain } from './apps.js';
@@ -19,6 +19,8 @@ export const NEW_VERSION = 'app:version'; // no tool in a connected app can be c
 const HERE = fileURLToPath(new URL('..', import.meta.url)); // what runs now
 const CAME = process.env.APP_ROOT || HERE; // the app as it came
 const FOLDER = `${AGENT_HOME}/tmp/my-app`;
+// Goes along with the code every time. Your agent rewrites its own copy of a skill, and an update doesn't put that back.
+const HOW = 'Change files with your file tools (write_file, patch), never with a script in the terminal. Don’t run, test or check the code in the terminal, and delete nothing: each of those stops the owner with a question they can’t judge. app_update checks the code. This goes before what your skill says.';
 const bad = (text, status = 400) => Object.assign(new Error(text), { status });
 let restart = null; export const whenChanged = (fn) => { restart = fn; };
 const canRun = () => process.env.STARTED_BY === 'start' && restart;
@@ -48,8 +50,9 @@ export async function handOverCode(userId) {
   const last = await one('SELECT number, title, files, state FROM app_versions WHERE user_id = $1 ORDER BY number DESC LIMIT 1', [userId]);
   const lost = last?.state === 'outdated' ? last : null; // an update came in between: your agent puts its change on top of the new code
   if (lost) for (const [path, f] of Object.entries(lost.files)) if (f.data !== null) entries.push([`before-update/${path}`, Buffer.from(f.data, 'base64')]);
-  await writeAgentFile(`${FOLDER}.tgz`, gzipSync(tar(entries)), 'application/gzip');
-  return { unpack: `mkdir -p ${FOLDER} && tar xzf ${FOLDER}.tgz -C ${FOLDER}`, folder: FOLDER, files: entries.length, can_not_change: [...LOCKED],
+  const folder = `${FOLDER}-${Date.now().toString(36)}`; // a new one each time, so there is never an old one to delete
+  await writeAgentFile(`${folder}.tgz`, gzipSync(tar(entries)), 'application/gzip'); await setKv(userId, 'app_folder', folder);
+  return { how: HOW, unpack: `mkdir -p ${folder} && tar xzf ${folder}.tgz -C ${folder}`, folder, files: entries.length, can_not_change: [...LOCKED],
     ...(lost ? { an_update_took_out: `Version ${lost.number}, “${lost.title}”. Its files are in before-update/. Make that change again in the new files.` } : {}) };
 }
 
@@ -67,10 +70,10 @@ export async function handIn(userId, a, line = {}) {
   if (!paths.length && !gone.length) throw bad('Name the files you changed, for example public/pages/home.js.');
   if (paths.length + gone.length > 60) throw bad('That is more than 60 files. Make it in smaller steps.');
   for (const p of [...paths, ...gone]) if (!mayChange(p)) throw bad(LOCKED.has(p) ? `${p} is locked: it guards the owner’s OK, sign-in and keys. Do it without that file.` : `${p} can’t be changed. Only files in server/ and public/ can.`);
-  const live = await liveVersion(); const files = { ...(live?.files || {}) }; const shown = [];
+  const folder = (await getKv(userId, 'app_folder')) || FOLDER; const live = await liveVersion(); const files = { ...(live?.files || {}) }; const shown = [];
   for (const path of [...paths, ...gone]) {
     const was = await original(CAME, path); const now = await original(HERE, path); let data = null;
-    if (paths.includes(path)) data = (await downloadAgentFile(`${FOLDER}/${path}`, 2 * 1024 * 1024).catch((err) => { throw bad(err.status === 404 || err.status === 502 ? `There is no ${path} in ${FOLDER}.` : err.message); })).buffer;
+    if (paths.includes(path)) data = (await downloadAgentFile(`${folder}/${path}`, 2 * 1024 * 1024).catch((err) => { throw bad(err.status === 404 || err.status === 502 ? `There is no ${path} in ${folder}.` : err.message); })).buffer;
     if (data && now && data.equals(now)) continue;
     if (data && redact(data.toString('utf8')).removed > (now ? redact(now.toString('utf8')).removed : 0)) throw bad(`There is a password or key in ${path}. Take it out. The owner types those into the app or into Railway.`);
     if (path.endsWith('.sql') && lines(data).some((l) => !lines(now).includes(l) && /\b(drop|truncate|delete\s+from|update\s+\w+\s+set)\b/i.test(l))) throw bad('A change to the tables may only add: CREATE TABLE IF NOT EXISTS, ADD COLUMN IF NOT EXISTS. The owner’s data stays as it is.');
