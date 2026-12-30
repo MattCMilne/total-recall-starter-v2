@@ -399,3 +399,6 @@ progress::-webkit-progress-value { background: var(--show); } progress::-moz-pro
 .leftover { display: grid; gap: 14px; margin-top: 16px; padding: 18px; border: 1px solid var(--rule); border-radius: 16px; background: var(--sheet); box-shadow: var(--lift); } .leftover p { margin: 0; } .leftover .item .grow > small { display: block; overflow-wrap: anywhere; }
 @media (min-width: 861px) { .filters { flex-wrap: wrap; } } .project section > div > button { margin-top: 12px; }
 @media (max-width: 480px) { .shelf { grid-template-columns: 1fr 1fr; gap: 10px; } }
+
+/* Two buttons and a title: on a phone the title gets its own line. */
+@media (max-width: 640px) { .item.mail-ready { flex-wrap: wrap; } .item.mail-ready > .grow { flex: 1 1 100%; } }

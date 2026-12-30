@@ -97,7 +97,7 @@ export async function show(main, _id, params) {
     async function make(more) {
       const r = await api('/api/email', { body: { key: key.value, name: name.value, ...more } }); shut();
       if (r.on) { toast(`${r.address} is ready`, { ms: 7000 }); return draw(); }
-      const close = dialog('You already have an address', h('div', h('p', `Which one should ${agentName()} use? Don’t pick one that somebody else’s agent uses.`),
+      const close = dialog(r.have.length > 1 ? 'You already have addresses' : 'You already have an address', h('div', h('p', `Which one should ${agentName()} use? Don’t pick one that somebody else’s agent uses.`),
         h('div.rows', r.have.map((a) => h('div.item', h('span.grow', h('strong', a)), doing('button', 'Use this one', async () => { await make({ inbox: a }); close(); }, 'Setting up…')))),
         h('div.row.end', doing('button', 'Make a new one', async () => { await make({ fresh: true }); close(); }, 'Creating…'))));
     }
@@ -107,7 +107,7 @@ export async function show(main, _id, params) {
     const from = e.from[0]; const mails = [['First email', 'Quick math', 'What is 5 + 2? Tell me how you got it.'], ['Second email', 'What can you do?', 'Name three things you could take off my plate this week.']];
     const q = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
     return h('section', h('h2', `Email ${agentName()}`), h('p', 'Both emails are written for you. Open each one and press Send. Check that it says From: ', h('strong', from), `, because ${agentName()} ignores every other address.`),
-      h('div.rows', mails.map(([title, subject, text]) => h('div.item', h('span.grow', h('strong', title), h('small', subject)),
+      h('div.rows', mails.map(([title, subject, text]) => h('div.item.mail-ready', h('span.grow', h('strong', title), h('small', subject)),
         h('a.button', { href: `https://mail.google.com/mail/?${q({ authuser: from, view: 'cm', fs: 1, to: e.address, su: subject, body: text })}`, target: '_blank', rel: 'noopener' }, 'Open in Gmail'),
         h('a.button', { href: `mailto:${e.address}?${q({ subject, body: text })}` }, 'Open in my mail app')))),
       h('div.copybox', h('code', e.address), h('button', { onclick: () => copy(e.address, 'Address copied') }, icon('copy'), 'Copy')),
