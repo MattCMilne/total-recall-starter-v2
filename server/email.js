@@ -25,7 +25,11 @@ async function call(key, method, path, body, { raw = false } = {}) {
   } catch { throw Object.assign(new Error('AgentMail could not be reached.'), { unknown: true, status: 502 }); }
   if (raw && res.ok) return res;
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(res.status === 401 || res.status === 403 ? 'AgentMail refused that key.' : String(json?.message || json?.error || `AgentMail answered HTTP ${res.status}.`).slice(0, 300)), { status: res.status < 500 ? 400 : 502 });
+  // A no with a reason is about the request. Only a no without one is about the key.
+  const code = json?.code || null; const said = String(json?.message || json?.error || `AgentMail answered HTTP ${res.status}.`);
+  if (!res.ok) throw Object.assign(new Error((!code || code === 'api_key_expired') && (res.status === 401 || res.status === 403) ? 'AgentMail does not know that key. Copy the whole key again, or make a new one there and paste that.'
+    : code === 'missing_permission' || code === 'forbidden' ? 'That key works, but it is not allowed to do this. In AgentMail, open API Keys, make a new one without limits and paste that.'
+      : code === 'limit_exceeded' ? `AgentMail says: ${said}. Delete an inbox you do not use there, or paste a key that belongs to the one you want.` : said.slice(0, 300)), { code, status: res.status < 500 ? 400 : 502 });
   return json;
 }
 
@@ -145,23 +149,28 @@ export function mountEmail(app) {
 export function mountEmailSettings(app, { publicUrl, wrap }) {
   app.get('/api/email', requireUser, wrap(async (req, res) => res.json(await emailStatus(req.user.id))));
   app.post('/api/email', requireUser, rateLimit({ windowMs: 60_000, max: 6 }), wrap(async (req, res) => {
-    const key = String(req.body?.key || '').trim();
+    // AgentMail's copy button can give the whole line, AGENTMAIL_API_KEY=am_..., so only the key is taken from it.
+    const pasted = String(req.body?.key || '').trim(); const key = pasted.match(/\bam_[A-Za-z0-9_-]+/)?.[0] || pasted;
     if (key.length < 12) return res.status(400).json({ error: 'Paste your AgentMail key.' });
     const url = publicUrl(req);
     if (!/^https:/.test(url) && !process.env.AGENTMAIL_API_URL) return res.status(409).json({ error: 'Email needs the app to be on its public https address.' });
     const s = await getSettings(req.user.id);
     const wish = String(req.body?.name || s.brand.agentName).toLowerCase().replace(/[^a-z0-9.-]+/g, '').slice(0, 30);
     const tag = crypto.createHash('sha256').update(url).digest('hex').slice(0, 10);
-    let inbox;
-    try { inbox = await call(key, 'POST', '/inboxes', { username: wish || undefined, display_name: s.brand.agentName, client_id: `total-recall-${tag}` }); } catch (err) {
-      if (err.status !== 400 || !wish || /refused/.test(err.message)) throw err;
-      inbox = await call(key, 'POST', '/inboxes', { username: `${wish}-${tag.slice(0, 4)}`, display_name: s.brand.agentName, client_id: `total-recall-${tag}` });
-    }
-    const inboxId = inbox.inbox_id;
-    const hook = await call(key, 'POST', '/webhooks', { url: `${url}/webhooks/email`, event_types: EVENTS, inbox_ids: [inboxId], client_id: `total-recall-${tag}` });
-    const secret = hook.secret || (await call(key, 'GET', `/webhooks/${encodeURIComponent(hook.webhook_id)}`)).secret;
+    // The key AgentMail shows a new account belongs to one inbox. It can't make another, so that inbox is the address.
+    const me = await call(key, 'GET', '/auth/me'); const mine = me.scope_type === 'inbox' ? me.inbox_id || me.scope_id : null;
+    const make = (username) => call(key, 'POST', '/inboxes', { username, display_name: s.brand.agentName, client_id: `total-recall-${tag}` });
+    const inbox = mine ? await call(key, 'GET', `/inboxes/${encodeURIComponent(mine)}`) : await make(wish || undefined).catch((err) => {
+      if (wish && err.code === 'already_exists') return call(key, 'GET', `/inboxes/${encodeURIComponent(`${wish}@agentmail.to`)}`); // yours already
+      if (wish && err.code === 'resource_taken') return make(`${wish}-${tag.slice(0, 4)}`); // somebody else's
+      throw err;
+    });
+    const inboxId = inbox.inbox_id; const hooks = mine ? `/inboxes/${encodeURIComponent(inboxId)}/webhooks` : '/webhooks';
+    const hookTag = crypto.createHash('sha256').update(`${url} ${inboxId}`).digest('hex').slice(0, 10);
+    const hook = await call(key, 'POST', hooks, { url: `${url}/webhooks/email`, event_types: EVENTS, ...(mine ? {} : { inbox_ids: [inboxId] }), client_id: `total-recall-${hookTag}` });
+    const secret = hook.secret || (await call(key, 'GET', `${hooks}/${encodeURIComponent(hook.webhook_id)}`)).secret;
     const from = [...new Set([req.user.email, ...(Array.isArray(req.body?.from) ? req.body.from : [])].map(addressOf).filter(Boolean))].slice(0, 5);
-    await saveLocked(req.user.id, 'email', { key, secret, inbox: inboxId, address: addressOf(inbox.email || inboxId), hook: hook.webhook_id, from }, ['key', 'secret']);
+    await saveLocked(req.user.id, 'email', { key, secret, inbox: inboxId, address: addressOf(inbox.email || inboxId), hook: hook.webhook_id, hooks, from }, ['key', 'secret']);
     await audit(req.user.id, 'email.on', inboxId);
     res.json(await emailStatus(req.user.id));
   }));
@@ -176,7 +185,7 @@ export function mountEmailSettings(app, { publicUrl, wrap }) {
   }));
   app.delete('/api/email', requireUser, wrap(async (req, res) => {
     const c = await readLocked(req.user.id, 'email');
-    if (c?.key && c.hook) await call(c.key, 'DELETE', `/webhooks/${encodeURIComponent(c.hook)}`).catch(() => {});
+    if (c?.key && c.hook) await call(c.key, 'DELETE', `${c.hooks || '/webhooks'}/${encodeURIComponent(c.hook)}`).catch(() => {});
     await q(`DELETE FROM kv WHERE user_id = $1 AND key IN ('email', 'email_others')`, [req.user.id]);
     await saveAudit(req.user.id, 'email', null);
     await audit(req.user.id, 'email.off');
