@@ -51,6 +51,7 @@ const PATHS = {
   gear: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>', back: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="m9 5 7 7-7 7"/>', down: '<path d="m5 9 7 7 7-7"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  money: '<circle cx="12" cy="12" r="8.5"/><path d="M14.9 9.4c-.5-1-1.6-1.5-2.9-1.5-1.700 0-2.900.8-2.900 2s1.200 1.700 2.900 2.100 3 .9 3 2.200-1.300 2-3 2c-1.400 0-2.500-.6-3-1.600M12 6.200v11.600"/>',
   pulse: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>', list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/>',
   out: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>', clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
   download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', upload: '<path d="M12 16V5M7 9l5-5 5 5M5 20h14"/>', spark: '<path d="M12 3v5M12 16v5M3 12h5M16 12h5"/>',

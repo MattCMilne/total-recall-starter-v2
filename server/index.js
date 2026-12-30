@@ -27,6 +27,7 @@ import { startImport, importBatch, finishImport, listImports, readDocument, impo
 import { listPeople, savePerson, archivePerson } from './people.js';
 import { listTasks, saveTask } from './tasks.js';
 import { listCards, removeCard } from './cards.js';
+import { boardNumbers, boardApps } from './board.js';
 import { handleMcp, handleApps } from './mcp.js';
 import { mountOauth } from './oauth.js';
 import { mountSetup, restart } from './setup.js';
@@ -378,7 +379,8 @@ app.post('/api/versions/back', requireUser, wrap(async (req, res) => res.json(aw
 // ---------- home ----------
 app.get('/api/home', requireUser, wrap(async (req, res) => {
   const uid = req.user.id;
-  const [cards, tasks, approvals, oks, stats, unread] = await Promise.all([
+  const [board, cards, tasks, approvals, oks, stats, unread] = await Promise.all([
+    boardNumbers(uid),
     listCards(uid),
     listTasks(uid, 'open'),
     many(`SELECT a.id, a.summary, a.choices, a.deadline_at, m.conversation_id AS chat, c.title FROM approvals a JOIN messages m ON m.id = a.message_id JOIN conversations c ON c.id = m.conversation_id
@@ -387,8 +389,9 @@ app.get('/api/home', requireUser, wrap(async (req, res) => {
     libraryStats(uid),
     one(`SELECT count(DISTINCT peer)::int AS n FROM sms_messages WHERE user_id = $1 AND direction = 'inbound' AND read_at IS NULL`, [uid]),
   ]);
-  res.json({ cards: cards.map((c) => ({ key: c.key, ...c.data, receivedAt: c.received_at })), tasks, approvals, oks, library: stats, textsWaiting: unread.n });
+  res.json({ board, cards: cards.map((c) => ({ key: c.key, ...c.data, receivedAt: c.received_at })), tasks, approvals, oks, library: stats, textsWaiting: unread.n });
 }));
+app.get('/api/home/apps', requireUser, wrap(async (req, res) => res.json(await boardApps(req.user.id))));
 app.delete('/api/home/cards/:key', requireUser, wrap(async (req, res) => { await removeCard(req.user.id, req.params.key); res.json({ ok: true }); }));
 
 app.get('/api/tasks', requireUser, wrap(async (req, res) => res.json(await listTasks(req.user.id, ['done', 'all'].includes(req.query.status) ? req.query.status : 'open'))));

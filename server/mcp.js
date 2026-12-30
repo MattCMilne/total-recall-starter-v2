@@ -96,7 +96,7 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { id: str('To update one'), title: str(''), detail: str(''), person: str(''), due_on: str('YYYY-MM-DD'), status: { type: 'string', enum: ['open', 'done', 'dropped'] }, proof: str('How you know it is done') } },
     run: async (u, a, via) => { const t = await saveTask(u.id, a, via); publish(u.id, { type: 'home' }); return t; } },
   { name: 'home_card',
-    description: 'Put a card on the owner’s home screen, or update it. Use key "brief" for the morning brief.',
+    description: 'Put a card on the owner’s home screen, or update it. Use key "brief" for the morning brief. The keys "calendar", "inbox" and "money" fill the empty spots there. Real numbers only.',
     inputSchema: { type: 'object', required: ['key', 'title'], properties: { key: str('a-z, 0-9, dashes'), title: str(''), value: str('One big number or word'), detail: str('A few sentences, Markdown'), items: strings, status: { type: 'string', enum: ['live', 'pending', 'error'] } } },
     run: async (u, a) => { const ok = await saveCard(u.id, a); publish(u.id, { type: 'home' }); return { saved: ok }; } },
   { name: 'system_check', readOnly: true, onlyAgent: true,
