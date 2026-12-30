@@ -37,6 +37,7 @@ import { letterIcon } from './letters.js';
 import { mountEmail, mountEmailSettings } from './email.js';
 import { startJobs, stopJobs, agentClock } from './jobs.js';
 import { throwAway } from './secondapp.js';
+import { NEW_VERSION, goLive, goBack, listVersions, whenChanged } from './ownapp.js';
 import { PRESS, computerState, control, afterStep, pressIt, letGo, screenLine } from './computer.js';
 
 const app = express();
@@ -367,8 +368,12 @@ app.get('/api/ok/:id', requireUser, wrap(async (req, res) => { const row = isUui
 app.post('/api/ok/:id', requireUser, wrap(async (req, res) => {
   if (!isUuid(req.params.id) || typeof req.body?.yes !== 'boolean') return res.status(400).json({ error: 'Say yes or no.' });
   if (!req.body.yes) await letGo(req.user.id, req.params.id);
-  try { res.json(await decide(req.user, req.params.id, req.body.yes, (tool, input) => (tool === JOB_SITES ? allowSites(req.user.id, input) : tool === PRESS ? pressIt(input) : runAppTool(req.user.id, tool, input)))); } catch (err) { if (!err.row) throw err; res.status(err.status).json({ error: err.message, ok: err.row }); }
+  try { res.json(await decide(req.user, req.params.id, req.body.yes, (tool, input) => (tool === JOB_SITES ? allowSites(req.user.id, input) : tool === PRESS ? pressIt(input) : tool === NEW_VERSION ? goLive(req.user.id, input) : runAppTool(req.user.id, tool, input)))); } catch (err) { if (!err.row) throw err; res.status(err.status).json({ error: err.message, ok: err.row }); }
 }));
+
+// ---------- versions of this app that your agent made ----------
+app.get('/api/versions', requireUser, wrap(async (req, res) => res.json(await listVersions(req.user.id))));
+app.post('/api/versions/back', requireUser, wrap(async (req, res) => res.json(await goBack(req.user.id, { all: req.body?.all === true }))));
 
 // ---------- home ----------
 app.get('/api/home', requireUser, wrap(async (req, res) => {
@@ -583,13 +588,14 @@ if (!SECOND) { startJobs(); throwAway().catch((err) => console.error('[second ap
 const server = app.listen({ port: PORT, ...(SECOND ? { host: '127.0.0.1' } : {}) }, () => { console.log(`Total Recall is running on port ${server.address().port}`); if (SECOND) process.send?.({ port: server.address().port }); });
 server.on('upgrade', screenLine);
 let closing = false;
-const shutdown = () => {
+const shutdown = (code = 0) => {
   if (closing) return;
   closing = true;
   stopJobs(); closeLive();
-  server.close(() => pool.end().finally(() => process.exit(0)));
-  setTimeout(() => process.exit(0), 8000).unref();
+  server.close(() => pool.end().finally(() => process.exit(code)));
+  setTimeout(() => process.exit(code), 8000).unref();
 };
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
-if (SECOND) process.on('disconnect', () => process.exit(0)); // yours is gone, so nobody needs this one any more
+process.on('SIGTERM', () => shutdown());
+process.on('SIGINT', () => shutdown());
+whenChanged(() => shutdown(75)); // start.js reads this as: come back in the other version
+if (SECOND || process.env.STARTED_BY === 'start') process.on('disconnect', () => process.exit(0)); // whatever started this one is gone, so nobody needs it any more

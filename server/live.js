@@ -3,7 +3,7 @@
 const tabs = new Map(); // userId -> Set<res>
 
 // Changes on every deploy, so an open app knows when it is out of date.
-export const BUILD = process.env.RAILWAY_DEPLOYMENT_ID || process.env.RENDER_GIT_COMMIT || process.env.APP_BUILD || String(Date.now());
+export const BUILD = (process.env.RAILWAY_DEPLOYMENT_ID || process.env.RENDER_GIT_COMMIT || process.env.APP_BUILD || String(Date.now())) + (process.env.APP_VERSION ? `-v${process.env.APP_VERSION}` : '');
 
 export function openLive(req, res) {
   const uid = req.user.id;

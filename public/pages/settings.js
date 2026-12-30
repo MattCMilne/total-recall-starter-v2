@@ -62,11 +62,21 @@ export async function show(main) {
     const a = h('input', { type: 'password', autocomplete: 'current-password' }); const b = h('input', { type: 'password', autocomplete: 'new-password', minlength: 10 });
     const shut = dialog('Change your password', h('form', { onsubmit: (e) => { e.preventDefault(); api('/api/password', { body: { current: a.value, next: b.value } }).then((r) => { shut(); toast(r.signedOut ? `Changed. ${r.signedOut === 1 ? 'One other device has' : `${r.signedOut} other devices have`} to sign in again.` : 'Changed', { ms: 6000 }); }).catch(oops); } }, field('Current password', a), field('New password', b, 'At least 10 characters. Every other phone and computer has to sign in again.'), h('div.row.end', h('button.primary', 'Change it'))));
   }
+  const versions = h('section', { hidden: true });
+  const WORD = { live: 'Running now', old: 'Worked before', undone: 'Taken out', failed: 'Didn’t work', outdated: 'Taken out by an update', waiting: 'Waits for your OK', refused: 'Not used' };
+  const drawVersions = async () => {
+    const r = await api('/api/versions'); versions.hidden = !r.versions.length; if (versions.hidden) return;
+    const back = (all) => async () => { await api('/api/versions/back', { body: { all } }); toast('Going back. The app restarts, that takes a few seconds.', { ms: 9000 }); };
+    fill(versions, h('h2', 'Changes to this app'), h('p', `What ${agentName()} built for you. Going back never touches what you saved.`), h('div.rows', r.versions.map((v) => h('div.item', h('span.grow', h('strong', v.title), h('small', [WORD[v.state], v.state === 'failed' ? v.note : ''].filter(Boolean).join('. '))), h('small', `Version ${v.number}`)))),
+      r.running ? h('div.row', r.versions.some((v) => v.state === 'old') ? doing('button', 'Undo the last change', back(false), 'Going back…') : null, doing('button', 'Undo everything, back to how it came', back(true), 'Going back…')) : null);
+  };
+  drawVersions().catch(oops);
   drawColors(); drawMenu();
   fill(main, h('div.wrap', h('h1', 'Settings'),
     h('section', h('h2', 'Look'), field('Name of your app', name), field('Its letters', h('div.row', tile, letters), 'One to three. They show wherever you have no logo.'), panel.el, h('div.field', h('span', 'No brand colors yet? Start with one of these'), swatches), field('Light or dark', theme), field('Text size', sizeSelect()), h('div.activity-setting', activitySetting()), field('Time zone', zone, 'Your mornings, your due dates, and what your agent calls today.')),
     h('section', h('h2', agentName(true)), h('p', 'Its name, voice and rules live in Setup.'), h('a.button', { href: '/setup/you' }, 'Change who it is')),
     h('section', h('h2', 'Menu', h('button', { onclick: () => change({}) }, icon('plus'), 'Add a page')), items),
+    versions,
     h('section', h('h2', 'You'), h('p', app.me.email), h('div.row', h('button', { onclick: password }, 'Change password'), doing('button', 'Sign out', signOut, 'Signing out…')))));
   return { settingsChanged() { Object.assign(s, structuredClone(app.settings)); theme.value = s.brand.theme; drawMenu(); } };
 }

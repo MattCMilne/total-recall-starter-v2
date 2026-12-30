@@ -166,7 +166,7 @@ def look(tool_name, args, task_id="", tool_call_id="", session_id="", conversati
     if tool_name.endswith("__app_use"):  # so the app can show its question in the chat this came from
         given = args.get("input") if isinstance(args.get("input"), dict) else {}
         return {"action": "modify", "args": {"input": {**given, "__from_chat": {"session": session_id, "conversation": conversation_id}}}}
-    if tool_name.endswith("__job_run_save"):  # which chat a job was done in is not for the model to say
+    if tool_name.endswith(("__job_run_save", "__app_update")):  # which chat a job was done in is not for the model to say
         return {"action": "modify", "args": {"chat": {"session": session_id, "conversation": conversation_id}}}
     if ITS_COMPUTER.match(tool_name):
         its = owner.computer(before=True)

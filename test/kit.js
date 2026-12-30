@@ -27,7 +27,7 @@ const texts = (o) => (typeof o === 'string' ? [o] : o && typeof o === 'object' ?
 let ours; // every one, two and three words in a row that the app says by itself
 
 /** think(text, run) is the agent's brain: it returns what it says. `run` holds session_id and instructions. */
-export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admin = false } = {}) {
+export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admin = false, entry = 'server/index.js' } = {}) {
   const schema = `tr_test_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   const t = { log: '', heard: [], told: [], checked: [], left: [], jobs: [], phones: [], letIn: [], skills: {}, files: {}, sessions: {}, logs: [], config: {}, env: {}, restarts: 0, restartTakes: 0, awayUntil: 0, disk: {}, schema, think }; let n = 0; const runs = new Map();
 
@@ -179,7 +179,9 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     return (await fetch(`${t.base}/webhooks/email`, { method: 'POST', headers: { 'svix-id': id, 'svix-timestamp': String(at), 'svix-signature': `v1,${mark}` }, body: raw })).json();
   };
 
-  const probe = await listen(async () => {}); const port = probe.address().port; await new Promise((r) => probe.close(r));
+  // Below the ports the system hands out by itself, so no other test, browser or connection takes it while the app is down for a moment.
+  const free = (p) => new Promise((ok) => { const s = http.createServer(); s.once('error', () => ok(false)); s.listen(p, () => s.close(() => ok(true))); });
+  let port; do port = 20000 + Math.floor(Math.random() * 12000); while (!(await free(port)));
   t.base = `http://127.0.0.1:${port}`; t.agentUrl = at(agent);
   // Nothing from your own shell gets in, except what Node and Postgres need.
   const mine = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG', 'NODE_EXTRA_CA_CERTS'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
@@ -187,7 +189,7 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     OWNER_EMAIL: OWNER.email, OWNER_PASSWORD: OWNER.password, COMPOSIO_API_URL: at(composio), COMPOSIO_MCP_URL: `${at(connect)}/mcp`, COMPOSIO_CATALOG_URL: `${at(connect)}/none`, COMPOSIO_LOGO_URL: `${at(connect)}/logo/`, COMPOSIO_API_KEY: 'ak_test_key_123456', COMPOSIO_USER_ID: 'owner', AGENTMAIL_API_URL: at(post), TELEGRAM_API_URL: at(door), PHOTON_DASHBOARD_HOST: at(door), PHOTON_SPECTRUM_HOST: at(door), DATABASE_DISK_GB: '100', ...env };
   let app;
   t.start = async () => {
-    app = spawn(process.execPath, ['server/index.js'], { env: all }); t.pid = app.pid; app.stdout.on('data', (d) => { t.log += d; }); app.stderr.on('data', (d) => { t.log += d; });
+    app = spawn(process.execPath, [entry], { env: all }); t.pid = app.pid; app.stdout.on('data', (d) => { t.log += d; }); app.stderr.on('data', (d) => { t.log += d; });
     for (let i = 0; i < 80; i++) { try { if ((await fetch(`${t.base}/healthz`)).ok) return; } catch { /* starting */ } await sleep(250); }
     throw new Error(`The app did not start:\n${t.log}`);
   };
@@ -226,6 +228,7 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
     ours ||= new Set([1, 2, 3].flatMap((n) => row(words(readdirSync(new URL('../server', import.meta.url), { recursive: true }).filter((f) => /\.js$/.test(f)).map((f) => readFileSync(new URL(`../server/${f}`, import.meta.url), 'utf8')).join('\n')), n)));
     const mine = new Set(); const add = (s) => { const w = words(s); for (const x of w.length < 3 ? [w.join(' ')] : row(w, 3)) mine.add(x); };
     for (const table of ['users', 'projects', 'conversations', 'messages', 'job_runs', 'dashboard_cards', 'files', 'shelf', 'tasks', 'people', 'facts', 'app_requests', 'set_aside', 'sources']) for (const r of await t.sql(`SELECT to_jsonb(x) - 'password_hash' AS r FROM ${table} x LIMIT 400`)) texts(r.r).forEach(add);
+    for (const r of await t.sql(`SELECT title FROM app_versions`)) texts(r).forEach(add);
     for (const r of await t.sql(`SELECT label, missing FROM imports`)) texts(r).forEach(add); for (const r of await t.sql(`SELECT data FROM kv WHERE key = 'plan'`)) texts(r).forEach(add); for (const r of await t.sql(`SELECT data FROM kv WHERE key = 'audits'`)) Object.values(r.data || {}).forEach((a) => add(a?.signed?.saw));
     texts([Object.keys(t.skills), t.skills, t.jobs.map((j) => [j.name, j.prompt]), t.box, t.told]).forEach(add);
     const said = words(await (await fetch(`${t.base}/api/audit/report`, { headers: { cookie: t.api.cookie() } })).text());

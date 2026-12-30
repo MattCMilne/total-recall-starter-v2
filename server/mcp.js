@@ -16,6 +16,8 @@ import { createHash } from 'node:crypto';
 import { many, setKv } from './db.js';
 import { publish } from './live.js';
 import { renameAgent } from './plan.js';
+import { changeApp } from './change.js';
+import { handOverCode, handIn, listVersions } from './ownapp.js';
 import { jobs, saveJob, removeJob } from './schedule.js';
 import { zoneOf } from './settings.js';
 import { dayOf, inOwnTime } from './day.js';
@@ -105,6 +107,12 @@ const TOOLS = [
     description: 'Change your own name, after the owner clearly picked it.',
     inputSchema: { type: 'object', required: ['name'], properties: { name: str('') } },
     run: async (u, a, via) => { const r = await renameAgent(u.id, a.name, via); publish(u.id, { type: 'settings' }); publish(u.id, { type: 'setup' }); return r; } },
+  { name: 'app_change', onlyAgent: true,
+    description: 'Change the owner’s app itself when they ask: colors, name, light or dark, the menu, and pages of notes or links. It shows right away. Empty: how it is now. undo: one step back.',
+    inputSchema: { type: 'object', properties: { main_color: str('#1D9BF0'), second_color: str('Code, or empty to follow the main color'), background: str('Code, or empty. Only a hint of it shows'), theme: { type: 'string', enum: ['light', 'dark', 'system'] }, app_name: str(''), letters: str('1 to 3, shown when there is no logo'), time_zone: str(''),
+      menu: { type: 'array', description: 'Pages in the order they want. The ones you leave out keep their place after these', items: { type: 'object', required: ['page'], properties: { page: str('Its key or title'), title: str('New title'), hidden: { type: 'boolean' } } } }, opens_first: str('Key or title'),
+      page: { type: 'object', description: 'Add, change or remove one page of their own', required: ['title'], properties: { title: str(''), text: str('Markdown'), link: str('https://'), remove: { type: 'boolean' } } }, undo: { type: 'boolean' } } },
+    run: (u, a, via) => changeApp(u.id, a, via) },
   { name: 'jobs_list', readOnly: true, onlyAgent: true,
     description: 'Your scheduled jobs and reminders: when each runs next and how it went last time.',
     inputSchema: { type: 'object', properties: {} },
@@ -133,6 +141,22 @@ const APP_TOOLS = [
     description: 'What you prepared that still waits for the owner’s OK, and how the last ones ended.',
     inputSchema: { type: 'object', properties: {} },
     run: async (u) => ({ requests: await okList(u.id) }) },
+];
+
+// The app it lives in. It gets the code, hands a change in, and you press OK (server/ownapp.js).
+const OWN_APP = [
+  { name: 'app_code',
+    description: 'Get the code of the owner’s app onto your disk, to add a feature or fix something. Use your skill change-my-app.',
+    inputSchema: { type: 'object', properties: {} },
+    run: (u) => handOverCode(u.id) },
+  { name: 'app_update',
+    description: 'Hand in your change to the app’s code. It is checked, shown to the owner and only runs after their OK, so don’t ask first yourself. undo: one version back.',
+    inputSchema: { type: 'object', properties: { title: str('Short, in the owner’s words'), what: str('What they will notice, in plain words'), files: { ...strings, description: 'Files you changed or added, like public/pages/home.js' }, removed: strings, undo: { type: 'boolean' }, chat: { type: 'object', description: 'Leave out' } } },
+    run: (u, a, _via, line) => handIn(u.id, a, line) },
+  { name: 'app_versions', readOnly: true,
+    description: 'Which version of the app runs, and how your changes ended.',
+    inputSchema: { type: 'object', properties: {} },
+    run: (u) => listVersions(u.id) },
 ];
 
 // Its own computer. Only there when your project has one.
@@ -193,7 +217,7 @@ async function answer(msg, req, { tools, list, line }) {
 }
 
 /** A fingerprint of what the agent can use here. It changes when an update adds or changes a tool. */
-export const toolsMark = () => createHash('sha256').update(JSON.stringify([toolList('my agent'), listed([...APP_TOOLS, ...computerTools()])])).digest('hex').slice(0, 16);
+export const toolsMark = () => createHash('sha256').update(JSON.stringify([toolList('my agent'), listed([...APP_TOOLS, ...OWN_APP, ...computerTools()])])).digest('hex').slice(0, 16);
 
 export async function handleMcp(req, res) {
   if (req.via === 'my agent') {
@@ -221,7 +245,7 @@ export async function handleApps(req, res, { link }) {
     }
     res.on('close', end);
   };
-  await respond(req, res, { tools: [...APP_TOOLS, ...computerTools()], list: async () => listed([...((await appsOn(req.user.id)) ? APP_TOOLS : []), ...computerTools()]), line: { link, hold }, stream, send });
+  await respond(req, res, { tools: [...APP_TOOLS, ...OWN_APP, ...computerTools()], list: async () => listed([...((await appsOn(req.user.id)) ? APP_TOOLS : []), ...OWN_APP, ...computerTools()]), line: { link, hold }, stream, send });
 }
 
 async function respond(req, res, kit) {
