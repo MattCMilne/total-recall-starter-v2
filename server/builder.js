@@ -240,7 +240,7 @@ HOW TO HELP
                {"owner":{"name","about"},"agent":{"name","voice","avoid":[],"swears":true},"rules":{"ask":[],"never":[],"alone":[]},
                 "firstJob":{"title","oneJob","steps":[],"done","never":[]},"northStar","examples":[{"them","agent"}]}
              GET, PUT /builder/agent/soul  /builder/agent/rules  {"content"}      the two files themselves, ${LIMITS.soul} characters each at most
-             PUT  /builder/look {"appName","agentName","accent":"#1D9BF0","logoText","timeZone"}
+             PUT  /builder/look {"appName","agentName","accent":"#1D9BF0","second":"#… or empty","ground":"#… or empty","logoText","timeZone"}
   Try it     POST /builder/ask {"text"}   /builder/brain/test   /builder/phone/test   /builder/restart
              Each ask is a new chat. To go on in the same one, send the "chat" from the last answer along.
   Knows      GET  /builder/people?who=    POST /builder/people {"people":[{"name","relationship","how_to_talk","facts":[],"emails":[],"phones":[]}]}

@@ -14,7 +14,7 @@ export const BUILT_IN_PAGES = [
 const RENAMED = { dashboard: 'home' }; // version 1 called it Dashboard
 
 export const DEFAULT_SETTINGS = {
-  brand: { appName: 'Total Recall', agentName: 'My agent', accent: '#1D9BF0', logoText: 'TR', theme: 'system', timeZone: process.env.TZ && process.env.TZ !== 'UTC' ? process.env.TZ : 'America/New_York' },
+  brand: { appName: 'Total Recall', agentName: 'My agent', accent: '#1D9BF0', second: '', ground: '', logo: '', logoColors: [], logoWide: false, logoPlate: 'light', logoText: 'TR', theme: 'system', timeZone: process.env.TZ && process.env.TZ !== 'UTC' ? process.env.TZ : 'America/New_York' },
   home: 'home',
   menu: BUILT_IN_PAGES.map((p) => ({ key: p.key, title: p.title, icon: p.icon, hidden: Boolean(p.hidden) })),
   customPages: [], // { key, title, icon, kind: 'note' | 'link', body?, url? }
@@ -72,6 +72,7 @@ export function sanitizeSettings(input, current) {
   if (b.agentName !== undefined) next.brand.agentName = clean(b.agentName, 40) || DEFAULT_SETTINGS.brand.agentName;
   if (b.logoText !== undefined) next.brand.logoText = [...clean(b.logoText, 12).toUpperCase().replace(/\s+/g, '')].slice(0, 3).join('') || initials(next.brand.appName);
   if (b.accent !== undefined && HEX.test(b.accent)) next.brand.accent = b.accent;
+  for (const part of ['second', 'ground']) if (b[part] === '' || HEX.test(b[part] ?? '')) next.brand[part] = b[part]; // empty follows the main color
   if (['light', 'dark', 'system'].includes(b.theme)) next.brand.theme = b.theme;
   if (b.timeZone !== undefined) { try { new Intl.DateTimeFormat('en-US', { timeZone: b.timeZone }); next.brand.timeZone = b.timeZone; } catch { /* keep the old one */ } }
   if (Array.isArray(input.customPages)) {

@@ -1,3 +1,4 @@
+import { logoTile } from './brand.js';
 import { readDevice, saveDevice } from './device.js';
 import { chatList } from './chat-list.js';
 import { visiblePages, pageMenu, itemRow, shortcuts } from './item-menu.js';
@@ -23,6 +24,7 @@ export function applyLook(brand) {
   useZone(brand.timeZone);
   const r = document.documentElement;
   r.style.setProperty('--accent', brand.accent);
+  for (const part of ['second', 'ground']) r.style.setProperty(`--${part}`, brand[part] || 'var(--accent)');
   const [R, G, B] = brand.accent.slice(1).match(/../g).map((x) => parseInt(x, 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   r.style.setProperty('--on-accent', 0.2126 * R + 0.7152 * G + 0.0722 * B > 0.36 ? '#0d1514' : '#ffffff'); // text on your color stays readable
   if (brand.theme === 'system') delete r.dataset.theme; else r.dataset.theme = brand.theme;
@@ -107,7 +109,7 @@ export function drawFrame() {
   const link = (m, cls = '', onclick) => h(`a${cls}`, { onclick, href: pathOf(m), 'aria-current': m.key === at ? 'page' : null }, icon(m.icon), h('span', m.title), m.key === 'home' && app.needs ? h('b.count', String(app.needs)) : null);
   const s = app.setup;
   // Your app's own name and letters: on top of the menu, and on a phone on top of Home.
-  const own = () => [h('span.tile', brand.logoText), h('strong', brand.appName)];
+  const own = () => [logoTile(brand), brand.logo && brand.logoWide ? null : h('strong', brand.appName)]; // a wide logo has the name in it already
   fill(frame.own, own()); frame.own.hidden = frame.active !== 'home'; frame.tools.draw();
   const pageRow = (m, close) => itemRow(link(m, close ? '.item' : '', close), m.title, (b) => pageMenu(b, m, close), m.starred);
   const navScroll = frame.side.querySelector('nav')?.scrollTop || 0;
@@ -234,7 +236,7 @@ async function login(next) {
       e.preventDefault(); button.disabled = true; note.textContent = '';
       try { await api('/api/login', { body: { email: email.value, password: pass.value } }); await start(); go(next && next.startsWith('/') && !next.startsWith('//') ? next : '/', { replace: true }); if (/^\/oauth\//.test(next || '')) location.href = next; } catch (err) { note.textContent = err.message; button.disabled = false; pass.select(); }
     },
-  }, h('span.tile.large', look.logoText || 'TR'), h('h1', look.appName), look.problem ? h('p.lead', look.problem) : [
+  }, logoTile(look, '.large'), h('h1', look.appName), look.problem ? h('p.lead', look.problem) : [
     h('label.field', h('span', 'Email'), email), h('label.field', h('span', 'Password'), pass), note, button,
     h('details', h('summary', 'Forgot your password?'), h('p', 'Open your project on Railway, click the app, then Variables. Change OWNER_PASSWORD and press Deploy. The new one works in about a minute.'))])));
   email.focus();

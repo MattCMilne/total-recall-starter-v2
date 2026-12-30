@@ -5,7 +5,8 @@ import { chatMenu, projectButton } from '../chat-menu.js';
 import { workSteps } from '../steps.js';
 // Talking to your agent.
 import { h, fill, icon, api, md, toast, oops, dialog, confirmBox, copy, when, doing } from '../ui.js';
-import { app, go, onLive, loadChats, agentName } from '../app.js';
+import { presence, app, go, onLive, loadChats, agentName } from '../app.js';
+import { greeting } from '../greeting.js';
 import { okSlip, inFull } from './ok.js';
 import { modelButton } from './model.js';
 
@@ -225,7 +226,8 @@ export async function show(main, id, params) {
 function newChat(main, params) {
   const list = chatList(true);
   const write = composer({ autofocus: true, onsent: (id) => { loadChats(); go(`/chat/${id}`); } });
-  const ideasBox = h('div.ideas');
+  const ideasBox = h('div.ideas'); const helloBox = h('div.hello'); const words = greeting();
+  const drawHello = () => { const w = words(); fill(helloBox, h('span.mark.large', { class: presence().cls }, h('i')), h('h1', w.hello), h('p.lead', w.ask)); };
   const drawIdeas = () => {
     const plan = app.setup?.plan;
     const ideas = [
@@ -239,9 +241,9 @@ function newChat(main, params) {
     const ready = capabilities(app.setup?.steps);
     fill(ideasBox, ready ? h('p.note', ready) : null, ideas.map(([label, text]) => h('button', { onclick: () => write.write(text) }, label)));
   };
-  fill(main, h('div.scroll', h('div.wrap.fresh', h('h1', 'What do you need?'), ideasBox, h('div.only-phone', h('h2', 'Chats'), list.input, list.rows), h('a.quiet', { href: '/chat?archived=1' }, 'Archived chats'))), h('div.dock', write));
-  list.refresh(); drawIdeas();
-  const off = onLive((ev) => { if (['chats-loaded', 'title'].includes(ev.type)) list.refresh(); if (ev.type === 'setup-loaded') drawIdeas(); });
+  fill(main, h('div.scroll', h('div.wrap.fresh', helloBox, ideasBox, h('div.only-phone', h('h2', 'Chats'), list.input, list.rows), h('a.quiet.only-phone', { href: '/chat?archived=1' }, 'Archived chats'))), h('div.dock', write));
+  list.refresh(); drawHello(); drawIdeas();
+  const off = onLive((ev) => { if (['chats-loaded', 'title'].includes(ev.type)) list.refresh(); if (ev.type === 'setup-loaded') { drawHello(); drawIdeas(); } });
   if (params.has('search')) setTimeout(() => {
     if (document.querySelector('.frame.collapsed')) document.querySelector('.divider-toggle')?.click();
     const search = matchMedia('(max-width: 860px)').matches ? list.input : document.querySelector('.side .chat-search');

@@ -6,12 +6,14 @@
 :root {
   color-scheme: light dark;
   --accent: #1D9BF0; --on-accent: #fff;
-  --desk: light-dark(#eef1f0, #131b1a);      /* behind everything */
-  --sheet: light-dark(#ffffff, #1a2422);     /* what you read and write on */
-  --well: light-dark(#e4e9e7, #223029);      /* pressed in: inputs, code, my own words */
-  --ink: light-dark(#17211f, #e9efec);
-  --soft-ink: light-dark(#566360, #9fb0aa);
-  --rule: light-dark(#d5dcd9, #2c3a36);
+  --second: var(--accent); --ground: var(--accent); /* the owner's other brand colors. Without them, the main one does it all */
+  --desk: light-dark(color-mix(in oklab, var(--ground) 4%, #f7f7f8), color-mix(in oklab, var(--ground) 5%, #0a0a0b));      /* behind everything */
+  --sheet: light-dark(#ffffff, color-mix(in oklab, var(--ground) 7%, #141416));     /* what you read and write on */
+  --well: light-dark(color-mix(in oklab, var(--ground) 8%, #eeeef0), color-mix(in oklab, var(--ground) 10%, #1e1e21));      /* pressed in: inputs, code, my own words */
+  --ink: light-dark(#17181a, #f3f4f5);
+  --soft-ink: light-dark(#5b6067, #a3a8af);
+  --rule: light-dark(color-mix(in oklab, var(--ground) 9%, #dcdde0), color-mix(in oklab, var(--ground) 13%, #2a2a2e));
+  --lift: 0 1px 2px light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.5)), 0 8px 22px -12px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.75));
   --ok: light-dark(#1f7a4d, #5fcf97); --warn: light-dark(#a86200, #f0b04a); --bad: light-dark(#b3261e, #ff8a80);
   --tint: color-mix(in oklab, var(--accent) 13%, var(--sheet));
   --link: light-dark(color-mix(in oklab, var(--accent) 72%, #000), color-mix(in oklab, var(--accent) 78%, #fff));
@@ -213,7 +215,7 @@ main.on-chat, main.on-texts, main.on-computer { display: flex; flex-direction: c
 .model-says { min-height: 4.6em; margin: 10px 0 6px; } .model-says p, .model-compare p { margin: 0; color: var(--soft-ink); font-size: 0.94rem; } .dialog .model-says p + p { margin-top: 6px; }
 .model-compare, .model-compare section { display: grid; gap: 12px; } .model-compare section + section { padding-top: 14px; border-top: 1px solid var(--rule); } .model-compare h3 { font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--link); } .model-compare h3 + p { margin-top: -8px; } .model-compare section:last-child { padding-bottom: 8px; } .models details + p { margin-top: 12px; }
 /* ---------- things on top ---------- */
-.veil { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 18px; background: rgb(10 18 16 / 0.5); overflow-y: auto; }
+.veil { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 18px; background: rgb(8 8 10 / 0.55); overflow-y: auto; }
 .dialog { width: min(520px, 100%); padding: 20px 24px 24px; border-radius: 18px; background: var(--sheet); box-shadow: 0 24px 60px rgb(0 0 0 / 0.28); } .dialog.wide { width: min(760px, 100%); } .dialog-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; } .dialog-head h2 { font-size: 1.28rem; } .dialog-head .round { margin-right: -10px; } .dialog p + *, .dialog .how + * { margin-top: 12px; } .dialog .rows { max-height: 46vh; overflow-y: auto; }
 .dialog input:not([type='checkbox'], [type='color']), .dialog textarea, .dialog select { background-color: light-dark(#fff, var(--desk)); }
 .menu { position: fixed; z-index: 60; min-width: 214px; padding: 6px; border-radius: 14px; background: var(--sheet); border: 1px solid var(--rule); box-shadow: 0 12px 36px rgb(0 0 0 / 0.2); } .menu button { width: 100%; justify-content: flex-start; border: 0; background: none; font-weight: 500; gap: 12px; } @media (hover: hover) { .menu button:hover { background: var(--well); } }
@@ -238,7 +240,7 @@ main.on-chat, main.on-texts, main.on-computer { display: flex; flex-direction: c
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 
 /* ---------- its computer ---------- */
-.monitor { flex: 1; min-height: 0; overflow: hidden; background: #101615; touch-action: none; } .monitor .note { padding: 48px 24px; text-align: center; color: #b9c4c0; }
+.monitor { flex: 1; min-height: 0; overflow: hidden; background: #0c0c0e; touch-action: none; } .monitor .note { padding: 48px 24px; text-align: center; color: #b9c4c0; }
 .keys:empty { display: none; } .keys { padding-top: 12px; display: grid; gap: 8px; border-top: 1px solid var(--rule); } .keys form { display: flex; gap: 8px; } .keys input { flex: 1; min-width: 0; }
 @media (max-width: 860px) { main.on-computer:has(.keys form) + .tabs { display: none; } .keys form { flex-wrap: wrap; } .keys input { flex-basis: 100%; } .keys button { flex: 1; } }
 
@@ -353,3 +355,31 @@ body { font-size: 1rem; }
 .topbar .tools { display: flex; margin-left: auto; } .topbar .tools button { color: var(--ink); } .aa { font-size: 1.05rem; letter-spacing: -.02em; }
 .size-box { width: 240px; padding: 12px 14px; gap: 10px; } .size-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .size-line output { font-weight: 600; }
 .size-box .round { width: 44px; min-height: 44px; padding: 0; justify-content: center; border: 1px solid var(--rule); border-radius: 10px; font-size: 1.3rem; } .size-box .link { width: auto; min-height: 32px; padding: 0 4px; text-decoration: none; }
+
+/* ---------- depth: the brand color shows where the owner looks first, everything else stays calm ---------- */
+.tile:not(.logo), .primary, .send:not(:disabled) { background-image: linear-gradient(150deg, color-mix(in oklab, var(--accent) 93%, #fff), var(--accent) 60%); }
+.mark { box-shadow: 0 0 22px -6px var(--accent); } .mark i { background: var(--second); } .mark.off { box-shadow: none; }
+.card, .result, .choice, .app-card, .audit:not(:empty), .composer { box-shadow: var(--lift); }
+.side { background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 5%, var(--desk)), var(--desk) 240px); }
+main.on-chat:has(.fresh) { background: radial-gradient(70% 62% at 50% 62%, color-mix(in oklab, var(--accent) 17%, var(--sheet)), var(--sheet) 78%); }
+.frame:has(main.on-chat .fresh) .topbar { background: var(--sheet); border-color: transparent; }
+.ideas button { background: color-mix(in oklab, var(--accent) 9%, var(--sheet)); border-color: color-mix(in oklab, var(--accent) 26%, var(--rule)); }
+@media (hover: hover) { .ideas button:hover { border-color: var(--show); } }
+.side a[aria-current='page'] { background: color-mix(in oklab, var(--accent) 13%, var(--sheet)); box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 28%, var(--rule)); } .side a[aria-current='page'] > .icon { color: var(--show); }
+.send:disabled { background: color-mix(in oklab, var(--accent) 22%, var(--well)); border-color: transparent; }
+@media (min-width: 861px) { .wrap.fresh { max-width: 812px; padding-inline: 26px; justify-content: center; } }
+.fresh .hello { display: grid; gap: 8px; justify-items: start; } .fresh .hello .mark { margin-bottom: 10px; }
+
+/* ---------- your brand ---------- */
+.brand-panel { display: grid; gap: 16px; margin-bottom: 20px; } .brand-panel .field { margin: 0; } .logo-box { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.brand-colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; } .brand-color { display: grid; gap: 2px; align-content: start; } .color-line { display: flex; gap: 8px; margin-top: 6px; }
+.color-line input[type='color'] { flex: none; width: 46px; height: 44px; padding: 3px; border: 1px solid var(--rule); border-radius: 10px; background: var(--sheet); cursor: pointer; } .color-line input:not([type='color']) { min-width: 0; text-transform: uppercase; } .color-line input::placeholder { text-transform: none; }
+.tile.logo { padding: 3px; background: #fff; overflow: hidden; } .tile.logo.on-dark { background: #0a0a0b; } .tile.logo img { display: block; height: 100%; width: 100%; min-height: 0; object-fit: contain; }
+.tile.logo:not(.wide) { width: 34px; height: 34px; } .tile.logo.wide { width: 150px; height: 38px; } .tile.logo.big:not(.wide) { width: 54px; height: 54px; } .tile.logo.large:not(.wide) { width: 84px; height: 84px; } .tile.logo.large.wide { width: 220px; height: 64px; }
+/* A very dark or very light brand color still has to show against the page. */
+:root { --show: var(--accent); }
+@supports (color: oklch(from red l c h)) { :root { --show: light-dark(oklch(from var(--accent) min(l, 0.66) c h), oklch(from var(--accent) max(l, 0.62) c h)); --link: light-dark(oklch(from var(--accent) min(l, 0.5) c h), oklch(from var(--accent) max(l, 0.76) c h)); } }
+.mark { border-color: var(--show); } .dot.live, .count:not(.amber) { background: var(--show); } .icon.on { fill: var(--show); stroke: var(--show); } :focus-visible { outline-color: var(--show); } .composer:focus-within { border-color: var(--show); }
+progress::-webkit-progress-value { background: var(--show); } progress::-moz-progress-bar { background: var(--show); } .primary, .send:not(:disabled) { border-color: color-mix(in oklab, var(--show) 60%, var(--accent)); }
+
+.tile.big { min-height: 0; } .tile.logo { box-shadow: inset 0 0 0 1px var(--rule); }

@@ -1,3 +1,4 @@
+import { brandPanel } from '../brand.js';
 import { sizeSelect } from '../text-size.js';
 import { visiblePages } from '../item-menu.js';
 import { activitySetting } from '../activity.js';
@@ -8,11 +9,11 @@ import { app, applyLook, drawFrame, signOut, agentName } from '../app.js';
 const COLORS = ['#1D9BF0', '#0E8A6A', '#5B5BD6', '#C2410C', '#B4256B', '#8A6D00', '#334155'];
 export async function show(main) {
   const s = structuredClone(app.settings);
-  const save = async (part, quiet) => { const r = await api('/api/settings', { method: 'PUT', body: part }); app.settings = r.settings; Object.assign(s, structuredClone(r.settings)); applyLook(s.brand); drawFrame(); drawMenu(); if (!quiet) toast('Saved'); }; // the rows hold on to the menu they were drawn from, so a new one needs new rows
+  const took = (r) => { app.settings = r.settings; Object.assign(s, structuredClone(r.settings)); applyLook(s.brand); drawFrame(); drawMenu(); };
+  const save = async (part, quiet) => { const r = await api('/api/settings', { method: 'PUT', body: part }); took(r); if (!quiet) toast('Saved'); }; // the rows hold on to the menu they were drawn from, so a new one needs new rows
   const name = h('input', { value: s.brand.appName, maxlength: 40 }); const zone = h('select', (Intl.supportedValuesOf?.('timeZone') || [s.brand.timeZone]).map((z) => h('option', { value: z }, z.replace(/_/g, ' ')))); zone.value = s.brand.timeZone;
-  const custom = h('input', { type: 'color', value: s.brand.accent, 'aria-label': 'Any color' });
-  const swatches = h('div.swatches'); const drawColors = () => { custom.value = s.brand.accent; fill(swatches, COLORS.map((c) => h('button', { style: `background:${c}`, 'aria-label': `Color ${c}`, 'aria-pressed': String(c === s.brand.accent), onclick: () => save({ brand: { accent: c } }, true).then(drawColors).catch(oops) })), custom); };
-  custom.addEventListener('change', () => save({ brand: { accent: custom.value } }, true).then(drawColors).catch(oops));
+  const panel = brandPanel({ brand: () => s.brand, save: (part) => save({ brand: part }, true).then(drawColors), took: (r) => { took(r); drawColors(); } });
+  const swatches = h('div.swatches'); const drawColors = () => { panel.draw(); fill(swatches, COLORS.map((c) => h('button', { style: `background:${c}`, 'aria-label': `Color ${c}`, 'aria-pressed': String(c === s.brand.accent), onclick: () => save({ brand: { accent: c } }, true).then(drawColors).catch(oops) }))); };
   const theme = h('select', [['system', 'Like my device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => h('option', { value: v }, t))); theme.value = s.brand.theme; theme.addEventListener('change', () => save({ brand: { theme: theme.value } }, true).catch(oops));
   const letters = h('input', { value: s.brand.logoText, maxlength: 3, autocapitalize: 'characters', class: 'short' }); const tile = h('span.tile.big', s.brand.logoText); const redraw = () => { name.value = s.brand.appName; letters.value = s.brand.logoText; tile.textContent = s.brand.logoText; };
   name.addEventListener('change', () => save({ brand: { appName: name.value } }).then(redraw).catch(oops)); letters.addEventListener('change', () => save({ brand: { logoText: letters.value } }).then(redraw).catch(oops)); zone.addEventListener('change', () => save({ brand: { timeZone: zone.value } }).catch(oops));
@@ -63,7 +64,7 @@ export async function show(main) {
   }
   drawColors(); drawMenu();
   fill(main, h('div.wrap', h('h1', 'Settings'),
-    h('section', h('h2', 'Look'), field('Name of your app', name), field('Its letters', h('div.row', tile, letters), 'One to three. They are on the icon, and next to the name.'), h('div.field', h('span', 'Color'), swatches), field('Light or dark', theme), field('Text size', sizeSelect()), h('div.activity-setting', activitySetting()), field('Time zone', zone, 'Your mornings, your due dates, and what your agent calls today.')),
+    h('section', h('h2', 'Look'), field('Name of your app', name), field('Its letters', h('div.row', tile, letters), 'One to three. They show wherever you have no logo.'), panel.el, h('div.field', h('span', 'No brand colors yet? Start with one of these'), swatches), field('Light or dark', theme), field('Text size', sizeSelect()), h('div.activity-setting', activitySetting()), field('Time zone', zone, 'Your mornings, your due dates, and what your agent calls today.')),
     h('section', h('h2', agentName(true)), h('p', 'Its name, voice and rules live in Setup.'), h('a.button', { href: '/setup/you' }, 'Change who it is')),
     h('section', h('h2', 'Menu', h('button', { onclick: () => change({}) }, icon('plus'), 'Add a page')), items),
     h('section', h('h2', 'You'), h('p', app.me.email), h('div.row', h('button', { onclick: password }, 'Change password'), doing('button', 'Sign out', signOut, 'Signing out…')))));

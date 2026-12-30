@@ -9,6 +9,7 @@ import { dayOf } from './day.js';
 import { sendMessage, readChat, decideApproval, ownerSaidYes, stopReply, resumeOpenRuns, lastSaid } from './chat.js';
 import { meet } from './meeting.js';
 import { saveFile, sendFile, MAX_FILE } from './files.js';
+import { saveLogo, removeLogo, savedLogo, logoIcon, MAX_LOGO, NO_LOGO } from './logo.js';
 import { openLive, closeLive, publish, BUILD } from './live.js';
 import { telnyxStatus, verifySignature, handleWebhook, sendText } from './telnyx.js';
 import { appsOn, connectApps, signInApps, signedInApps, disconnectApps, listApps, lookAgain, forgetApp, startLink, runAppTool } from './apps.js';
@@ -118,7 +119,7 @@ app.get('/api/hello', wrap(async (_req, res) => {
   // What the sign-in page needs to know. Nothing private.
   const me = await owner();
   const s = me ? await getSettings(me.id) : null;
-  res.json({ build: BUILD, problem: startProblem, appName: s?.brand.appName || 'Total Recall', accent: s?.brand.accent || '#1D9BF0', logoText: s?.brand.logoText || 'TR' });
+  res.json({ build: BUILD, problem: startProblem, appName: s?.brand.appName || 'Total Recall', accent: s?.brand.accent || '#1D9BF0', second: s?.brand.second || '', ground: s?.brand.ground || '', logoText: s?.brand.logoText || 'TR', logo: s?.brand.logo || '', logoWide: Boolean(s?.brand.logoWide), logoPlate: s?.brand.logoPlate || 'light' });
 }));
 app.post('/api/login', rateLimit({ windowMs: 60_000, max: 8 }), wrap(async (req, res) => {
   const { email, password } = req.body || {};
@@ -171,6 +172,22 @@ app.put('/api/settings', requireUser, wrap(async (req, res) => {
   await saveSettings(req.user.id, next);
   if (req.body?.brand?.timeZone) agentClock().catch((err) => console.error('[agent] clock:', err.message));
   res.json({ settings: next });
+}));
+
+// Your logo. Its colors become the app's colors right away; the page offers the old ones back.
+app.put('/api/logo', requireUser, express.raw({ type: () => true, limit: MAX_LOGO }), wrap(async (req, res) => {
+  const made = await saveLogo(req.user.id, Buffer.isBuffer(req.body) ? req.body : null); const s = await getSettings(req.user.id);
+  Object.assign(s.brand, made, made.logoColors.length ? { accent: made.logoColors[0], second: made.logoColors[1] || '', ground: '' } : {});
+  await saveSettings(req.user.id, s); res.json({ settings: s });
+}));
+app.delete('/api/logo', requireUser, wrap(async (req, res) => {
+  await removeLogo(req.user.id); const s = await getSettings(req.user.id); Object.assign(s.brand, NO_LOGO);
+  await saveSettings(req.user.id, s); res.json({ settings: s });
+}));
+// Open to everybody, because the page where you sign in shows it.
+app.get('/logo', wrap(async (_req, res) => {
+  const me = await owner(); const png = me && await savedLogo(me.id); if (!png) return res.status(404).end();
+  res.setHeader('Cache-Control', 'public, max-age=3600'); res.type('png').send(png);
 }));
 
 // ---------- projects ----------
@@ -496,18 +513,19 @@ app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 const page = readFileSync(`${publicDir}/index.html`, 'utf8').replaceAll('__BUILD__', createHash('sha1').update(BUILD).digest('hex').slice(0, 10));
 // The icon on your phone's home screen: your letters, in your color. A letter it can't draw, and it is the ring of your agent.
-const icon = ({ accent, logoText }) => letterIcon(logoText, accent) || `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#131b1a"/><circle cx="256" cy="256" r="132" fill="none" stroke="${accent}" stroke-width="46"/><circle cx="256" cy="256" r="42" fill="${accent}"/></svg>`;
+const icon = ({ accent, logoText }) => letterIcon(logoText, accent) || `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#0a0a0b"/><circle cx="256" cy="256" r="132" fill="none" stroke="${accent}" stroke-width="46"/><circle cx="256" cy="256" r="42" fill="${accent}"/></svg>`;
 const icons = new Map();
 const look = async () => { const me = await owner(); return me ? (await getSettings(me.id)).brand : { appName: 'Total Recall', logoText: 'TR', accent: '#1D9BF0' }; };
-app.get('/icon.svg', wrap(async (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.type('image/svg+xml').send(icon(await look())); }));
+const drawIcon = async (brand) => { const me = brand.logo && await owner(); const png = me && await savedLogo(me.id); return png ? logoIcon(png, brand.logoPlate) : icon(brand); };
+app.get('/icon.svg', wrap(async (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.type('image/svg+xml').send(await drawIcon(await look())); }));
 app.get(/^\/icon-(180|512)\.png$/, wrap(async (req, res) => {
-  const brand = await look(); const size = Number(req.params[0]); const key = `${brand.accent}-${brand.logoText}-${size}`;
-  if (!icons.has(key)) { const sharp = (await import('sharp')).default; if (icons.size > 40) icons.clear(); icons.set(key, await sharp(Buffer.from(icon(brand))).resize(size, size).png().toBuffer()); }
+  const brand = await look(); const size = Number(req.params[0]); const key = `${brand.accent}-${brand.logoText}-${brand.logo || ''}-${size}`;
+  if (!icons.has(key)) { const sharp = (await import('sharp')).default; if (icons.size > 40) icons.clear(); icons.set(key, await sharp(Buffer.from(await drawIcon(brand))).resize(size, size).png().toBuffer()); }
   res.setHeader('Cache-Control', 'no-cache'); res.type('png').send(icons.get(key));
 }));
 app.get('/manifest.webmanifest', wrap(async (_req, res) => {
   const b = await look(); res.setHeader('Cache-Control', 'no-cache');
-  res.type('application/manifest+json').send(JSON.stringify({ name: b.appName, short_name: b.appName.slice(0, 14), start_url: '/', scope: '/', display: 'standalone', background_color: '#131b1a', theme_color: '#131b1a', icons: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: '/icon-180.png', sizes: '180x180', type: 'image/png' }] }));
+  res.type('application/manifest+json').send(JSON.stringify({ name: b.appName, short_name: b.appName.slice(0, 14), start_url: '/', scope: '/', display: 'standalone', background_color: '#0a0a0b', theme_color: '#0a0a0b', icons: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: '/icon-180.png', sizes: '180x180', type: 'image/png' }] }));
 }));
 app.use('/vendor/zip', express.static(fileURLToPath(new URL('../node_modules/@zip.js/zip.js/', import.meta.url)), { maxAge: '1h' }));
 app.use('/vendor/novnc', express.static(fileURLToPath(new URL('../node_modules/@novnc/novnc/', import.meta.url)), { maxAge: '1h' }));
