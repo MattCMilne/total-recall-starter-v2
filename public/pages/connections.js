@@ -20,7 +20,7 @@ export async function show(main, _id, params) {
   const amount = h('small'); const grid = h('div.app-grid'); const foot = h('div'); const allTitle = h('span', 'Browse all apps');
   const all = h('section.app-group', h('h2', allTitle, amount), h('div.app-list', { tabindex: '0', role: 'region', 'aria-label': 'All apps' }, grid, foot));
   let typing; search.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => { drawMine(); browse(); }, 250); });
-  fill(main, h('div.wrap.apps', h('div.title-row', h('h1', 'Connections'), refresh), h('p.lead', `Connect the tools you use, so ${agentName()} can work in them. Choose an app and sign in through Composio.`), top, h('div.search-row', icon('search'), search), mine, all, body));
+  fill(main, h('div.wrap.apps', h('div.title-row', h('h1', 'Connections'), h('div.row', h('button', { onclick: () => body.scrollIntoView({ block: 'start' }) }, 'Phone and email'), refresh)), h('p.lead', `Connect the tools you use, so ${agentName()} can work in them. Choose an app and sign in through Composio.`), top, h('div.search-row', icon('search'), search), mine, all, body));
 
   // ---------- the apps ----------
   const words = () => (search.value || '').trim();
