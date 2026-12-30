@@ -160,10 +160,17 @@ export async function startApp({ env = {}, think = (t) => `You said: ${t}`, admi
   });
 
   // The post office: makes an address, tells the app about mail, and takes the answers. t.mail(...) is somebody writing to it.
-  t.answers = []; const stamp = `whsec_${Buffer.from('a stamp for the test post office').toString('base64')}`;
+  t.answers = []; t.posted = []; const stamp = `whsec_${Buffer.from('a stamp for the test post office').toString('base64')}`;
   const post = await listen(async (req, res) => {
     const b = JSON.parse((await read(req)).toString() || '{}');
-    if (req.url === '/inboxes') return json(res, 200, { inbox_id: `${b.username}@agentmail.to`, email: `${b.username}@agentmail.to` }); if (req.url === '/webhooks') return json(res, 200, { webhook_id: 'wh1', secret: stamp });
+    // Answers as the real one does (checked Dec 30, 2026): a key for one inbox can't make another, and a no about a name is a 403 too.
+    const key = String(req.headers.authorization || '').replace('Bearer ', ''); const no = (code, message) => json(res, 403, { ...(code ? { code } : {}), message }); t.posted.push(`${req.method} ${req.url}`);
+    if (!/^am_(us_inbox_|narrow_|test_)[a-z0-9_]+$/.test(key)) return no(null, 'Forbidden'); const one = key.startsWith('am_us_inbox_') ? 'oz-new@agentmail.to' : null; const at = decodeURIComponent(req.url);
+    if (at === '/auth/me') return json(res, 200, one ? { scope_type: 'inbox', scope_id: one, inbox_id: one } : { scope_type: 'organization', scope_id: 'org1' });
+    if (req.method === 'POST' && (at === '/inboxes' || at === '/webhooks') && (one || key.startsWith('am_narrow_'))) return no('missing_permission', 'Forbidden');
+    if (at === '/inboxes') return b.username === 'taken' ? no('resource_taken', 'Inbox is taken') : b.username === 'mine' ? no('already_exists', 'Inbox already exists') : b.username === 'full' ? no('limit_exceeded', 'Inbox limit exceeded') : json(res, 200, { inbox_id: `${b.username}@agentmail.to`, email: `${b.username}@agentmail.to` });
+    if (req.method === 'GET' && /^\/inboxes\/[^/]+$/.test(at)) return json(res, 200, { inbox_id: at.slice(9), email: at.slice(9) });
+    if (req.method === 'POST' && (at === '/webhooks' || at === `/inboxes/${one}/webhooks`)) return one && b.inbox_ids ? json(res, 400, { code: 'validation_error', message: 'inbox_ids is not allowed' }) : json(res, 200, { webhook_id: 'wh1', secret: stamp });
     if (/\/reply$/.test(req.url)) t.answers.push({ to: decodeURIComponent(req.url.split('/messages/')[1].replace(/\/reply$/, '')), text: b.text }); return json(res, 200, {});
   });
   t.mail = async ({ from = OWNER.email, subject = 'Hello', text = 'Hi', thread = `th${++n}`, id = `m${++n}`, checks = { dmarc: 'pass' } }) => {

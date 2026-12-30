@@ -153,6 +153,17 @@ test('its own address: two subjects, two chats, one answer each, and nothing for
   await t.api('DELETE', '/api/email'); assert.deepEqual(await reports(), []);
 });
 
+test('its own address: the key a new account is shown works, and a no says what it is about', opts, async () => {
+  const on = async (key, name = 'ruby') => { t.posted.length = 0; const r = await t.api('POST', '/api/email', { key, name }); return r.json.address || r.json.error; }; const off = () => t.api('DELETE', '/api/email');
+  // The key from AgentMail's first screen belongs to one inbox, and its copy button gives the whole line.
+  assert.equal(await on('AGENTMAIL_API_KEY=am_us_inbox_0123456789abcdef'), 'oz-new@agentmail.to'); assert.ok(!t.posted.includes('POST /inboxes'), 'it does not try to make another');
+  const n = t.answers.length; await t.mail({ subject: 'Hello Oz', thread: 'oz' }); for (let i = 0; i < 100 && t.answers.length === n; i++) await sleep(60); assert.equal(t.answers.length, n + 1, 'and it answers');
+  await off(); assert.ok(t.posted.some((x) => decodeURIComponent(x) === 'DELETE /inboxes/oz-new@agentmail.to/webhooks/wh1'), 'off means off at AgentMail too');
+  assert.match(await on('am_test_key_123456', 'taken'), /^taken-[0-9a-f]{4}@agentmail\.to$/); await off();
+  assert.equal(await on('am_test_key_123456', 'mine'), 'mine@agentmail.to'); await off();
+  assert.match(await on('am_test_key_123456', 'full'), /Inbox limit exceeded/); assert.match(await on('nonsense-that-is-long'), /^AgentMail does not know that key/);
+});
+
 // ---------- for your builder, the program page and the screens ----------
 test('your builder runs them by name, and the program page hears which passed', opts, async () => {
   const build = await t.builder(); const no = await build('GET', '/builder/audit/backups'); assert.equal(no.status, 404); assert.match(no.json.error, /four more audits: backup, apps, email, memory/); assert.equal((await build('GET', '/builder/audit/constructor')).status, 404);
