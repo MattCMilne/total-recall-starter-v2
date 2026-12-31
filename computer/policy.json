@@ -1,6 +1,5 @@
 {
-  "URLBlocklist": ["file://*", "chrome://*", "chrome-untrusted://*", "chrome-extension://*", "devtools://*", "localhost", "127.0.0.1", "railway.internal"],
-  "URLAllowlist": ["chrome://newtab", "chrome://new-tab-page"],
+  "URLBlocklist": ["railway.internal"],
   "RestoreOnStartup": 1,
   "DownloadDirectory": "/data/downloads",
   "PasswordManagerEnabled": false,

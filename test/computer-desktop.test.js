@@ -33,3 +33,17 @@ test('an option for apt or a file that is no app is not installed', opts, () => 
 test('the browser has one set of flags, also when another app opens it', opts, () => {
   assert.match(file('desktop/chromium-flags'), /--remote-debugging-port=9222 --user-data-dir=\/data\/browser-profile/); assert.doesNotMatch(file('start'), /remote-debugging-port/);
 });
+test('no website is blocked, and neither is the box under the address bar', () => {
+  const policy = JSON.parse(file('policy.json')); assert.deepEqual(policy.URLBlocklist, ['railway.internal']);
+});
+test('the menu entry of an app built on a browser goes without a sandbox and a keyring', opts, () => {
+  const fits = file('desktop/install-app').match(/FLAGS=[\s\S]*?\n}\n/)[0]; const box = mkdtempSync(`${tmpdir()}/menu-`);
+  try {
+    mkdirSync(`${box}/from`); mkdirSync(`${box}/bin`);
+    writeFileSync(`${box}/from/a.desktop`, 'Name=A\nExec=grok-bot -- %U\nExec=chatgpt %U\nExec=claude-desktop "claude://code/new"\n');
+    writeFileSync(`${box}/bin/dpkg`, `#!/bin/sh\necho /opt/a/chrome-sandbox\necho ${box}/from/a.desktop\n`, { mode: 0o755 });
+    const r = spawnSync('bash', ['-c', `MENU=${box}/menu\n${fits.replaceAll('/usr/share/applications', `${box}/from`)}\nfits a`], { encoding: 'utf8', env: { PATH: `${box}/bin:${process.env.PATH}` } });
+    const f = '--no-sandbox --password-store=basic';
+    assert.equal(readFileSync(`${box}/menu/a.desktop`, 'utf8'), `Name=A\nExec=grok-bot ${f} -- %U\nExec=chatgpt ${f} %U\nExec=claude-desktop "claude://code/new" ${f}\n`, r.stderr);
+  } finally { rmSync(box, { recursive: true, force: true }); }
+});

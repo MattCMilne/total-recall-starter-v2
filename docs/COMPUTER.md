@@ -4,7 +4,8 @@ Your agent has a Linux computer of its own, in a box next to your app: a desktop
 
 - **Watch:** open **Computer** in your app.
 - **Sign in somewhere:** press **Take over**, sign in on the site, press **Give it back**. While you are in control your agent is out. It stays signed in afterwards, also after a restart, until the site itself signs you out.
-- **Install an app:** press **Take over**, download the Linux version that ends in `.deb` (x64 or amd64), open **Downloads** and double-click it. Or type `install-app` and a name in the terminal, like `install-app gimp`. It is under **Apps** afterwards, and stays there after a restart. This only works while you are in control. Only install what you trust: an app there can reach what the browser is signed in to.
+- **ChatGPT, Claude or Grok Bot:** press **Take over**, open the terminal under **Apps**, and type `install-app chatgpt`, `install-app claude` or `install-app grok`.
+- **Install another app:** press **Take over**, download the Linux version that ends in `.deb` (x64 or amd64), open **Downloads** and double-click it. Or type `install-app` and a name in the terminal, like `install-app gimp`. It is under **Apps** afterwards, and stays there after a restart. This only works while you are in control. Only install what you trust: an app there can reach what the browser is signed in to.
 - **Say OK:** a button that sends, buys, deletes or gives somebody access is held. You get the question in the chat, with what the page had in it. After your OK that one button is pressed once. When something in it changed after you read it, it is not pressed.
 
 ## What it can't do

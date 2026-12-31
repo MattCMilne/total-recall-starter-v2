@@ -1,18 +1,31 @@
 #!/bin/bash
 # Installs an app and remembers it, because a new version of this box starts out clean.
 #   install-app ~/file.deb      a download          install-app gimp      an app by its name
+#   install-app chatgpt         also claude and grok: gets the newest one from the maker itself
 # Installing can change anything here, so it only works while the owner is in control. The gate says who is (gate.mjs).
 set -u
 KEPT=/data/apps
 MENU=/usr/local/share/applications # goes before the entry that came with the app
 # Apps built on a browser, like ChatGPT's, want a sandbox that a box like this can't give, and close at once. Their menu entry says to do without.
+# They also want a keyring, which asks for a password nobody has and leaves their window empty. The browser here does without one too.
+FLAGS='--no-sandbox --password-store=basic'
 fits() {
   dpkg -L "$1" 2>/dev/null | grep -qE '/(chrome-sandbox|chrome_100_percent\.pak)$' || return 0
   mkdir -p "$MENU"
   dpkg -L "$1" | grep -E '^/usr/share/applications/[^/]+\.desktop$' | while read -r entry; do
-    sed -E -e '/^Exec=/!b' -e '/--no-sandbox/b' -e 's/ (%[a-zA-Z])/ --no-sandbox \1/' -e 't' -e 's/$/ --no-sandbox/' "$entry" > "$MENU/$(basename "$entry")"
+    sed -E -e '/^Exec=/!b' -e "s/ --( |$)/ $FLAGS --\\1/" -e 't' -e "s/ (%[a-zA-Z])/ $FLAGS \\1/" -e 't' -e "s/$/ $FLAGS/" "$entry" > "$MENU/$(basename "$entry")"
   done
   update-desktop-database "$MENU" 2>/dev/null
+}
+# The newest version for this computer, at the maker's own address.
+address() {
+  local arch; arch=$(dpkg --print-architecture)
+  case "$1" in
+    chatgpt) echo "https://persistent.oaistatic.com/codex-app-prod/linux/deb/latest/chatgpt_$arch.deb" ;;
+    claude) local at=https://downloads.claude.ai/claude-desktop/apt/stable file
+      file=$(curl -fsS "$at/dists/stable/main/binary-$arch/Packages" | sed -n 's/^Filename: //p' | grep '/claude-desktop_' | sort -V | tail -n 1); [ -n "$file" ] && echo "$at/$file" ;;
+    grok) curl -fsS "https://api2.cursor.sh/updates/api/download/stable/linux-${arch/amd64/x64}/sand" | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).debUrl || ""' ;;
+  esac
 }
 done_here() { [ -t 0 ] && [ -z "${QUIET:-}" ] && read -r -p "Press Enter to close this. " _; exit "$1"; }
 if [ "$(id -u)" != 0 ]; then sudo -n /usr/local/bin/install-app "$@"; done_here $?; fi
@@ -29,6 +42,12 @@ fi
 [ -e /run/computer-gate/owner ] || { echo "Take over first. Only the owner can install an app."; exit 1; }
 [ $# = 1 ] || { echo "Say which app: a .deb file you downloaded, or a name."; exit 1; }
 apt-get update -qq || { echo "The list of apps did not load. Try again in a minute."; exit 1; }
+case "$1" in chatgpt | claude | grok)
+  echo "Getting $1 from its maker. This can take a minute..."
+  from=$(address "$1"); got=$(mktemp /tmp/got.XXXXXX.deb); trap 'rm -f "$got"' EXIT
+  [[ "$from" == https://* ]] && curl -fsSL --proto '=https' -o "$got" "$from" || { echo "The download did not work. Try again in a minute."; exit 1; }
+  set -- "$got" ;;
+esac
 if [ -f "$1" ]; then
   new=$(mktemp /tmp/app.XXXXXX.deb); cp -- "$1" "$new"; chmod 644 "$new"
   name=$(dpkg-deb -f "$new" Package 2>/dev/null)

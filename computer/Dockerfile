@@ -20,7 +20,8 @@ COPY --chmod=755 desktop/session /usr/local/bin/computer-session
 COPY --chmod=755 desktop/install-app /usr/local/bin/install-app
 RUN echo 'computer ALL=(root) NOPASSWD: /usr/local/bin/install-app' > /etc/sudoers.d/install-app && chmod 440 /etc/sudoers.d/install-app && visudo -c
 
-# What the browser may not open: files of this box, its own settings, and the other pieces of your project.
+# Every website opens. Only the private addresses of the other pieces of your project stay shut.
+# Never block chrome:// here: the box under the address bar is such a page, and then it says "This page is blocked" whatever you type.
 COPY policy.json /etc/chromium/policies/managed/computer.json
 COPY gate.mjs press.js /opt/computer/
 COPY --chmod=755 start /usr/local/bin/start-computer

@@ -2,6 +2,8 @@
 # Starts the screen, the browser on it, and the gate in front of both. Sign-ins are kept on the disk at /data, so they survive a restart.
 set -u
 PROFILE=/data/browser-profile
+# Apps start threads for every processor they see. A server shows dozens, and with a few apps open this box runs into its limit. So it uses eight, picked at random.
+if [ "$(nproc)" -gt 8 ]; then taskset -pc "$(node -p '[...require("fs").readFileSync("/proc/self/status","utf8").match(/Cpus_allowed_list:\s*(\S+)/)[1].split(",")].flatMap((r) => { const [a, b = a] = r.split("-").map(Number); return Array.from({ length: b - a + 1 }, (_, i) => a + i); }).sort(() => Math.random() - 0.5).slice(0, 8).join(",")')" $$ >/dev/null || echo "[computer] could not limit the processors"; fi
 export DISPLAY=:99
 
 # Only the gate gets the key of your app. It runs as somebody else than the browser, so nothing in the browser can look it up.
