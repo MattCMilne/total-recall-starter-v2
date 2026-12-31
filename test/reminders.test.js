@@ -35,8 +35,8 @@ let t; let as; before(async () => { if (DB) { t = await startApp({ admin: true }
 const make = async (when, name = `Test ${when}`) => { const r = await as('POST', '/builder/jobs', { name, when, what: 'Say hello.', to: 'app' }); return { ...r, job: t.jobs.find((j) => j.name === name) }; };
 
 test('every phrase that went wrong before is now right or refused, all the way into the scheduler', opts, async () => {
-  const tomorrow = new Date(Date.now() + 86400_000).toISOString().slice(0, 4);
-  const once = await make('tomorrow at 9am'); assert.equal(once.status, 200, JSON.stringify(once.json)); assert.match(once.job.asked, new RegExp(`^${tomorrow}-\\d\\d-\\d\\dT09:00`)); assert.match(JSON.stringify(once.json), /Once, /);
+  const years = [0, 1, 2].map((d) => new Date(Date.now() + d * 86400_000 - 43200_000).getUTCFullYear()); // tomorrow there can still be this year when it is already the next one in UTC
+  const once = await make('tomorrow at 9am'); assert.equal(once.status, 200, JSON.stringify(once.json)); assert.match(once.job.asked, new RegExp(`^(?:${years.join('|')})-\\d\\d-\\d\\dT09:00`)); assert.match(JSON.stringify(once.json), /Once, /);
   assert.match((await make('march 3 at 9am')).job.asked, /^\d{4}-03-03T09:00/);
   assert.equal((await make('quarterly at 9am')).job.asked, '0 9 1 1,4,7,10 *'); assert.equal((await make('monthly on the 1st at 9am')).job.asked, '0 9 1 * *');
   assert.ok((await make('every 15 minutes')).job, 'that is a fair thing to ask');
