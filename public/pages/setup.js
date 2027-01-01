@@ -145,7 +145,7 @@ const STEPS = {
     };
     /** Your agent restarts to take it in, so this takes a while. The box says so, and stays until it can say how it ended. */
     async function useAsBackup(who, box, shut) {
-      fill(box, h('p.note', { role: 'status' }, h('i.dot.live'), `Saving your backup. This takes about 20 seconds.`));
+      fill(box, h('p.note', { role: 'status' }, h('i.dot.live'), 'Saving your backup. This can take up to a minute.'));
       try { await api('/api/setup/brain/backup', { body: { provider: SLUGS[who] } }); } catch (err) {
         if (!box.isConnected) return oops(err);
         return fill(box, h('p', err.message), h('p.note', `${NAMES[who]} is still connected. Only the backup was not saved.`), h('div.row.end', h('button.primary', { type: 'button', onclick: () => useAsBackup(who, box, shut) }, 'Try again')));

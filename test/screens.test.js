@@ -142,8 +142,9 @@ test('a backup is one of the other two sign-ins, never a key, and the main AI st
     // Connected before: one press, no second sign-in.
     delete t.signIns['xai-oauth']; t.offers = [{ slug: 'xai-oauth', name: 'Grok', models: ['grok-5'] }];
     s.press('Change it'); await s.until(() => inBox().length, 'the choices again'); assert.deepEqual(inBox(), ['I pay for ChatGPT', 'Use Grok as backup']); assert.match(s.one('.dialog').textContent, /Already connected\. No second sign-in/);
-    t.restartTakes = 1500; s.all('.dialog button.choice')[1].click(); await s.until((x) => /Saving your backup\. This takes about 20 seconds/.test(x), 'it says what it is doing'); await s.until((x) => /Grok is your backup/.test(x), 'Grok', 20000); t.restartTakes = 0;
+    t.restartTakes = 1500; s.all('.dialog button.choice')[1].click(); await s.until((x) => /Saving your backup\. This can take up to a minute/.test(x), 'it says what it is doing'); await s.until((x) => /Grok is your backup/.test(x), 'Grok', 20000); t.restartTakes = 0;
     assert.equal(t.signIns['xai-oauth'], undefined, 'no sign-in was started'); assert.equal(t.config.fallback_providers[0].provider, 'xai-oauth'); assert.equal(t.chosen.provider, claude);
+    s.press('Done'); await s.until(() => s.has('Remove the backup'), 'the way back'); s.press('Remove the backup'); await s.until(() => s.has('Add a backup') && !s.has('Remove the backup'), 'no backup any more', 20000); assert.deepEqual(t.config.fallback_providers, []);
   } finally { t.chosen = null; t.offers = null; }
 });
 test('the app has no door for a key any more, and a backup can only be one of the three', opts, async () => {

@@ -161,8 +161,7 @@ export async function setBackupBrain(userId, provider, model, effort = null) {
   if (provider && !model) throw bad('The account is connected, but it offers no models. Check that your plan is active.', 409);
   const main = (await agentState()).model?.model;
   if (provider && effort && model !== main) await agent.setEffort(model, effort);
-  if (provider) await agent.patchConfig({ fallback_providers: [{ provider, model }] });
-  else await agent.patchConfig({}, [['fallback_providers']]);
+  await agent.patchConfig({ fallback_providers: provider ? [{ provider, model }] : [] }); // empty is how Hermes wants it cleared. It refuses to drop the key
   const b = (await getKv(userId, 'brain')) || {};
   await setKv(userId, 'brain', { ...b, backup: provider ? { provider, model } : null });
   await agent.restartAndWait().catch(() => {});
