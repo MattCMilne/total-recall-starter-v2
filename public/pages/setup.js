@@ -119,7 +119,7 @@ const STEPS = {
           if (p.status === 'waiting') { if (who === 'claude') { if (p.url && !page) { page = p.url; claudePage(box, r.id, page, said); } said.textContent = p.note || ''; } return; }
           clearInterval(timer);
           if (p.status !== 'done') { fill(box, h('p', p.error || 'That did not finish. Start again.'), h('div.row', h('button.primary', { onclick: () => { shut(); signIn(who, backup); } }, 'Try again'))); return; }
-          if (backup) { fill(box, h('p.note', h('i.dot.live'), `${name} is connected. Making it your backup…`)); try { await useAsBackup(who); shut(); } catch (err) { fill(box, h('p', err.message), h('p.note', 'You are signed in. Close this and press “Add a backup” again.')); } return; }
+          if (backup) return useAsBackup(who, box, shut);
           shut(); toast(p.brain?.ok === false ? p.brain.error : `${name} is connected`, { ms: 5000 }); await c.refresh(); draw();
         }, 3000);
       } catch (err) { fill(box, h('p', err.message), h('p.note', 'Close this and try again in a minute.')); }
@@ -133,16 +133,27 @@ const STEPS = {
     }
     const models = (title, note, use, more) => chooseModel(title, note, async (provider, choice) => { await use(provider, choice); await c.refresh(); draw(); }, more);
     const pick = () => models('Choose a model', 'Each one uses your own plan and its limits.', switchModel);
-    /** The same three sign-ins as above, without the one it already thinks with. One that is connected needs no second sign-in. */
-    const addBackup = (b) => {
-      const shut = dialog('Add a backup brain', h('div', h('p', 'Sign in to a second plan you already pay for. It takes over when your main one hits its limit.'),
-        h('div.choices', Object.keys(NAMES).filter((who) => SLUGS[who] !== b.provider).map((who) => doing('button.choice', h('strong', `I pay for ${NAMES[who]}`), async () => {
-          const connected = (await api('/api/setup/brain/options').catch(() => [])).some((a) => a.slug === SLUGS[who]);
-          if (connected) await useAsBackup(who);
-          shut(); if (!connected) return signIn(who, true);
-        }, 'One moment…')))));
+    /** The same three sign-ins as above, without the one it already thinks with. One that is connected says so, and needs no second sign-in. */
+    const addBackup = async (b) => {
+      const box = h('div', h('p.note', h('i.dot.live'), 'Looking at what is connected…')); const shut = dialog('Add a backup brain', box);
+      const have = await api('/api/setup/brain/options').catch(() => []); if (!box.isConnected) return;
+      const on = (who) => have.some((a) => a.slug === SLUGS[who]);
+      fill(box, h('p', 'A second plan you already pay for. It takes over when your main one hits its limit.'),
+        h('div.choices', Object.keys(NAMES).filter((who) => SLUGS[who] !== b.provider).map((who) => (on(who)
+          ? h('button.choice', { type: 'button', onclick: () => useAsBackup(who, box, shut) }, h('strong', `Use ${NAMES[who]} as backup`), h('span', b.backup?.provider === SLUGS[who] ? 'Already connected, and it is your backup now.' : 'Already connected. No second sign-in.'))
+          : h('button.choice', { type: 'button', onclick: () => { shut(); signIn(who, true); } }, h('strong', `I pay for ${NAMES[who]}`), h('span', 'Sign in once, and it becomes your backup.'))))));
     };
-    async function useAsBackup(who) { await api('/api/setup/brain/backup', { body: { provider: SLUGS[who] } }); toast(`${NAMES[who]} is your backup`, { ms: 5000 }); await c.refresh(); draw(); }
+    /** Your agent restarts to take it in, so this takes a while. The box says so, and stays until it can say how it ended. */
+    async function useAsBackup(who, box, shut) {
+      fill(box, h('p.note', { role: 'status' }, h('i.dot.live'), `Saving your backup. This takes about 20 seconds.`));
+      try { await api('/api/setup/brain/backup', { body: { provider: SLUGS[who] } }); } catch (err) {
+        if (!box.isConnected) return oops(err);
+        return fill(box, h('p', err.message), h('p.note', `${NAMES[who]} is still connected. Only the backup was not saved.`), h('div.row.end', h('button.primary', { type: 'button', onclick: () => useAsBackup(who, box, shut) }, 'Try again')));
+      }
+      await c.refresh(); draw(); const main = c.s.brain.label || 'your main AI';
+      if (!box.isConnected) return toast(`${NAMES[who]} is your backup`, { ms: 5000 });
+      fill(box, h('div.result', { role: 'status' }, h('i.dot.ok'), h('div.grow', h('strong', `${NAMES[who]} is your backup`), h('small', `When ${main} hits its limit, ${NAMES[who]} takes over.`))), h('div.row.end', h('button.primary', { type: 'button', onclick: shut }, 'Done')));
+    }
     draw();
     return () => clearInterval(timer);
   },

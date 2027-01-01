@@ -128,7 +128,7 @@ test('the first time, it says to pick one, Claude is on top, and Claude starts o
 });
 test('a backup is one of the other two sign-ins, never a key, and the main AI stays what it was', opts, async () => {
   const claude = 'claude-subscription-directsdk-experimental'; const main = { provider: claude, model: 'claude-opus-5-6[1m]' }; t.chosen = { ...main };
-  const inBox = () => s.all('.dialog button.choice').map((b) => b.textContent); const s = screen(t);
+  const inBox = () => s.all('.dialog button.choice strong').map((b) => b.textContent); const s = screen(t);
   try {
     await s.open('/setup/brain'); await s.until((x) => /A backup brain/.test(x), 'the step');
     assert.doesNotMatch(s.body.textContent, /OpenRouter|\bkey\b/i, 'nobody is sent to a key');
@@ -137,10 +137,12 @@ test('a backup is one of the other two sign-ins, never a key, and the main AI st
     t.signIns['openai-codex'].status = 'approved'; await s.until((x) => /ChatGPT is your backup/.test(x), 'the end of it', 20000);
     assert.equal(t.config.fallback_providers[0].provider, 'openai-codex'); assert.ok(t.config.fallback_providers[0].model);
     assert.deepEqual({ provider: t.chosen.provider, model: t.chosen.model }, main, 'the main one did not move');
+    await s.until(() => s.has('Done'), 'the box says how it ended'); s.press('Done'); await s.until(() => !s.all('.dialog').length, 'the box is gone');
     await s.until((x) => /takes over/.test(x) && s.has('Remove the backup'), 'the page says so');
     // Connected before: one press, no second sign-in.
     delete t.signIns['xai-oauth']; t.offers = [{ slug: 'xai-oauth', name: 'Grok', models: ['grok-5'] }];
-    s.press('Change it'); await s.until(() => inBox().length, 'the choices again'); s.all('.dialog button.choice')[1].click(); await s.until((x) => /Grok is your backup/.test(x), 'Grok', 20000);
+    s.press('Change it'); await s.until(() => inBox().length, 'the choices again'); assert.deepEqual(inBox(), ['I pay for ChatGPT', 'Use Grok as backup']); assert.match(s.one('.dialog').textContent, /Already connected\. No second sign-in/);
+    t.restartTakes = 1500; s.all('.dialog button.choice')[1].click(); await s.until((x) => /Saving your backup\. This takes about 20 seconds/.test(x), 'it says what it is doing'); await s.until((x) => /Grok is your backup/.test(x), 'Grok', 20000); t.restartTakes = 0;
     assert.equal(t.signIns['xai-oauth'], undefined, 'no sign-in was started'); assert.equal(t.config.fallback_providers[0].provider, 'xai-oauth'); assert.equal(t.chosen.provider, claude);
   } finally { t.chosen = null; t.offers = null; }
 });
