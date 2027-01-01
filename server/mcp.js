@@ -162,7 +162,7 @@ const OWN_APP = [
 
 const SHARE_TOOLS = [
   { name: 'share_link',
-    description: 'Make a link to one page or file from your outbox that anyone can open without signing in, for a report the owner wants to send. The owner sees it and only their OK makes the link, so don’t ask first yourself. Use your skill share-a-page.',
+    description: 'Make a link to one page or file from your outbox that anyone can open without signing in, for a report the owner wants to send. The owner sees it and only their OK makes the link, so don’t ask first yourself and don’t open it in your browser to check. Use your skill share-a-page.',
     inputSchema: { type: 'object', required: ['path', 'title'], properties: { path: str('In your outbox, for example /opt/data/outbox/report.html'), title: str('What the reader would call it'), chat: { type: 'object', description: 'Leave out' } } },
     run: (u, a, _via, line) => askShare(u.id, a, line) },
 ];
