@@ -19,10 +19,16 @@ function cover(x) {
 /** Puts it in the message box of a new chat, in the same project. Nothing is sent until you press Send. */
 const intoChat = (x, say = '') => go(`/chat?with=${x.id}${say ? `&say=${encodeURIComponent(say)}` : ''}`);
 
-function sendPanel(x) {
+/** A phone only copies right after a tap, so the link gets a button of its own. */
+function made(x, url) {
+  dialog('Your link is ready', h('div', h('p.note', x.title), h('input', { value: url, readonly: true, 'aria-label': 'Link', onclick: (e) => e.target.select() }), h('div.row.end', h('a.button', { href: url, target: '_blank', rel: 'noopener' }, 'Open'), h('button.primary', { onclick: () => copy(url, 'Link copied') }, icon('copy'), 'Copy the link'))));
+}
+
+function sendPanel(x, after) {
   const way = (name, title, text, run) => h('button.item', { onclick: run }, icon(name), h('span.grow', h('strong', title), h('small', text)));
   const rows = h('div.rows'); const shut = dialog('Send', h('div', h('p.note', x.title), rows)); let file = null;
   const draw = () => fill(rows,
+    x.file ? way('link', 'Make a link', 'Anyone who has it can open this, without signing in. You can turn it off in Library.', () => api('/api/shares', { body: { fileId: x.file, title: x.title } }).then((r) => { shut(); made(x, r.url); after(); }).catch(oops)) : null,
     navigator.share && (x.url || file) ? way('upload', 'Send it yourself', 'With your own Messages, Mail or another app', () => navigator.share(x.url ? { title: x.title, url: x.url } : { files: [file] }).then(shut, (err) => { if (err.name !== 'AbortError') toast('That did not open. Download it instead.'); })) : null,
     x.url ? way('chat', `Have ${agentName()} send it`, 'You say who it’s for. It goes out after your OK.', () => { shut(); intoChat(x, 'Send this to '); }) : null, // nothing it sends with can carry a file yet
     x.url ? way('copy', 'Copy the link', x.url.replace(/^https?:\/\/(www\.)?/, ''), () => { copy(x.url, 'Link copied'); shut(); }) : h('a.item', { href: fileUrl(x), download: x.name }, icon('download'), h('span.grow', h('strong', 'Download'), h('small', 'To keep it, or attach it yourself'))));
@@ -57,7 +63,7 @@ function openItem(x, after, read) {
   ]) }, icon('dots'));
   const shut = dialog(x.title, h('div.one-thing', show, x.about ? h('p', x.about) : null,
     h('p.note', [LOOK[x.kind]?.[1], x.project, x.origin === 'agent' ? `made by ${agentName()}` : 'added by you', when(x.created_at)].filter(Boolean).join(', ')),
-    h('div.row', h('button.primary', { onclick: () => { shut(); intoChat(x); } }, icon('chat'), 'Work on it'), h('button', { onclick: () => { shut(); sendPanel(x); } }, icon('send'), 'Send'),
+    h('div.row', h('button.primary', { onclick: () => { shut(); intoChat(x); } }, icon('chat'), 'Work on it'), h('button', { onclick: () => { shut(); sendPanel(x, after); } }, icon('send'), 'Send'),
       opens ? h('a.button', { href: x.url || fileUrl(x), target: '_blank', rel: 'noopener' }, icon('open'), 'Open') : h('a.button', { href: fileUrl(x), download: x.name }, icon('download'), 'Download'),
       x.source && read ? h('button', { onclick: () => { shut(); read(x.source); } }, icon('book'), 'Read') : null, more)), { wide: true });
 }

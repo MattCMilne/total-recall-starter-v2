@@ -185,6 +185,19 @@ CREATE UNIQUE INDEX IF NOT EXISTS shelf_file ON shelf (user_id, file_id) WHERE f
 CREATE UNIQUE INDEX IF NOT EXISTS shelf_url ON shelf (user_id, url) WHERE url IS NOT NULL;
 CREATE INDEX IF NOT EXISTS shelf_recent ON shelf (user_id, removed_at, updated_at DESC);
 
+-- Links that open without signing in (server/share.js). Not live: your agent asked and you haven't said OK.
+CREATE TABLE IF NOT EXISTS shares (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  file_id uuid NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+  title text NOT NULL,
+  sha text NOT NULL,                        -- what was in it, so the same page never asks twice
+  token text NOT NULL UNIQUE,
+  live_at timestamptz,
+  off_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- Versions of this app that your agent made for you (server/versions.js). At most one is live. None: the app as it came.
 CREATE TABLE IF NOT EXISTS app_versions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

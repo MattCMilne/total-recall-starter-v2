@@ -20,7 +20,7 @@ Optional:
 
 | Name | What it is |
 |---|---|
-| `APP_URL` | Your own address, like `https://recall.example.com`. Railway's address is used without it. |
+| `APP_URL` | Your own address, like `https://recall.example.com`. Railway's address is used without it. Links you share can use a domain of their own: Settings, Your own domain. |
 | `EMBEDDINGS` | `local` (the free model inside the app, the default), `openai` (needs `OPENAI_API_KEY`) or `off` (search by words only). |
 | `AGENT_FROM_OUTSIDE` | `AGENT_KEY` only works inside your project. Set this to `yes` when your agent runs somewhere else and comes in through the app's public address. |
 | `DATABASE_DISK_GB` | How big your database's disk is, for a database that can't say so itself. The app warns at 70% and stops big imports at 90%. |

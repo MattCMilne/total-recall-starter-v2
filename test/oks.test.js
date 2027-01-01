@@ -72,7 +72,7 @@ test('the app goes down right after your OK: it never sends again, and says it d
 });
 
 test('looking something up in a connected app never asks', opts, async () => {
-  const r = await t.rpc('/mcp/apps', 'tools/list', {}); assert.deepEqual(r.json.result.tools.map((x) => x.name).sort(), ['app_code', 'app_find', 'app_update', 'app_use', 'app_versions', 'app_waiting']);
+  const r = await t.rpc('/mcp/apps', 'tools/list', {}); assert.deepEqual(r.json.result.tools.map((x) => x.name).sort(), ['app_code', 'app_find', 'app_update', 'app_use', 'app_versions', 'app_waiting', 'share_link']);
   assert.equal((await ask({ tool: 'GMAIL_FETCH_EMAILS', input: { query: 'from:dana' } })).done, true); assert.equal((await waiting()).length, 0);
 });
 

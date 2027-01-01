@@ -13,6 +13,8 @@ const press = (r, yes, then) => async () => {
 const forJob = (r) => r.app === 'Your jobs'; // not one thing to do, but a site that a job may use from now on
 const buttons = (r, then, big = '') => [doing(`button.primary${big}`, forJob(r) ? 'OK, from now on' : 'OK, do it', press(r, true, then), 'Sending your OK…'), doing(`button${big}`, 'No', press(r, false, then), 'Sending…')];
 
+/** A link others can open: you see the page itself, not only its words. */
+const look = (r) => (r.app === 'A link' && r.state === 'waiting' ? h('p', h('a', { href: `/api/ok/${r.id}/page`, target: '_blank', rel: 'noopener' }, 'See exactly what they will see')) : null);
 const LONG = 900;
 /** What you say OK to, every word of it. A box that ended early without a sign hid the last lines of a short mail. */
 export function inFull(tag, text, { open, page }) {
@@ -25,7 +27,7 @@ export function okSlip(r, { chat, title } = {}) {
   const [what, detail] = parts(r); const open = r.state === 'waiting';
   const el = h(`div.slip${open ? '' : '.done'}`, { 'data-ok': r.id },
     h('strong', open ? `${agentName(true)} needs your OK` : SAID[r.state]), h('p', what, !open && r.finished_at ? h('small', ` ${when(r.finished_at)}`) : null),
-    r.note && ['failed', 'unsure'].includes(r.state) ? h('p', r.note) : null, detail ? inFull('div.letter', detail, { open, page: `/ok/${r.id}` }) : null,
+    look(r), r.note && ['failed', 'unsure'].includes(r.state) ? h('p', r.note) : null, detail ? inFull('div.letter', detail, { open, page: `/ok/${r.id}` }) : null,
     open ? h('div.row', buttons(r, (row) => el.replaceWith(okSlip(row, { chat, title }))), chat ? h('a.quiet', { href: `/chat/${chat}` }, title ? `See the chat: ${title}` : 'See the chat') : null) : null);
   return el;
 }
@@ -37,7 +39,7 @@ export async function show(main, id) {
     r = row; const [what, detail] = parts(r); const open = r.state === 'waiting';
     fill(main, h('div.wrap.narrow', h('h1', open ? 'OK to do this?' : SAID[r.state]),
       h('p.lead', open ? (forJob(r) ? `${agentName(true)} asked this ${when(r.created_at)}. Until you say OK, that part of the job is skipped.` : `${agentName(true)} prepared this ${when(r.created_at)}. ${r.app === 'This app' ? 'Nothing has changed yet.' : 'Nothing has left yet.'}`) : forJob(r) ? (r.state === 'done' ? 'From now on it may. It runs again at its usual time.' : 'Then it goes on without that site.') : r.note && ['failed', 'unsure'].includes(r.state) ? r.note : r.state === 'done' ? `${what}. If there is more to do, tell ${agentName()} to go on.` : 'Nothing was sent or changed.'),
-      h('div.slip.whole', h('strong', what), detail ? h('div.letter', detail) : null),
+      h('div.slip.whole', h('strong', what), look(r), detail ? h('div.letter', detail) : null),
       open ? h('div.row', buttons(r, draw, '.big')) : h('div.row', h('a.button', { href: r.conversation_id ? `/chat/${r.conversation_id}` : '/' }, r.conversation_id ? 'Back to the chat' : 'Go to Home'))));
   };
   draw(r);

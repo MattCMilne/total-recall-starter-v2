@@ -17,8 +17,8 @@ import { zoneOf } from './settings.js';
 import { databaseRoom, tightness } from './room.js';
 
 // What belongs to you. Left out on purpose: sign-ins, one-time codes, and search data that is rebuilt from the text.
-const TABLES = ['settings', 'projects', 'conversations', 'messages', 'approvals', 'dashboard_cards', 'sms_messages', 'sms_optouts', 'files', 'shelf', 'app_versions', 'kv', 'tasks', 'people', 'feeds', 'agent_file_versions', 'imports', 'sources', 'facts', 'job_runs'];
-const SKIP_KV = new Set(['phone_sync', 'email', 'apps', 'more_apps', 'seen_apps', 'brain', 'agent_tools', 'nightly', 'audits']); // locked keys and markers that only make sense in the old app
+const TABLES = ['settings', 'projects', 'conversations', 'messages', 'approvals', 'dashboard_cards', 'sms_messages', 'sms_optouts', 'files', 'shelf', 'shares', 'app_versions', 'kv', 'tasks', 'people', 'feeds', 'agent_file_versions', 'imports', 'sources', 'facts', 'job_runs'];
+const SKIP_KV = new Set(['phone_sync', 'email', 'apps', 'more_apps', 'seen_apps', 'brain', 'agent_tools', 'nightly', 'audits', 'address']); // locked keys and markers that only make sense in the old app
 const FOLDER = `${AGENT_HOME}/backups/app`;
 const KEEP = 7;
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
@@ -96,7 +96,7 @@ export async function* rowsOf(stream, { head } = {}) {
 }
 
 /** What a row may point at. When that is gone, the row still comes in, only without the link. */
-const LINKS = { conversations: { project_id: 'projects' }, tasks: { project_id: 'projects' }, shelf: { project_id: 'projects', conversation_id: 'conversations', file_id: 'files' } };
+const LINKS = { conversations: { project_id: 'projects' }, tasks: { project_id: 'projects' }, shelf: { project_id: 'projects', conversation_id: 'conversations', file_id: 'files' }, shares: { file_id: 'files' } };
 
 /** Puts one row of a copy into a table, under this owner. What is already here is left alone. */
 export async function putRow(c, cols, { t, r }, userId) {
@@ -107,6 +107,7 @@ export async function putRow(c, cols, { t, r }, userId) {
   for (const [col, table] of Object.entries(LINKS[t] || {})) if (row[col] && !(await c.query(`SELECT 1 FROM ${table} WHERE id = $1 AND user_id = $2`, [row[col], userId])).rowCount) row[col] = null;
   // Code from a copy never starts by itself: you said OK to it in another app, or somebody put it in the copy.
   if (t === 'app_versions') { row.state = 'undone'; row.note = 'Came along with a copy, so it doesn’t run by itself.'; }
+  if (t === 'shares') { if (!row.file_id) return 0; row.off_at ||= new Date().toISOString(); } // nothing in a copy opens to others by itself. You turn it on again
   if (t === 'shelf' && !row.file_id && !row.url) return 0; // its file is gone, so there is nothing to open
   const names = def.map((x) => `"${x.column_name}"`);
   const picks = def.map((x) => (x.data_type === 'bytea' ? `decode($1::jsonb->>'${x.column_name}', 'base64')` : `r."${x.column_name}"`));

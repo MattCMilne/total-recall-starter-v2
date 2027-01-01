@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { one, tx } from './db.js';
 
 /** What asks for your OK, signs you in, keeps your keys and starts the app. A version of your own can't replace these. */
-export const LOCKED = new Set(['start', 'versions', 'oks', 'auth', 'secrets', 'db', 'apps', 'jobsites', 'computer', 'ownapp'].map((f) => `server/${f}.js`).concat('public/index.html', 'public/way-back.js'));
+export const LOCKED = new Set(['start', 'versions', 'oks', 'auth', 'secrets', 'db', 'apps', 'jobsites', 'computer', 'ownapp', 'share', 'share-rules'].map((f) => `server/${f}.js`).concat('public/index.html', 'public/way-back.js'));
 export const mayChange = (path) => /^(server|public)\/[\w./-]+$/.test(path) && !path.split('/').some((x) => x === '' || x.startsWith('.')) && !LOCKED.has(path);
 export const sha = (data) => createHash('sha256').update(data).digest('hex');
 export const original = (root, path) => readFile(join(root, path)).catch((err) => { if (err.code === 'ENOENT') return null; throw err; });

@@ -60,8 +60,9 @@ Where the guards end: commands run with the rights of your agent. A program made
 | `server/practice.js`, `bringback.js` | Taking out, and back |
 | `server/mcp.js`, `oauth.js` | The door for your agent and your other AIs |
 | `server/apps.js`, `oks.js` | Connected apps, and the OK that only you can give |
-| `server/when.js`, `day.js` | Turns "tomorrow at 9am" into a schedule |
-| `server/room.js`, `undo.js` | Room left, and what had to be put back |
+| `server/when.js`, `day.js` | Reads "tomorrow at 9am" |
+| `server/share.js` | Links that open without a login |
+| `server/room.js`, `undo.js` | Room left, what was put back |
 | `server/computer.js`, `computer/` | Its computer ([COMPUTER.md](COMPUTER.md)) |
 | `server/builder.js` | The door for the AI that helps you build |
 | `server/plan.js` | Turns your answers into `SOUL.md` and `HERMES.md` |

@@ -1,5 +1,6 @@
 import { brandPanel } from '../brand.js';
 import { sizeSelect } from '../text-size.js';
+import { addressPanel } from '../shares.js';
 import { visiblePages } from '../item-menu.js';
 import { activitySetting } from '../activity.js';
 // How your app looks, what is in the menu, and your password.
@@ -76,7 +77,7 @@ export async function show(main) {
     h('section', h('h2', 'Look'), field('Name of your app', name), field('Its letters', h('div.row', tile, letters), 'One to three. They show wherever you have no logo.'), panel.el, h('div.field', h('span', 'No brand colors yet? Start with one of these'), swatches), field('Light or dark', theme), field('Text size', sizeSelect()), h('div.activity-setting', activitySetting()), field('Time zone', zone, 'Your mornings, your due dates, and what your agent calls today.')),
     h('section', h('h2', agentName(true)), h('p', 'Its name, voice and rules live in Setup.'), h('a.button', { href: '/setup/you' }, 'Change who it is')),
     h('section', h('h2', 'Menu', h('button', { onclick: () => change({}) }, icon('plus'), 'Add a page')), items),
-    versions,
+    versions, addressPanel(),
     h('section', h('h2', 'You'), h('p', app.me.email), h('div.row', h('button', { onclick: password }, 'Change password'), doing('button', 'Sign out', signOut, 'Signing out…')))));
   return { settingsChanged() { Object.assign(s, structuredClone(app.settings)); theme.value = s.brand.theme; drawMenu(); } };
 }

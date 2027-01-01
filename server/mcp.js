@@ -18,6 +18,7 @@ import { publish } from './live.js';
 import { renameAgent } from './plan.js';
 import { changeApp } from './change.js';
 import { handOverCode, handIn, listVersions } from './ownapp.js';
+import { askShare } from './share.js';
 import { jobs, saveJob, removeJob } from './schedule.js';
 import { zoneOf } from './settings.js';
 import { dayOf, inOwnTime } from './day.js';
@@ -159,6 +160,13 @@ const OWN_APP = [
     run: (u) => listVersions(u.id) },
 ];
 
+const SHARE_TOOLS = [
+  { name: 'share_link',
+    description: 'Make a link to one page or file from your outbox that anyone can open without signing in, for a report the owner wants to send. The owner sees it and only their OK makes the link, so don’t ask first yourself. Use your skill share-a-page.',
+    inputSchema: { type: 'object', required: ['path', 'title'], properties: { path: str('In your outbox, for example /opt/data/outbox/report.html'), title: str('What the reader would call it'), chat: { type: 'object', description: 'Leave out' } } },
+    run: (u, a, _via, line) => askShare(u.id, a, line) },
+];
+
 // Its own computer. Only there when your project has one.
 const COMPUTER_TOOLS = [
   { name: 'computer_ok',
@@ -217,7 +225,7 @@ async function answer(msg, req, { tools, list, line }) {
 }
 
 /** A fingerprint of what the agent can use here. It changes when an update adds or changes a tool. */
-export const toolsMark = () => createHash('sha256').update(JSON.stringify([toolList('my agent'), listed([...APP_TOOLS, ...OWN_APP, ...computerTools()])])).digest('hex').slice(0, 16);
+export const toolsMark = () => createHash('sha256').update(JSON.stringify([toolList('my agent'), listed([...APP_TOOLS, ...OWN_APP, ...SHARE_TOOLS, ...computerTools()])])).digest('hex').slice(0, 16);
 
 export async function handleMcp(req, res) {
   if (req.via === 'my agent') {
@@ -230,7 +238,7 @@ export async function handleMcp(req, res) {
 // ---------- your apps ----------
 // Your agent can look, draft and ask through this door. It can't say yes here: an OK only comes from you, signed in,
 // through the app's own button (server/oks.js). That holds for a script it runs, a job at night and a web page that tricks it.
-export async function handleApps(req, res, { link }) {
+export async function handleApps(req, res, { link, base }) {
   if (req.via !== 'my agent') return res.status(403).json({ error: 'Only your own agent can use this.' });
   // While your agent waits for you, the line is kept open with a word every few seconds.
   const stream = { open: false, beat: null };
@@ -245,7 +253,7 @@ export async function handleApps(req, res, { link }) {
     }
     res.on('close', end);
   };
-  await respond(req, res, { tools: [...APP_TOOLS, ...OWN_APP, ...computerTools()], list: async () => listed([...((await appsOn(req.user.id)) ? APP_TOOLS : []), ...OWN_APP, ...computerTools()]), line: { link, hold }, stream, send });
+  await respond(req, res, { tools: [...APP_TOOLS, ...OWN_APP, ...SHARE_TOOLS, ...computerTools()], list: async () => listed([...((await appsOn(req.user.id)) ? APP_TOOLS : []), ...OWN_APP, ...SHARE_TOOLS, ...computerTools()]), line: { link, hold, base }, stream, send });
 }
 
 async function respond(req, res, kit) {

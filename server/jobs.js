@@ -8,6 +8,7 @@ import { indexConversation } from './library/chats.js';
 import { syncPhoneChats } from './sync.js';
 import { runBackup } from './backup.js';
 import { pruneFiles } from './files.js';
+import { pruneShares } from './share.js';
 import { pruneOks } from './oks.js';
 import { pruneAside } from './aside.js';
 import { adminConfigured, agentStatus, restartAndWait, agentZone, setAgentZone } from './agent-admin.js';
@@ -39,6 +40,7 @@ async function nightly() {
 }
 /** What has had its time goes for good: old sign-ins, old log lines, and what you removed more than nine days ago. */
 export async function tidy() {
+  await pruneShares();
   await pruneFiles();
   await q(`DELETE FROM sessions WHERE expires_at < now()`);
   await q(`DELETE FROM webhook_events WHERE received_at < now() - interval '60 days'`);

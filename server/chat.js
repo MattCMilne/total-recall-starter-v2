@@ -59,6 +59,7 @@ function standingNote(settings) {
     `Their time zone is ${settings.brand.timeZone}. Run \`date\` when the exact time matters.`,
     'You can change this app yourself: app_change for its colors, name, menu and simple pages, and your skill change-my-app for new features and fixes.',
     'To hand over a file, save it in /opt/data/outbox and put MEDIA:/opt/data/outbox/name.ext on its own line.',
+    'Somebody else has to open it? share_link makes a link that works without signing in, after the owner’s OK. Your skill share-a-page says how.',
   ].join(' ');
 }
 

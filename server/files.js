@@ -63,6 +63,13 @@ const MEDIA_LINE = /^[ \t>*-]*(?:MEDIA|FILE):[ \t]*[`"']?(\/[^\n`"']+?)[`"']?[ \
 // Only places meant for sharing. Never the agent's settings, keys or chats.
 const SHAREABLE = new RegExp(`^${AGENT_HOME.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/(outbox|cache/(images|audio|video|documents|screenshots)|image_cache|audio_cache|generated)/`);
 
+/** One file from the agent's outbox, as it is right now. */
+export async function takeAgentFile(path) {
+  if (!SHAREABLE.test(path) || path.includes('..')) throw Object.assign(new Error(`Save it in ${AGENT_HOME}/outbox/ first and give me that path.`), { status: 400 });
+  const { buffer, mime } = await downloadAgentFile(path, MAX_FILE).catch((err) => { throw Object.assign(new Error(err.status === 404 ? `There is no file at ${path}.` : err.message), { status: err.status === 404 ? 404 : 409 }); });
+  return { name: path.split('/').pop(), mime, buffer };
+}
+
 /** Finds files the agent handed back, keeps a copy, and turns each path into a link that works. */
 export async function collectAgentFiles(userId, content) {
   if (!content || !adminConfigured()) return { content, files: [] };
@@ -92,12 +99,16 @@ export async function collectAgentFiles(userId, content) {
 export async function sendFile(req, res) {
   const f = await getFile(req.user.id, req.params.id);
   if (!f) return res.status(404).json({ error: 'File not found.' });
+  return sendData(req, res, f);
+}
+/** `keep: false` for a link you can turn off: nobody's browser holds on to it. */
+export function sendData(req, res, f, { keep = true } = {}) {
   const plays = /^(video\/(mp4|webm|quicktime)|audio\/[\w.+-]+)$/i.test(f.mime);
   const inline = isPhoto(f.mime) || f.mime === 'application/pdf' || plays;
   res.setHeader('Content-Type', inline ? f.mime : 'application/octet-stream');
   res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`);
   res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; object-src 'self'; sandbox");
-  res.setHeader('Cache-Control', 'private, max-age=86400, immutable');
+  res.setHeader('Cache-Control', keep ? 'private, max-age=86400, immutable' : 'no-store');
   // An iPhone only plays a video when it can ask for it in pieces.
   const m = plays && /^bytes=(\d*)-(\d*)$/.exec(req.get('range') || '');
   if (plays) res.setHeader('Accept-Ranges', 'bytes');
@@ -115,4 +126,5 @@ export const pruneFiles = () => q(
    AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.attachments @> jsonb_build_array(jsonb_build_object('id', f.id::text)))
    AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.content LIKE '%/files/' || f.id::text || '%')
    AND NOT EXISTS (SELECT 1 FROM shelf s WHERE s.file_id = f.id AND (s.removed_at IS NULL OR s.removed_at > now() - interval '9 days'))
+   AND NOT EXISTS (SELECT 1 FROM shares x WHERE x.file_id = f.id)
    AND NOT EXISTS (SELECT 1 FROM set_aside a WHERE a.rows::text LIKE '%' || f.id::text || '%')`);

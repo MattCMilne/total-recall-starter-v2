@@ -10,6 +10,7 @@ import { sendMessage, readChat, decideApproval, ownerSaidYes, stopReply, resumeO
 import { meet } from './meeting.js';
 import { saveFile, sendFile, MAX_FILE } from './files.js';
 import { listShelf, readItem, changeItem, shelveFiles, shelveLink } from './shelf.js';
+import { SHARE, goShare, mountShares } from './share.js';
 import { openProject, addTask, startScan, takeItems } from './projects.js';
 import { saveLogo, removeLogo, savedLogo, logoIcon, MAX_LOGO, NO_LOGO } from './logo.js';
 import { openLive, closeLive, publish, BUILD } from './live.js';
@@ -100,7 +101,7 @@ async function mcpUser(req, res, next) {
   } catch (err) { next(err); }
 }
 app.post('/mcp', mcpUser, mcpJson, wrap(handleMcp));
-app.post('/mcp/apps', mcpUser, mcpJson, wrap((req, res) => handleApps(req, res, { link: (id) => `${publicUrl(req)}/ok/${id}` })));
+app.post('/mcp/apps', mcpUser, mcpJson, wrap((req, res) => handleApps(req, res, { base: publicUrl(req), link: (id) => `${publicUrl(req)}/ok/${id}` })));
 app.get(['/mcp', '/mcp/apps'], (_req, res) => res.status(405).setHeader('Allow', 'POST').end());
 app.delete(['/mcp', '/mcp/apps'], (_req, res) => res.status(405).setHeader('Allow', 'POST').end());
 
@@ -340,6 +341,8 @@ app.post('/api/files', requireUser, express.raw({ type: () => true, limit: MAX_F
 }));
 app.get('/files/:id', requireUser, wrap(async (req, res) => (isUuid(req.params.id) ? sendFile(req, res) : res.status(404).end())));
 
+mountShares(app, { publicUrl, wrap, requireUser, rateLimit, isUuid });
+
 app.post('/api/messages/:id/stop', requireUser, wrap(async (req, res) => {
   if (!isUuid(req.params.id)) return res.status(404).json({ error: 'Not found.' });
   const r = await stopReply(req.user, req.params.id);
@@ -369,7 +372,7 @@ app.get('/api/ok/:id', requireUser, wrap(async (req, res) => { const row = isUui
 app.post('/api/ok/:id', requireUser, wrap(async (req, res) => {
   if (!isUuid(req.params.id) || typeof req.body?.yes !== 'boolean') return res.status(400).json({ error: 'Say yes or no.' });
   if (!req.body.yes) await letGo(req.user.id, req.params.id);
-  try { res.json(await decide(req.user, req.params.id, req.body.yes, (tool, input) => (tool === JOB_SITES ? allowSites(req.user.id, input) : tool === PRESS ? pressIt(input) : tool === NEW_VERSION ? goLive(req.user.id, input) : runAppTool(req.user.id, tool, input)))); } catch (err) { if (!err.row) throw err; res.status(err.status).json({ error: err.message, ok: err.row }); }
+  try { res.json(await decide(req.user, req.params.id, req.body.yes, (tool, input) => (tool === JOB_SITES ? allowSites(req.user.id, input) : tool === PRESS ? pressIt(input) : tool === NEW_VERSION ? goLive(req.user.id, input) : tool === SHARE ? goShare(req.user.id, input, publicUrl(req)) : runAppTool(req.user.id, tool, input)))); } catch (err) { if (!err.row) throw err; res.status(err.status).json({ error: err.message, ok: err.row }); }
 }));
 
 // ---------- versions of this app that your agent made ----------
