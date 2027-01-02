@@ -163,3 +163,7 @@ test('an account that doesn’t answer has its sign-in button right there', opts
     await s.until((x) => /Answered in/.test(x) && !/Sign in to Claude again/.test(x), 'a green card, and the button gone');
   } finally { t.think = think; t.chosen = null; }
 });
+test('an audit that is over before the page hears that it started still shows how it ended', opts, async () => {
+  const s = screen(t); await s.open('/setup/phone'); await s.until(() => s.all('section.audit button').length > 0, 'the audit'); s.press('Audit this step');
+  await s.until(() => /to fix/.test(s.one('section.audit h2')?.textContent || ''), 'how it ended', 20000); assert.doesNotMatch(s.one('section.audit').textContent, /Every line is a real test/);
+});

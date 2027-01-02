@@ -16,7 +16,7 @@ export function auditBox(step, cx) {
   let a = null; let open = false; const now = () => cx.step || { works: true, done: Boolean(a?.ok) };
   const run = async (files) => {
     if (files) { fill(el, h('h2', words.title), h('p.note', h('i.dot.live'), 'Sending your files to your app. Keep this page open.')); try { await cx.send(files); } catch (err) { draw(); throw err; } }
-    open = true; a = { ...(await api(`/api/audit/${key}`, { method: 'POST' })), running: true }; draw();
+    open = true; a = await api(`/api/audit/${key}`, { method: 'POST' }); draw(); follow();
   };
   const choose = (label, cls) => { const i = h('input', { type: 'file', multiple: true, hidden: true }); i.addEventListener('change', () => { const files = [...i.files]; i.value = ''; if (files.length) run(files).catch(oops); }); return [h(`button${cls}`, { onclick: () => i.click() }, icon('upload'), label), i]; };
   const answer = (yes) => async () => { a = { ...a, ...(await api(`/api/audit/${key}/answer`, { body: { yes } })) }; await cx.refresh?.(); draw(); if (yes) toast('Checked off'); };
@@ -36,7 +36,14 @@ export function auditBox(step, cx) {
   }
   /** You see the box? Then it says so itself. A note on top of it would lie on the button for the next step. */
   const inSight = () => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
-  const load = () => api(`/api/audit/${key}`).then((x) => { a = x; open = x.running; draw(); }).catch(oops);
+  /** A short audit can be over before the page hears that it started, and the live line can miss the end. So it asks until it's done. */
+  let asking = null;
+  function follow() {
+    clearTimeout(asking); if (!a?.running) return;
+    asking = setTimeout(async () => { if (!el.isConnected || !a?.running) return; const x = await api(`/api/audit/${key}`, { quiet: true }).catch(() => null); if (x && a?.running) { if (x.running) { a = x; draw(); } else ended(x); } follow(); }, 2500);
+  }
+  const ended = (x) => { a = { ...x, running: false }; draw(); loadChats(); cx.refresh?.(); if (a.passed && !inSight()) toast(a.ok ? 'Passed' : 'All tests passed. One question left.'); };
+  const load = () => api(`/api/audit/${key}`).then((x) => { a = x; open = x.running; draw(); follow(); }).catch(oops);
   load();
-  return { el, load, look: draw, show: (ev) => { const was = a?.running; a = { ...ev.audit, running: ev.running }; draw(); if (was && !ev.running) { loadChats(); cx.refresh?.(); if (a.passed && !inSight()) toast(a.ok ? 'Passed' : 'All tests passed. One question left.'); } } };
+  return { el, load, look: draw, show: (ev) => { if (a?.running && !ev.running) return ended(ev.audit); a = { ...ev.audit, running: ev.running }; draw(); } };
 }
