@@ -275,7 +275,7 @@ export const EXTRA = {
     look: ['Ask where the two files are now. A folder they will still find next year, on their own computer or their own drive, and not only Downloads. The names carry the day.', 'GET /builder/search for the note the audit names. It is still in their real app, word for word.'] },
   apps: { title: 'Your mail and calendar', page: PAGE.apps, tests: apps, agent: true,
     look: ['GET /builder/apps, and read the list to them. Every account on it is one they meant to connect.', 'Ask what they saw before they pressed OK. The whole mail, with who it goes to and every word in it?'] },
-  email: { title: 'Its own address', page: PAGE.apps, tests: email, ask: { text: 'Look in your own inbox. Is there one answer to each of your two mails, in the same thread?', no: 'Look at the address on this page. Is there a problem next to it? Then write it one more mail and look again.' },
+  email: { title: 'Its own address', page: PAGE.apps, tests: email, ask: { text: 'Look in your own inbox. Did each email you sent it get one answer, in the same thread?', no: 'Look at the address on this page. Is there a problem next to it? Then write it one more mail and look again.' },
     look: ['Have them forward a real mail with a question about it. The answer is about that mail.', 'Open Manage with them. Nobody is on the list it listens to who shouldn’t be.'] },
   memory: { title: 'Your memory', page: PAGE.library, tests: memory, agent: true,
     look: ['Have them save a note of their own, wait a minute, and ask about it in a new chat with other words. POST /builder/ask works too. Right answer, right note?', 'Ask about something they never saved. It says it can’t find it, and makes nothing up.'] },
